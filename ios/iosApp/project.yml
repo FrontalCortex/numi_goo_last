@@ -18,14 +18,29 @@ packages:
   Lottie:
     url: https://github.com/airbnb/lottie-spm.git
     from: 4.6.1
+  # Resmî Firebase iOS SDK (ios/docs/FIREBASE_BAGLANTI_PLANI.md, bölüm 4). Sürüm tam sabit:
+  # 11.x serisinin son kararlı sürümü. Yalnızca target'a bağlanan ürünler derlenir; Firestore'un
+  # C++ çekirdeği hazır ikili (FirebaseFirestoreInternal) olarak iner.
+  Firebase:
+    url: https://github.com/firebase/firebase-ios-sdk
+    exactVersion: 11.15.0
 targets:
   iosApp:
     type: application
     platform: iOS
+    # GoogleService-Info.plist de bu klasörde: XcodeGen .plist dosyalarını (Info.plist dışında)
+    # kaynak paketine kopyalar; Codemagic derlemeden sonra .app içinde olduğunu denetler.
     sources:
       - path: iosApp
     dependencies:
       - package: Lottie
+      # Aşama A: giriş, Firestore okuma, callable. Diğer ürünler sonraki aşamalarda.
+      - package: Firebase
+        product: FirebaseAuth
+      - package: Firebase
+        product: FirebaseFirestore
+      - package: Firebase
+        product: FirebaseFunctions
     scheme: {}
     settings:
       base:
@@ -40,7 +55,8 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         # Ortak Kotlin kodu: Gradle'ın ürettiği statik framework.
         FRAMEWORK_SEARCH_PATHS: "$(inherited) $(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)"
-        OTHER_LDFLAGS: "$(inherited) -framework Shared"
+        # -ObjC: Firebase'in statik kitaplıklarındaki Objective-C kategorileri bağlansın diye.
+        OTHER_LDFLAGS: "$(inherited) -framework Shared -ObjC"
     preBuildScripts:
       - name: Ortak Kotlin framework'ünü derle
         basedOnDependencyAnalysis: false

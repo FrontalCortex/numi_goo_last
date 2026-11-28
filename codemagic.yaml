@@ -59,10 +59,16 @@ workflows:
           xcodegen generate
       - name: Uygulamayı simülatör için derle
         working_directory: ios/iosApp
-        # İmzasız, yalnızca Apple silicon simülatörü; Apple hesabı gerektirmez.
+        # Yalnızca Apple silicon simülatörü. Ad hoc yerel imza (CODE_SIGN_IDENTITY=-, takım yok):
+        # Apple hesabı ve sertifika gerektirmez; imzasız uygulamada Firebase Auth'un anahtar zinciri
+        # hatasına (-34018) karşı (ios/docs/FIREBASE_BAGLANTI_PLANI.md, 4.6).
+        # Süre ölçümü: Firebase SPM çözümlemesi + derleme (plan 4.4).
         script: |
-          set -o pipefail
+          # -e: xcodebuild başarısız olursa adım burada düşer (sonraki satırlar sonucu örtmesin).
+          set -eo pipefail
           mkdir -p build
+          echo "xcodebuild başladı: $(date '+%H:%M:%S')"
+          DERLEME_BASLA=$(date +%s)
           xcodebuild build \
             -project iosApp.xcodeproj \
             -scheme iosApp \
@@ -71,7 +77,18 @@ workflows:
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build/dd \
             ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
-            CODE_SIGNING_ALLOWED=NO | tee build/xcodebuild.log | tail -n 200
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO \
+            | tee build/xcodebuild.log | tail -n 200
+          echo "xcodebuild bitti: $(date '+%H:%M:%S') ($(( $(date +%s) - DERLEME_BASLA )) sn)"
+          # Firebase yapılandırma dosyası paketin içinde mi (değerleri yazılmaz).
+          UYG=build/dd/Build/Products/Debug-iphonesimulator/iosApp.app
+          if [ -f "$UYG/GoogleService-Info.plist" ]; then
+            echo "GoogleService-Info.plist paket içinde"
+            plutil -lint "$UYG/GoogleService-Info.plist" || true
+          else
+            echo "UYARI: GoogleService-Info.plist paket içinde YOK"
+          fi
+          codesign -dv "$UYG" 2>&1 | grep -E "Signature|TeamIdentifier" || echo "imza bilgisi okunamadı"
       - name: Simülatörde aç ve ekran görüntüsü al
         working_directory: ios/iosApp
         # Mac olmadan ekranı görebilmenin yolu; başarısız olsa da derleme sonucu etkilenmez.
@@ -97,6 +114,23 @@ workflows:
           xcrun simctl io "$UDID" screenshot build/ekran-15.png || true
           xcrun simctl spawn "$UDID" log show --last 1m --style compact --predicate 'process == "iosApp"' > build/ilk-acilis.log 2>&1 || true
           xcrun simctl terminate "$UDID" com.sorobit.app || true
+          # Firebase Aşama A denemesi (Yonetim/UygulamaOrtami.swift, YonetimFirebaseDenemesi.swift):
+          # giriş → users/{uid} okuma → getSeasonInfo → çıkış; canlı veriye yazmaz.
+          # Test hesabı Codemagic'in gizli ortam değişkenlerinden gelir (IOS_TEST_EPOSTA, IOS_TEST_SIFRE);
+          # tanımlı değilse yalnızca yapılandırma + oturumsuz getSeasonInfo denenir.
+          # Komut bilerek yankılanmaz (set -x yok): şifre derleme günlüğüne düşmesin.
+          if [ -n "${IOS_TEST_EPOSTA:-}" ] && [ -n "${IOS_TEST_SIFRE:-}" ]; then
+            echo "Firebase denemesi: test hesabıyla"
+            xcrun simctl launch "$UDID" com.sorobit.app -ortam firebase -testEposta "$IOS_TEST_EPOSTA" -testSifre "$IOS_TEST_SIFRE" > /dev/null 2>&1 || true
+          else
+            echo "Firebase denemesi: test hesabı tanımlı değil"
+            xcrun simctl launch "$UDID" com.sorobit.app -ortam firebase || true
+          fi
+          sleep 20
+          xcrun simctl spawn "$UDID" log show --last 40s --style compact --predicate 'process == "iosApp"' > build/firebase-deneme.log 2>&1 || true
+          xcrun simctl io "$UDID" screenshot build/ekran-firebase.png || true
+          xcrun simctl terminate "$UDID" com.sorobit.app || true
+          echo "Firebase günlüğü: $(grep -c '\[sorobit\] firebase' build/firebase-deneme.log || true) satır"
           # Hesaplı açılış: `-oturum acik` hazır öğrenci hesabının oturumunu açık başlatır (Yonetim/SahteOrtam.swift).
           # Simülatörün dili İngilizce: "Telefonun dili" seçimiyle argümansız açılış İngilizce gelir.
           # Hesaplı açılış ve Türkçe galeri bu yüzden -dil tr ile açılır.
@@ -138,6 +172,7 @@ workflows:
       - $CM_BUILD_DIR/ios/iosApp/build/ekran*.png
       - $CM_BUILD_DIR/ios/iosApp/build/ilk-acilis.log
       - $CM_BUILD_DIR/ios/iosApp/build/ilk-acilis-ornek.txt
+      - $CM_BUILD_DIR/ios/iosApp/build/firebase-deneme.log
       - $CM_BUILD_DIR/ios/iosApp/build/ekranlar/*.png
       - $CM_BUILD_DIR/ios/iosApp/build/ekranlar/*.log
       - $CM_BUILD_DIR/ios/iosApp/build/xcodebuild.log

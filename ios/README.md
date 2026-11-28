@@ -97,6 +97,16 @@ Android'de var, iOS'ta yok:
 
 Hepsi protokol + `Sahte…` uygulaması olarak duruyor; gerçek bağlantı için bkz. "Verilen kararlar".
 
+### Firebase (Aşama A, derlenmedi)
+
+Plan: `docs/FIREBASE_BAGLANTI_PLANI.md`, bölüm 7 Aşama A. 29.11.2026'da yazıldı, henüz Codemagic'te derlenmedi.
+
+- `project.yml`: firebase-ios-sdk **11.15.0** (`exactVersion`, 11.x serisinin son sürümü), yalnızca `FirebaseAuth`, `FirebaseFirestore`, `FirebaseFunctions`; `OTHER_LDFLAGS`'e `-ObjC`. `GoogleService-Info.plist` `iosApp/iosApp/` altında, XcodeGen kaynaklarla pakete kopyalar; derleme adımı `.app` içinde olduğunu günlüğe yazar.
+- İmza: `CODE_SIGNING_ALLOWED=NO` yerine ad hoc yerel imza (`CODE_SIGN_IDENTITY=-`, takım yok); Apple hesabı gerekmez. Amaç Auth'un anahtar zinciri hatasını (-34018) önlemek; yine çıkarsa deneme hatayı yazıp devam eder.
+- Ortam seçimi `Yonetim/UygulamaOrtami.swift`: `-ekran <ad>` → galeri, Firebase hiç yapılandırılmaz; argümansız → sahte (değişmedi); `-ortam firebase` → `FirebaseApp.configure()`. Ekranlar bu kipte de sahte servisleri kullanır.
+- Deneme `Yonetim/YonetimFirebaseDenemesi.swift` (yalnızca DEBUG): `-testEposta <e> -testSifre <s>` varsa giriş → `users/{uid}` okuma (yalnızca alan adları) → `getSeasonInfo` (yalnızca anahtar adları) → çıkış; yoksa oturumsuz `getSeasonInfo` (`unauthenticated` beklenir). **Canlı veriye yazmaz.** E-posta ve şifre günlüğe yazılmaz.
+- Codemagic: açılış gözleminden sonra `-ortam firebase` açılışı; `IOS_TEST_EPOSTA` / `IOS_TEST_SIFRE` gizli değişkenleri tanımlıysa test hesabı eklenir (kullanıcı tanımlar). Çıktılar `build/firebase-deneme.log` (`[sorobit] firebase …` satırları) ve `build/ekran-firebase.png`. xcodebuild süresi günlüğe yazılır ("xcodebuild bitti … sn").
+
 **Firebase bağlanınca seri için gereken sözleşme** (sunucu zaten var, `functions/` değişmez): Firestore'da `users/{uid}/streak/state` belgesi okunur; yazım Cloud Function'larla yapılır: `submitStreakDay` (günleri gönderir, güncel durumu döndürür), `buyStreakFreeze` (seri dondurma satın alma), `claimStreakReward` (kilometre taşı ya da meydan okuma ödülü). İstek/yanıt alanlarının ayrıntısı `shared/src/commonMain/kotlin/com/sorobit/shared/seri/StreakSync.kt` başlığında. Hatırlatma bildirimi için sunucudaki `sendStreakReminders` FCM kullanıyor; iOS'ta APNs ayrıca kurulmalı.
 
 ### Ortak koda taşınması gerekenler
