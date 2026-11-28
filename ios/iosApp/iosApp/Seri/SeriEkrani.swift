@@ -76,6 +76,7 @@ private struct SeriUstBar: View {
                     .renderingMode(.template)
                     .resizable()
                     .scaledToFit()
+                    .flipsForRightToLeftLayoutDirection(true)
                     .foregroundColor(Color.white)
                     .frame(width: 24, height: 24)
                     .frame(width: 48, height: 48)

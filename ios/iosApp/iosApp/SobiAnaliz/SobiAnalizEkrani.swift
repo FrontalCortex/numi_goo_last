@@ -170,6 +170,7 @@ struct SobiAnalizGezinmeDugmesi: View {
                 .renderingMode(.template)
                 .resizable()
                 .scaledToFit()
+                .flipsForRightToLeftLayoutDirection(YonluGorsel.aynalanir(simge))
                 .foregroundColor(SobiAnalizRenk.yazi)
                 .frame(width: 24, height: 24)
                 .frame(width: 44, height: 36)
@@ -332,6 +333,7 @@ struct SobiAnalizYazmaSatiri: View {
                 Image("send_ic")
                     .resizable()
                     .scaledToFit()
+                    .flipsForRightToLeftLayoutDirection(true)
                     .frame(width: 22, height: 20)
             }
             .buttonStyle(GocenDugmeStili(zemin: SobiSohbetStil.mavi, golge: SobiSohbetStil.maviDudak, koseYaricapi: 16, derinlik: 4))

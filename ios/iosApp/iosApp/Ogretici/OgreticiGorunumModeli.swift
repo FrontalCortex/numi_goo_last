@@ -36,6 +36,9 @@ final class OgreticiGorunumModeli: ObservableObject {
     @Published private(set) var zorladi: OgreticiZorladiDurumu = .gizli
     /// Öğretici sonu anketi açık (Android TutorialQuestionPanelFragment).
     @Published private(set) var anketAcik: Bool = false
+    /// Anket kayması (queue_screen_in): anket önce ekranın sağında eklenir, bir sonraki turda bu bayrakla
+    /// 400 ms'de yerine kayar (öğretici de sola). `.transition` kullanılmaz; bkz. OgreticiEkrani.
+    @Published private(set) var anketKaydi: Bool = false
 
     let abakus = AbakusDenetleyici()
     let baslangic: OgreticiBaslangici
@@ -288,8 +291,12 @@ final class OgreticiGorunumModeli: ObservableObject {
         )
         anketBaslangicSecimi = baslangicSecimi
         sobi.durdur()
-        withAnimation(.easeInOut(duration: 0.4)) {
-            anketAcik = true
+        // Önce animasyonsuz eklenir (ekranın sağında, x = genişlik); kayma bir sonraki turda başlar.
+        anketAcik = true
+        DispatchQueue.main.async { [weak self] in
+            withAnimation(.easeInOut(duration: 0.4)) {
+                self?.anketKaydi = true
+            }
         }
     }
 

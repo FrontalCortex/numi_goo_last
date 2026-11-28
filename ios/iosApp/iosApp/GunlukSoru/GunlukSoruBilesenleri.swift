@@ -135,6 +135,7 @@ struct GunlukSoruOk: View {
             .renderingMode(.template)
             .resizable()
             .scaledToFit()
+            .flipsForRightToLeftLayoutDirection(true)
             .frame(width: 16, height: 16)
             .foregroundColor(.white)
     }

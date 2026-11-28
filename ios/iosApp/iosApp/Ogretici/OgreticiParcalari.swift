@@ -228,6 +228,7 @@ struct OgreticiAltPanel: View {
                 .renderingMode(.template)
                 .resizable()
                 .scaledToFit()
+                .flipsForRightToLeftLayoutDirection(true)
                 .foregroundColor(Color.black)
                 .padding(.horizontal, 12)
                 .padding(.top, 12)

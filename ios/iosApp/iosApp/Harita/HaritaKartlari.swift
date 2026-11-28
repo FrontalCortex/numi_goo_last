@@ -295,6 +295,7 @@ struct HaritaDersKartGorunumu: View {
             .renderingMode(.template)
             .resizable()
             .scaledToFit()
+            .flipsForRightToLeftLayoutDirection(YonluGorsel.aynalanir(r.durumSimgesi))
             .foregroundColor(r.durumRengi)
             .frame(width: boy, height: boy)
             .id(r.durumSimgesi)

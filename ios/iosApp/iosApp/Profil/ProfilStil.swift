@@ -86,6 +86,7 @@ struct ProfilUstCubuk: View {
                     .renderingMode(.template)
                     .resizable()
                     .scaledToFit()
+                    .flipsForRightToLeftLayoutDirection(YonluGorsel.aynalanir(simge))
                     .frame(width: 24, height: 24)
                     .foregroundColor(Color.white)
                     .frame(width: 48, height: 48)

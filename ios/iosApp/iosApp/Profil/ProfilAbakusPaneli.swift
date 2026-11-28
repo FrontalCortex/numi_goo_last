@@ -71,6 +71,7 @@ struct ProfilAbakusPaneli: View {
                 .renderingMode(.template)
                 .resizable()
                 .scaledToFit()
+                .flipsForRightToLeftLayoutDirection(true)
                 .foregroundColor(Color.white)
                 .frame(width: 24, height: 24)
                 .scaleEffect(x: ileri ? -1 : 1, y: 1)

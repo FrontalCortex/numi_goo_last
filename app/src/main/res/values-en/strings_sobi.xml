@@ -130,9 +130,9 @@
     <string name="sobi_test_rule_mental">%1$s · mental</string>
     <string name="sobi_test_rule_mul">%1$d×%2$d multiplication</string>
 
-    <string name="sobi_balance_free">%1$d free messages today</string>
-    <string name="sobi_balance_free_credits">%1$d free messages today · %2$d credits</string>
-    <string name="sobi_balance_credits">%1$d credits · 1 credit per message</string>
+    <string name="sobi_balance_free">Free messages today: %1$d</string>
+    <string name="sobi_balance_free_credits">Free messages today: %1$d · Credits: %2$d</string>
+    <string name="sobi_balance_credits">Credits: %1$d · 1 credit per message</string>
     <string name="sobi_balance_empty">Out of free messages · Get credits ›</string>
     <string name="sobi_trial_title_weeks">Start your %1$d-week free Pro trial</string>
     <string name="sobi_trial_title_days">Start your %1$d-day free Pro trial</string>

@@ -60,6 +60,7 @@ struct ProfilHesapAyarlariEkrani: View {
                         .renderingMode(.template)
                         .resizable()
                         .scaledToFit()
+                        .flipsForRightToLeftLayoutDirection(true)
                         .foregroundColor(Color.white)
                         .frame(width: 24, height: 24)
                         .frame(width: 48, height: 48)
@@ -338,6 +339,7 @@ struct ProfilAyarSatiri: View {
                     .renderingMode(.template)
                     .resizable()
                     .scaledToFit()
+                    .flipsForRightToLeftLayoutDirection(true)
                     .foregroundColor(ProfilStil.ayarOku)
                     .frame(width: 20, height: 20)
             }

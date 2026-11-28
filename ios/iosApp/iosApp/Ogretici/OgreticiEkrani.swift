@@ -113,7 +113,7 @@ struct OgreticiEkrani: View {
                     }
                 }
                 // Anket açılınca öğretici sola itilir (queue_screen_out; Android'de hide()).
-                .offset(x: model.anketAcik ? -alan.size.width : 0)
+                .offset(x: model.anketKaydi ? -alan.size.width : 0)
                 if model.anketAcik, let olcum = model.anketOlcumu {
                     OgreticiAnketEkrani(
                         olcum: olcum,
@@ -121,8 +121,12 @@ struct OgreticiEkrani: View {
                         baslangicSecimi: model.anketBaslangicSecimi,
                         bitti: { model.anketBitti() }
                     )
-                    // queue_screen_in: sağdan, 400 ms.
-                    .transition(.move(edge: .trailing))
+                    // queue_screen_in: sağdan, 400 ms. Eskiden `.transition(.move(edge: .trailing))` +
+                    // withAnimation ile ekleniyordu; SwiftUI geçişle eklenen görünümü ZStack'te opak
+                    // "background_color" katmanının altına çizebiliyor, anket hiç görünmüyordu (23. derleme:
+                    // ogretici-anket boş). Artık kayma açık ofsetle yapılır, anket en üst katmanda (zIndex).
+                    .offset(x: model.anketKaydi ? 0 : alan.size.width)
+                    .zIndex(1)
                 }
             }
             // closeFragment: ekran genişliği kadar sola, 400 ms.

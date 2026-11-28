@@ -469,6 +469,7 @@ struct HaritaRekorSatiri: View {
                 .renderingMode(.template)
                 .resizable()
                 .scaledToFit()
+                .flipsForRightToLeftLayoutDirection(true)
                 .foregroundColor(Color("lesson_panel_record_text"))
                 .frame(width: 18, height: 18)
         }

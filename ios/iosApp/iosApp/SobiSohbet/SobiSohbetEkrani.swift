@@ -290,6 +290,7 @@ struct SobiSohbetYazmaSatiri: View {
                 Image("send_ic")
                     .resizable()
                     .scaledToFit()
+                    .flipsForRightToLeftLayoutDirection(true)
                     .frame(width: 22, height: 20)
             }
             .buttonStyle(GocenDugmeStili(zemin: SobiSohbetStil.mavi, golge: SobiSohbetStil.maviDudak, koseYaricapi: 16, derinlik: 4))

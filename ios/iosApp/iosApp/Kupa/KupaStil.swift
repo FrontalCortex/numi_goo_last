@@ -253,6 +253,7 @@ struct KupaGeriDugmesi: View {
                 .renderingMode(.template)
                 .resizable()
                 .scaledToFit()
+                .flipsForRightToLeftLayoutDirection(true)
                 .foregroundColor(renk)
                 .padding(icBosluk)
                 .frame(width: boyut, height: boyut)

@@ -130,10 +130,12 @@ struct HaritaDersListesi: View {
                 .renderingMode(.template)
                 .resizable()
                 .scaledToFit()
+                .flipsForRightToLeftLayoutDirection(true)
                 .foregroundColor(.white)
         } else {
             Image(systemName: "chevron.left")
                 .font(.system(size: 20, weight: .bold))
+                .flipsForRightToLeftLayoutDirection(true)
                 .foregroundColor(.white)
         }
     }

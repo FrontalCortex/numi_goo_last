@@ -45,6 +45,7 @@ struct UstCubuk: View {
                 .renderingMode(.template)
                 .resizable()
                 .scaledToFit()
+                .flipsForRightToLeftLayoutDirection(true)
                 .foregroundColor(Color.white)
                 .frame(width: KabukOlculeri.geriOku, height: KabukOlculeri.geriOku)
                 .frame(width: KabukOlculeri.geriDugmesi, height: KabukOlculeri.geriDugmesi)

@@ -4,8 +4,9 @@ import SwiftUI
 // (`-ekran <ad>`; Yonetim/EkranGalerisi.swift bu listeyi ekler). Hepsi 1. öğreticide, oturum açık
 // (Sobi düğmesi görünür), örnek ders kimliğiyle; Sobi'ye dokununca bir şey açılmaz.
 //
-//   ogretici-sobi           6. adım: sağ üstte Sobi düğmesi
-//   ogretici-sobi-durtme    6. adım: "Anlamadığın yeri bana sor!" balonu
+//   ogretici-sobi           4. adım (0'dan; "Her sütun bir basamağı…" metni + abaküs): sağda Sobi düğmesi
+//   ogretici-sobi-durtme    4. adım: "Anlamadığın yeri bana sor!" balonu
+//   (Eskiden 6. adımdı: orada metin yalnızca odak etiketi "Onlar", açıklama metni yok.)
 //   ogretici-yanlis-sobi    24. adım (abaküslü soru): yanlış paneli, ipucu, "Sobi'ye sor", "Birlikte bakalım mı?"
 //   ogretici-zorladi        24. adım: doğru paneli ve "Bu adım zor muydu? Ne zorladı?"
 //   ogretici-anket          öğretici sonu anketi (seçimsiz: "Atla")
@@ -34,7 +35,7 @@ enum OgreticiGaleri {
     static let ornekDersKimligi: String = "p1_i01_sayilari_abakuste_tanima"
 
     static func baslangic(_ ad: String) -> OgreticiBaslangici {
-        var adim: Int = 6
+        var adim: Int = 4
         var durum: OgreticiGaleriDurumu? = nil
         switch ad {
         case "ogretici-sobi-durtme":

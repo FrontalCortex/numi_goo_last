@@ -51,6 +51,7 @@ struct GirisGeriDugmesi: View {
                 .renderingMode(.template)
                 .resizable()
                 .scaledToFit()
+                .flipsForRightToLeftLayoutDirection(true)
                 .frame(width: 24, height: 24)
                 .foregroundColor(Color("dark_text"))
                 .frame(width: 44, height: 44)
