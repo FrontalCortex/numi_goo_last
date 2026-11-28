@@ -47,6 +47,9 @@ workflows:
     environment:
       xcode: latest
       java: 17
+      # Firebase bağlantı denemesinin test hesabı (IOS_TEST_EPOSTA, IOS_TEST_SIFRE; Codemagic arayüzünde gizli).
+      groups:
+        - ios_test
     # Önbellek bilerek yok: kapanışta yüklenmesi 4-5 dakika sürüyor, kazandırdığından fazlasını harcıyor.
     # Tetikleyici yok: dakika harcamamak için yalnızca elle başlatılır.
     scripts:
