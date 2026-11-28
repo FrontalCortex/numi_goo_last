@@ -531,8 +531,8 @@
     <string name="ui_takip_birakildi">Unfollowed.</string>
     <string name="ui_takip_edildi">Following!</string>
     <string name="ui_sadece_1_adet_boncugun_var">You only have 1 bead</string>
-    <string name="ui_x_gun_x_saat_x_dakika">%1$s days %2$s hours %3$s minutes</string>
-    <string name="ui_x_saat_x_dakika">%1$s hours %2$s minutes</string>
+    <string name="ui_x_gun_x_saat_x_dakika">%1$sd %2$sh %3$sm</string>
+    <string name="ui_x_saat_x_dakika">%1$sh %2$sm</string>
     <plurals name="ui_x_dakika">
         <item quantity="one">%1$s minute</item>
         <item quantity="other">%1$s minutes</item>

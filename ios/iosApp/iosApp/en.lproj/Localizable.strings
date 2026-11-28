@@ -125,8 +125,8 @@
 "ask_question_alert_ok" = "OK";
 "plan_price_monthly" = "%1$@ monthly";
 "plan_price_yearly" = "%1$@/year";
-"sub_cta_trial_days" = "TRY %1$d DAYS FREE";
-"sub_cta_trial_weeks" = "TRY %1$d WEEKS FREE";
+"sub_cta_trial_days" = "START %1$d-DAY FREE TRIAL";
+"sub_cta_trial_weeks" = "START %1$d-WEEK FREE TRIAL";
 "sub_cta_no_trial_pro" = "GO PRO";
 "sub_cta_no_trial_lite" = "GET LITE";
 "ask_promo_cta_buy_credits" = "BUY CREDITS";
@@ -716,8 +716,8 @@
 "ui_takip_birakildi" = "Unfollowed.";
 "ui_takip_edildi" = "Following!";
 "ui_sadece_1_adet_boncugun_var" = "You only have 1 bead";
-"ui_x_gun_x_saat_x_dakika" = "%1$@ days %2$@ hours %3$@ minutes";
-"ui_x_saat_x_dakika" = "%1$@ hours %2$@ minutes";
+"ui_x_gun_x_saat_x_dakika" = "%1$@d %2$@h %3$@m";
+"ui_x_saat_x_dakika" = "%1$@h %2$@m";
 "ui_dogrulama_e_postasi_gonderildi_e_postanizi" = "Verification email sent. Come back to this screen after verifying your email.";
 "ui_e_posta_gonderilemedi_x" = "Couldn't send the email: %1$@";
 "ui_e_posta_basariyla_dogrulandi" = "Email verified!";

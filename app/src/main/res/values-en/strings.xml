@@ -136,8 +136,8 @@
 
     <string name="plan_price_monthly">%1$s monthly</string>
     <string name="plan_price_yearly">%1$s/year</string>
-    <string name="sub_cta_trial_days">TRY %1$d DAYS FREE</string>
-    <string name="sub_cta_trial_weeks">TRY %1$d WEEKS FREE</string>
+    <string name="sub_cta_trial_days">START %1$d-DAY FREE TRIAL</string>
+    <string name="sub_cta_trial_weeks">START %1$d-WEEK FREE TRIAL</string>
     <string name="sub_cta_no_trial_pro">GO PRO</string>
     <string name="sub_cta_no_trial_lite">GET LITE</string>
 
