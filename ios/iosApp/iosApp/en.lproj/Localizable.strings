@@ -1506,7 +1506,7 @@
 "review_wrong" = "Let's look again. %1$@\n\nI moved the abacus back to the start of this step, try again. You can also tap \"Show me\".";
 "review_found_now" = "There it is, the mistake is most likely here!";
 "review_done" = "Great, we solved it together: %1$@ = %2$d.";
-"review_intro_sequence" = "You slipped in %1$d places in this sequence: %2$@. No need to redo the ones you got right; let's just solve these problems together.";
+"review_intro_sequence" = "Slip-ups in this sequence: %1$d (%2$@). No need to redo the ones you got right; let's just solve these problems together.";
 "review_mistake_add" = "Mistake %1$d: With %2$d on the abacus, adding %3$d you got %4$d; it should have been %5$d.";
 "review_mistake_sub" = "Mistake %1$d: With %2$d on the abacus, taking away %3$d you got %4$d; it should have been %5$d.";
 "review_mistake_write" = "Mistake %1$d: The first number was %2$d, but you entered %3$d on the abacus.";
@@ -1588,16 +1588,16 @@
 "sobi_trial_not_now" = "NOT NOW";
 "sobi_error_daily_limit_trial" = "You're out of free messages for today. You can get Sobi credits or try Pro for free: 20 messages every day with Pro!";
 "sobi_test_start_keys" = "Start · %1$d";
-"sobi_test_not_enough_keys" = "An extra quiz needs %1$d keys and you have %2$d. You can win keys from chests; I'll make you another free quiz tomorrow!";
+"sobi_test_not_enough_keys" = "Keys needed for an extra quiz: %1$d. Your keys: %2$d. You can win keys from chests; I'll make you another free quiz tomorrow!";
 "shop_sobi_credit_title" = "Ask Sobi";
 "shop_sobi_credit_info" = "Once your free daily messages run out, each Sobi message costs 1 credit. Credits never expire.";
-"shop_sobi_credit_balance" = "Your Sobi credits: %1$d · %2$d free messages every day. Credits never expire.";
+"shop_sobi_credit_balance" = "Your Sobi credits: %1$d · Free messages every day: %2$d. Credits never expire.";
 "shop_sobi_credit_amount_20" = "20 credits";
 "shop_sobi_credit_amount_50" = "50 credits";
 "shop_sobi_credit_amount_120" = "120 credits";
 "shop_sobi_credit_desc" = "Sobi credits";
 "progress_hub_sobi" = "Ask Sobi";
-"progress_hub_sobi_desc" = "%1$d messages this month (%2$d credits used)\nCredits left: %3$d · %4$d free messages a day";
+"progress_hub_sobi_desc" = "Messages this month: %1$d (credits used: %2$d)\nCredits left: %3$d · Free messages a day: %4$d";
 "sobi_tab_menu" = "Chats";
 "sobi_tab_new_chat" = "New chat";
 "sobi_tab_history" = "Previous chats";
