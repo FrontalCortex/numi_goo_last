@@ -285,7 +285,7 @@ final class SobiSohbetModeli: ObservableObject {
     func yeniSohbet() {
         yaziKusagi += 1
         cekmeceAcik = false
-        _ = durum.newChat()
+        _ = durum.doNewChat()
         yenile()
     }
 
