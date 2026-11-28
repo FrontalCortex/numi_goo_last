@@ -114,31 +114,34 @@ struct OgreticiEkrani: View {
                 }
                 // Anket açılınca öğretici sola itilir (queue_screen_out; Android'de hide()).
                 .offset(x: model.anketKaydi ? -alan.size.width : 0)
-                if model.anketAcik, let olcum = model.anketOlcumu {
+            }
+            // closeFragment: ekran genişliği kadar sola, 400 ms.
+            .offset(x: model.kapaniyor ? -alan.size.width : 0)
+        }
+        // Anket (queue_screen_in: sağdan, 400 ms). 23–28. derlemelerde anket içteki ZStack'e koşullu
+        // eklenince 0x0 öneri alıp ekranın sol üst köşesini merkez alarak çiziliyordu (28. derleme günlüğü:
+        // çerçeve -201,-389 402x778), ekran boş görünüyordu. Artık kökün üst katmanında, kendi
+        // GeometryReader'ı içinde ve merkezi açıkça verilerek (`position`) yerleştirilir.
+        .overlay(alignment: .topLeading) {
+            if model.anketAcik, let olcum = model.anketOlcumu {
+                GeometryReader { (g: GeometryProxy) in
                     OgreticiAnketEkrani(
                         olcum: olcum,
                         servis: model.anketServisi,
                         baslangicSecimi: model.anketBaslangicSecimi,
                         yerinde: model.anketYerinde,
-                        alanBoyutu: alan.size,
+                        alanBoyutu: g.size,
                         bitti: { model.anketBitti() }
                     )
+                    .position(
+                        x: g.size.width / 2 + (model.anketKaydi ? 0 : g.size.width),
+                        y: g.size.height / 2
+                    )
                     .onAppear {
-                        YonetimGunlugu.yaz("anket katmani eklendi (alan \(Int(alan.size.width))x\(Int(alan.size.height)), kaydi \(model.anketKaydi))")
+                        YonetimGunlugu.yaz("anket katmani eklendi (alan \(Int(g.size.width))x\(Int(g.size.height)), kaydi \(model.anketKaydi))")
                     }
-                    // queue_screen_in: sağdan, 400 ms. Eskiden `.transition(.move(edge: .trailing))` +
-                    // withAnimation ile ekleniyordu; SwiftUI geçişle eklenen görünümü ZStack'te opak
-                    // "background_color" katmanının altına çizebiliyor, anket hiç görünmüyordu (23. derleme:
-                    // ogretici-anket boş). Artık kayma açık ofsetle yapılır, anket en üst katmanda (zIndex).
-                    // 25. derlemede de boştu. Anketin bütün içeriği ScrollView'da, yalnızca zemini dışında;
-                    // olası neden: ekran dışında eklenen ScrollView'un içi kayma bitince çizilmiyor. Kayma
-                    // bitince ScrollView `yerinde` ile yeniden kurulur (OgreticiAnketEkrani); günlükler doğrulayacak.
-                    .offset(x: model.anketKaydi ? 0 : alan.size.width)
-                    .zIndex(1)
                 }
             }
-            // closeFragment: ekran genişliği kadar sola, 400 ms.
-            .offset(x: model.kapaniyor ? -alan.size.width : 0)
         }
         .onAppear { model.gorundu() }
         .onDisappear { model.kayboldu() }
