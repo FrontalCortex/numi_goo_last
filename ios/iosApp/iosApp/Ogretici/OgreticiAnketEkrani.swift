@@ -273,7 +273,8 @@ struct OgreticiAnketEkrani: View {
             }
         }
         // minLines 3 (14 sp) + 12 dp iç boşluk
-        .frame(minHeight: 84)
+        // Kaydırma alanı kalktığı için kutu boş alanı doldurmasın: Android minHeight 84, içerikle büyür.
+        .frame(minHeight: 84, maxHeight: 132)
     }
 
     private var devamDugmesi: some View {
