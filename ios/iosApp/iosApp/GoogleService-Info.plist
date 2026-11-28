@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CLIENT_ID</key>
+	<string>1056334163260-8g4p3eh3tbf0cbos5ihj8orujnbeockf.apps.googleusercontent.com</string>
+	<key>REVERSED_CLIENT_ID</key>
+	<string>com.googleusercontent.apps.1056334163260-8g4p3eh3tbf0cbos5ihj8orujnbeockf</string>
+	<key>ANDROID_CLIENT_ID</key>
+	<string>1056334163260-4ce0ca95vsf74jdcj6kfcp28j9pifo42.apps.googleusercontent.com</string>
+	<key>API_KEY</key>
+	<string>AIzaSyDH626ae3sOQKj01nKQ1xVQED9sq-JjvFw</string>
+	<key>GCM_SENDER_ID</key>
+	<string>1056334163260</string>
+	<key>PLIST_VERSION</key>
+	<string>1</string>
+	<key>BUNDLE_ID</key>
+	<string>com.sorobit.app</string>
+	<key>PROJECT_ID</key>
+	<string>numigo-new</string>
+	<key>STORAGE_BUCKET</key>
+	<string>numigo-new.firebasestorage.app</string>
+	<key>IS_ADS_ENABLED</key>
+	<false></false>
+	<key>IS_ANALYTICS_ENABLED</key>
+	<false></false>
+	<key>IS_APPINVITE_ENABLED</key>
+	<true></true>
+	<key>IS_GCM_ENABLED</key>
+	<true></true>
+	<key>IS_SIGNIN_ENABLED</key>
+	<true></true>
+	<key>GOOGLE_APP_ID</key>
+	<string>1:1056334163260:ios:c7af7c5e59655c8d1e4239</string>
+</dict>
+</plist>
