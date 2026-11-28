@@ -217,6 +217,10 @@ extension UygulamaYoneticisi {
             girdi.ikiYildizEsigi = max(1, ilerleme.ikiYildizEsigi(sira: baglam.sira, puanTavani: girdi.puanTavani))
             ilerleme.sandikRekorunuIsle(sira: baglam.sira, toplamPuan: baglam.toplamPuan)
         }
+        if girdi.tur == .dersBasarisiz || girdi.tur == .sandikBasarisiz {
+            // Android LessonResultFalse.onViewCreated → LessonSuccessRateRepository.recordFail (yalnızca Firebase kipinde yazar).
+            ilerleme.basarisizligiKaydet(sira: baglam.sira, basariOrani: baglam.basariOrani)
+        }
         degistir(katman, .sonuc(girdi, baglam))
     }
 

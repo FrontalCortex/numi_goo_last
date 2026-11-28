@@ -596,6 +596,19 @@ kipinde bellekte kalanlar `ios/README.md` "Firebase" bölümünde. Kararlar:
 
 ### Aşama C: Yazan işlemler
 
+**Durum (29.11.2026): uygulandı (derlenmedi).** Dosyalar `iosApp/Firebase/FirebaseYazim.swift` (ayar, callable
+yardımcısı, `FirebaseIlerlemeYazici` = `GlobalLessonData.sink`, başarı durumu / kilometre taşı), `FirebaseOyunServisleri.swift`
+(can platformu, sandık, görevler, özelleştirme, cüzdan/kupa/seri göndericileri), `FirebaseTestSenaryosu.swift`
+(`-testSenaryo ders1`); bağlantı `FirebaseOrtam.yazanlariBagla`. Ayrıntı, bilinçli farklar ve bu kipte hâlâ bellekte
+kalanlar `ios/README.md` "Firebase" bölümünde. Kararlar:
+
+- `stepCupIcon` iOS'tan yazılmaz, ilerleme belgeleri `merge` ile yazılır (Android'in sayısı korunur; README açık nokta 1).
+- Yalnızca hatasız okunan kısımlara yazılır; boş okunan kısımda varsayılan liste ilk yüklenişte kaydedilir.
+- Görev belgesi girişte okunamazsa görev yazımı kapalı (ortak kodun engelleyen okuması Swift'te yok).
+- `submitLeaderboardScore` kodu var, `FirebaseAyar.liderTablosuGonder = false` ile kapalı; açmak kullanıcı onayı ister.
+- Akışı hâlâ sahte olan sandıklar (reklam, günlük soru, Sobi testi) ve Sobi ek testinin anahtar bedeli bellekte.
+- Codemagic: önce senaryo açılışı (40 sn), sonra senaryosuz açılış (kalıcılık).
+
 **Yapılacaklar:**
 
 - Can harcama (`spendEnergy`).

@@ -276,7 +276,22 @@ final class SahteKupaDeposu: KupaSkorDeposu, KupaYolBelgeDeposu, KupaKilitKaynag
         }
     }
 
+    /// Firebase kipi (Aşama C): doluysa sonuç gerçek `submitCupResult` çağrısına gider
+    /// (Firebase/FirebaseOyunServisleri.swift); başarıda bellekteki puan sunucunun yeni puanı olur.
+    /// Sahte kipte ve galeride hep nil.
+    var gercekGonderici: (([String: Any], @escaping (KupaSunucuYaniti?) -> Void) -> Void)? = nil
+
     func sonucuSunucuyaGonder(yuk: [String: Any], yerelDelta: Int, tamam: @escaping (KupaSunucuYaniti?) -> Void) {
+        if let gercek = gercekGonderici {
+            let alan: String = (yuk["cupField"] as? String) ?? ""
+            gercek(yuk) { [weak self] yanit in
+                if let gelen = yanit, !alan.isEmpty {
+                    self?.skorlar[alan] = gelen.yeniSkor
+                }
+                tamam(yanit)
+            }
+            return
+        }
         // Sunucunun işini yerelde taklit eder: puan yerelDelta kadar değişir, 0'ın altına düşmez
         // (gerçek sunucu miktarı kendi tablosundan hesaplar; istemci miktar göndermez).
         let alan: String = (yuk["cupField"] as? String) ?? ""

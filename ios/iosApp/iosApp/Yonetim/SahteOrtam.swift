@@ -171,13 +171,26 @@ final class SahteOrtam {
 
     // MARK: Ekranlara verilenler
 
+    /// Sandık ekranının ödül servisi. Firebase kipinde (Aşama C) gerçek `openChest` / `claimCupPathChest`
+    /// (Firebase/FirebaseOyunServisleri.swift); akışı hâlâ sahte olan sandıklar (`girdi.bellekte`) ve sahte kip
+    /// bellekteki servisi kullanır.
+    func sandikServisi(_ girdi: SandikGirdisi) -> SandikOdulServisi {
+        if UygulamaOrtami.secili == .firebase && !girdi.bellekte {
+            return FirebaseOrtam.ortak.sandik
+        }
+        return sandikOdulServisi
+    }
+
     /// Özelleştirme sekmesinin servisleri: oturumdaki hesabın sahiplik kayıtları ve yerel ayar dosyası.
     /// Misafirde kimlik nil: satın alma ve yuva panelleri açılmaz (Android AbacusCustomizationFragment:
-    /// `FirebaseAuth.currentUser?.uid ?: return`).
+    /// `FirebaseAuth.currentUser?.uid ?: return`). Firebase kipinde sahiplikler `users/{uid}/haveBead`,
+    /// `haveFrame`, `abacusCustomization/state` belgelerinden (FirebaseSahiplikServisi).
     func ozellestirmeBagimliliklari() -> OzellestirmeBagimliliklar {
         let uid: String? = aktifUid
         let sahiplik: OzellestirmeSahiplikServisi
-        if let kimlikNo = uid {
+        if let kimlikNo = uid, UygulamaOrtami.secili == .firebase {
+            sahiplik = FirebaseSahiplikServisi(uid: kimlikNo)
+        } else if let kimlikNo = uid {
             sahiplik = sahiplikler.servis(uid: kimlikNo)
         } else {
             sahiplik = OzellestirmeSahteSahiplikServisi()

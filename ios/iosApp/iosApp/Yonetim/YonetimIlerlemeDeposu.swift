@@ -14,9 +14,26 @@ import Shared
 // Bu kurallar `GlobalLessonData`'nın bellek listesi üzerinde çalışır; liste her dersten önce
 // `bellegeYukle` ile kurulur, her değişiklikten sonra `bellektenAl` ile buraya geri alınır.
 // Harita bu listeyi `HaritaIlerlemeKaynagi` üzerinden okur.
+//
+// Firebase kipi (Aşama C): Firestore yazımlarının hepsi DIŞARIDA (Firebase/FirebaseYazim.swift). Bu sınıf yalnızca
+// ortak kodun ürettiği kararları dinleyicilere verir; sahte kipte dinleyiciler nil, `GlobalLessonData.sink` nil
+// olduğu için hiçbir şey yazılmaz (davranış değişmedi).
 final class YonetimIlerlemeDeposu: HaritaIlerlemeKaynagi {
     /// Kısım → o kısmın güncel ders listesi. Hiç oynanmamış kısım burada yoktur (şablon kullanılır).
     private var partlar: [Int32: [LessonItem]] = [:]
+
+    /// Firebase kipi: Firestore'da `items` koleksiyonu BOŞ okunan kısımlar. Böyle bir kısım ilk kez belleğe
+    /// yüklenince varsayılan liste buluta yazılır (Android GlobalLessonData.initialize → NOT_FOUND →
+    /// applyDefaultLessonItems(saveRemote = true) → saveToPreferences → sink.writeAllItems). Okuma hatası
+    /// olan kısım buraya girmez (Android ERROR → saveRemote = false).
+    var bulutBosPartlar: Set<Int32> = []
+
+    /// Firebase kipi: ders/sandık ilerlemesi işlendi (Android ChestFragment: updateMapProgress sonucu ve
+    /// changeCupIcon'un yıldız kazancı). Başarı oranı, kilometre taşı ve görev sayaçları buradan yazılır.
+    var ilerlemeDinleyicisi: ((ChestFragmentLogic.MapProgressResult, Int32) -> Void)? = nil
+
+    /// Firebase kipi: başarısız ders sonucu (Android LessonResultFalse.onViewCreated → recordFail).
+    var basarisizlikDinleyicisi: ((LessonResultFalseLogic.FailRecord) -> Void)? = nil
 
     init() {}
 
@@ -49,6 +66,11 @@ final class YonetimIlerlemeDeposu: HaritaIlerlemeKaynagi {
         partlar[partId] = liste
         veri.globalPartId = partId
         _ = veri.onLoadFromFirestore(partId: partId, items: liste, error: false)
+        if bulutBosPartlar.contains(partId) {
+            // Bir kez: bulutta bu kısım hiç yoktu, varsayılan (ya da misafirden taşınan) liste kaydedilir.
+            bulutBosPartlar.remove(partId)
+            veri.saveToPreferences(saveRemote: true)
+        }
     }
 
     private func bellektenAl() {
@@ -69,6 +91,7 @@ final class YonetimIlerlemeDeposu: HaritaIlerlemeKaynagi {
     /// listesi bellekte kalmaz (clearCurrentUserLessonData'nın bellek kısmı).
     func hesabaGec(partlar yeni: [Int32: [LessonItem]]) {
         partlar = yeni
+        bulutBosPartlar = []
         let veri = GlobalLessonData.shared
         _ = veri.clearCurrentUserLessonData(uid: nil)
         veri.globalPartId = 1
@@ -189,7 +212,8 @@ final class YonetimIlerlemeDeposu: HaritaIlerlemeKaynagi {
     @discardableResult
     func ilerlet(sira: Int32, puan: Int, basariOrani: Float) -> Bool {
         guard let oge = dersOgesi(sira: sira) else { return false }
-        let simge: String = ChestFragmentLogic.shared.changeCupIcon(lessonItem: oge, globalPartId: aktifPart).icon
+        let simgeDegisimi = ChestFragmentLogic.shared.changeCupIcon(lessonItem: oge, globalPartId: aktifPart)
+        let simge: String = simgeDegisimi.icon
         let sonuc = ChestFragmentLogic.shared.updateMapProgress(
             mapFragmentStepIndex: sira,
             recordScore: Int32(puan),
@@ -200,7 +224,24 @@ final class YonetimIlerlemeDeposu: HaritaIlerlemeKaynagi {
             questionElapsedMs: nil
         )
         bellektenAl()
+        ilerlemeDinleyicisi?(sonuc, simgeDegisimi.pendingChestStarGainAmount)
         return sonuc.incrementRocketDailyLessons
+    }
+
+    /// Android LessonResultFalse.onViewCreated: ders ya da sandık adımında başarısızlık kaydı
+    /// (LessonResultFalseLogic.failRecordFor). Yalnızca dinleyici varsa (Firebase kipi) bir şey yapar.
+    func basarisizligiKaydet(sira: Int32, basariOrani: Float) {
+        guard let dinleyici = basarisizlikDinleyicisi else { return }
+        let oran = KotlinFloat(float: basariOrani)
+        let kayit = LessonResultFalseLogic.shared.failRecordFor(
+            item: dersOgesi(sira: sira),
+            mapFragmentStepIndex: sira,
+            globalPartId: aktifPart,
+            successRate: oran
+        )
+        if let bulunan = kayit {
+            dinleyici(bulunan)
+        }
     }
 
     // MARK: Hesapsız ilk açılış (ilk öğretici)

@@ -232,12 +232,30 @@ final class MagazaSahteCuzdanServisi: MagazaCuzdanServisi {
         DispatchQueue.main.async { tamam(deger) }
     }
 
+    /// Firebase kipi (Aşama C): doluysa `degistir` gerçek `updateUserWallet` çağrısına gider
+    /// (Firebase/FirebaseOyunServisleri.swift → FirebaseCuzdanYazici). Parametreler: altın farkı, anahtar farkı,
+    /// gerekçe, geri alma jetonu, sonuç. Sahte kipte ve galeride hep nil.
+    var gercekDegistirici: ((Int, Int, String, String?, @escaping (MagazaCuzdanDegisimi?) -> Void) -> Void)? = nil
+
     func degistir(
         altinFarki: Int,
         anahtarFarki: Int,
         gerekce: String,
         urunKimligi: String?,
         geriAlmaJetonu: String?,
+        tamam: @escaping (MagazaCuzdanDegisimi?) -> Void
+    ) {
+        if let gercek = gercekDegistirici {
+            gercek(altinFarki, anahtarFarki, gerekce, geriAlmaJetonu, tamam)
+            return
+        }
+        bellekteDegistir(altinFarki: altinFarki, anahtarFarki: anahtarFarki, tamam: tamam)
+    }
+
+    /// Sunucuya gitmeyen değişim (sahte kip; Firebase kipinde hâlâ sahte olan akışlar, ör. Sobi ek testi).
+    func bellekteDegistir(
+        altinFarki: Int,
+        anahtarFarki: Int,
         tamam: @escaping (MagazaCuzdanDegisimi?) -> Void
     ) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
@@ -314,16 +332,25 @@ struct MagazaSahteEnerjiKaydi {
 /// EnergyManager'ın platform kapısı. Zamanlayıcı yok (üst çubuk ve mağaza kendi saatleriyle `durum()`
 /// okur); "oturum yok" denir ki ortak kod sunucu çağrısı (`spendEnergy`, belge okuma) istemesin — sahte
 /// serviste yerel değer yetkilidir.
+///
+/// Firebase kipinde (Aşama C) `gercek` doluysa oturum, `spendEnergy` ve belge okuması ona yönlendirilir
+/// (Firebase/FirebaseOyunServisleri.swift → FirebaseEnerjiPlatformu). Sahte kipte ve galeride hep nil.
 final class MagazaSahteEnerjiPlatformu: NSObject, EnergyPlatform {
-    func callSpendEnergy(payload: [String: Any]) {}
+    var gercek: EnergyPlatform? = nil
+
+    func callSpendEnergy(payload: [String: Any]) {
+        gercek?.callSpendEnergy(payload: payload)
+    }
 
     func cancelTick() {}
 
     func isSignedIn() -> Bool {
-        return false
+        return gercek?.isSignedIn() ?? false
     }
 
-    func loadUserDoc() {}
+    func loadUserDoc() {
+        gercek?.loadUserDoc()
+    }
 
     func scheduleTick(delayMs: Int64) {}
 }
@@ -399,6 +426,42 @@ final class MagazaSahteEnerjiServisi: MagazaEnerjiServisi {
         // Android EnergyManager.useEnergy: sonsuzda düşmeden true, yetmezse false, yoksa dolum anı uzar.
         let verildi: Bool = yonetici.useEnergy(amount: Int32(adet))
         tamam(verildi)
+    }
+
+    // MARK: Firebase kipi (Aşama C; Firebase/FirebaseOyunServisleri.swift)
+
+    /// Gerçek platform bağlanır (nil: ayrılır). Bağlanınca ortak kod `spendEnergy` çağırır ve `users/{uid}`
+    /// okumasını ister (Android EnergyManager.requestSpendOnServer / syncFromFirestore).
+    func firebasePlatformunuBagla(_ gercek: EnergyPlatform?) {
+        platform.gercek = gercek
+    }
+
+    /// `spendEnergy` yanıtı (Android requestSpendOnServer.addOnSuccessListener).
+    func sunucuHarcamaYaniti(_ veri: Any?) {
+        yonetici.onSpendEnergyResult(data: veri)
+    }
+
+    /// `spendEnergy` hatası: belge yeniden okunur (Android addOnFailureListener → syncFromFirestore).
+    func sunucuHarcamaHatasi() {
+        yonetici.onSpendEnergyFailed()
+    }
+
+    /// `users/{uid}` okundu (Android syncFromFirestore.addOnSuccessListener).
+    func kullaniciBelgesiOkundu(belgeVar: Bool, dolum: Int64?, eskiCan: Int?, eskiZaman: Int64?) {
+        let kutuluDolum: KotlinLong? = dolum.map { KotlinLong(longLong: $0) }
+        let kutuluCan: KotlinInt? = eskiCan.map { KotlinInt(int: Int32($0)) }
+        let kutuluZaman: KotlinLong? = eskiZaman.map { KotlinLong(longLong: $0) }
+        yonetici.onUserDocLoaded(
+            exists: belgeVar,
+            serverFullTime: kutuluDolum,
+            legacyEnergy: kutuluCan,
+            legacyLastUpdate: kutuluZaman
+        )
+    }
+
+    /// `users/{uid}` okunamadı (Android addOnFailureListener).
+    func kullaniciBelgesiOkunamadi() {
+        yonetici.onUserDocLoadFailed()
     }
 
     // MARK: Hesap (Yonetim/SahteOrtam.swift)

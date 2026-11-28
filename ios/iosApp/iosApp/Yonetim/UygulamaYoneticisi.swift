@@ -248,9 +248,23 @@ final class UygulamaYoneticisi: ObservableObject {
     #endif
 
     /// Firebase'den okunan ders ilerlemesi bellek deposuna konur, harita yenilenir.
+    /// `bosPartlar`: bulutta `items` koleksiyonu boş okunan kısımlar (Aşama C). Bunlarda bellekte misafirden
+    /// taşınan liste varsa korunur (Android tutorial1_login_flow_pending varsayılanı); ilk yüklenişte
+    /// liste buluta yazılır. Kısım 1 hemen yüklenir (Android MainActivity: GlobalLessonData.initialize(this, 1)).
     @MainActor
-    func firebaseIlerlemesiniYukle(_ partlar: [Int32: [LessonItem]]) {
-        ilerleme.hesabaGec(partlar: partlar)
+    func firebaseIlerlemesiniYukle(_ partlar: [Int32: [LessonItem]], bosPartlar: Set<Int32>) {
+        var birlesik: [Int32: [LessonItem]] = partlar
+        let mevcut: [Int32: [LessonItem]] = ilerleme.hesapPartlari
+        for kisim in bosPartlar where birlesik[kisim] == nil {
+            if let tasinan = mevcut[kisim] {
+                birlesik[kisim] = tasinan
+            }
+        }
+        ilerleme.hesabaGec(partlar: birlesik)
+        ilerleme.bulutBosPartlar = bosPartlar
+        if bosPartlar.contains(1) {
+            ilerleme.bellegeYukle(partId: 1)
+        }
         haritaModeli.yenile()
     }
 
@@ -272,7 +286,7 @@ final class UygulamaYoneticisi: ObservableObject {
         ilkOgreticiIlerlemesiBekliyor = false
         asama = .kabuk
         oturumuYenile()
-        // Firebase kipi: cüzdan dinleyicisi ve ilerleme/seri/kupa/rozet okumaları (yalnızca okuma).
+        // Firebase kipi: cüzdan dinleyicisi, ilerleme/seri/kupa/rozet/görev okumaları ve (Aşama C) yazan servisler.
         if !ornekKipi && UygulamaOrtami.secili == .firebase, let kimlik = uid {
             FirebaseOrtam.ortak.hesabaBaglandi(uid: kimlik, yonetici: self)
         }
@@ -483,7 +497,8 @@ final class UygulamaYoneticisi: ObservableObject {
     /// Mağazada reklam izlendi: sıradan sandık reklam değeriyle açılır
     /// (Android: ShopFragment → NewChestFragment.newInstance(COMMON, adNonce)).
     func reklamSandiginiAc(nonce: String) {
-        ac(.sandik(SandikGirdisi(baslangicNadirligi: "COMMON", reklamNonce: nonce), kapandi: { _ in }))
+        // Reklam henüz sahte: Firebase kipinde de sandık bellekte açılır (sahte nonce sunucuda reddedilirdi).
+        ac(.sandik(SandikGirdisi(baslangicNadirligi: "COMMON", reklamNonce: nonce, bellekte: true), kapandi: { _ in }))
     }
 
     // MARK: Görevler
@@ -519,7 +534,9 @@ final class UygulamaYoneticisi: ObservableObject {
     /// NewChestFragment.newInstance(RARE)).
     func gunlukSoruOdulunuAc(_ istek: GunlukSoruOdulIstegi) {
         let kapandi: () -> Void = istek.kapandi
-        ac(.sandik(SandikGirdisi(baslangicNadirligi: istek.nadirlik), kapandi: { _ in kapandi() }))
+        // Günlük soru Firebase kipinde hâlâ sahte (Aşama C dışında): ödül sandığı da bellekte açılır.
+        let girdi = SandikGirdisi(baslangicNadirligi: istek.nadirlik, bellekte: true)
+        ac(.sandik(girdi, kapandi: { _ in kapandi() }))
     }
 
     /// GorevlerEkrani.kartSecildi (Abaküs kartı) ve Kupa Yolu sekmesinin kartı.

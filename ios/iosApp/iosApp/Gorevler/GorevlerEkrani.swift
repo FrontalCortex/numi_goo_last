@@ -41,7 +41,9 @@ struct GorevlerEkrani: View {
             odulAc: nil,
             kartSecildi: nil,
             rozetGoster: nil,
-            veri: SahteGorevlerVeriKaynagi.ortak,
+            // Firebase kipinde (Aşama C) görev sayaçları `users/{uid}/missionProgress/state`'ten
+            // (Firebase/FirebaseOyunServisleri.swift → FirebaseGorevlerVeriKaynagi); galeri ve sahte kip değişmedi.
+            veri: FirebaseOrtam.gorevVeriKaynagi(),
             odul: SahteGorevlerOdulServisi(),
             gunlukDepo: SahteGunlukSoruDeposu.ortak,
             cuzdan: SahteGunlukSoruCuzdani.ortak,

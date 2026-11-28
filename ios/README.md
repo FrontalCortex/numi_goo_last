@@ -90,7 +90,7 @@ Android'de var, iOS'ta yok:
 
 ### Hâlâ sahte olanlar
 
-- **Firebase:** giriş, Firestore, Cloud Functions, bildirimler (APNs), Analytics (öğretici ölçümü `OgreticiOlcumServisi`'nde: gerçek servis `Analytics.logEvent(ad, parameters:)` tek satır; öğretici sonu anketinin metni `OgreticiAnketServisi`: `questionPanelTutorial/{part}/{ders}/question3/text/{uid}`).
+- **Firebase:** argümansız açılışta (sahte kip) hepsi; `-ortam firebase` kipinde yalnızca "Firebase" bölümünde sayılanlar gerçek. Bildirimler (APNs), Analytics (öğretici ölçümü `OgreticiOlcumServisi`'nde: gerçek servis `Analytics.logEvent(ad, parameters:)` tek satır; öğretici sonu anketinin metni `OgreticiAnketServisi`: `questionPanelTutorial/{part}/{ders}/question3/text/{uid}`).
 - **Sobi sohbeti sunucusu** (`sobiChat`, `sobiSessions`, `sobiBalance`, `sobiFeedback`): `SahteSobiSohbetServisi`; ölçüm (Analytics) de sahte, olaylar günlüğe yazılıyor.
 - **StoreKit** (satın almalar; plan ekranındaki App Store öğeleri yalnızca arayüz).
 - **Reklam.**
@@ -98,9 +98,24 @@ Android'de var, iOS'ta yok:
 
 Hepsi protokol + `Sahte…` uygulaması olarak duruyor; gerçek bağlantı için bkz. "Verilen kararlar".
 
-### Firebase (Aşama A doğrulandı; Aşama B uygulandı, derlenmedi)
+### Firebase (Aşama A ve B doğrulandı; Aşama C uygulandı, derlenmedi)
 
-Plan: `docs/FIREBASE_BAGLANTI_PLANI.md`, bölüm 7. Aşama A 31. derlemede doğrulandı (yukarıda "Durum"). Aşama B 29.11.2026'da yazıldı, henüz Codemagic'te derlenmedi.
+Plan: `docs/FIREBASE_BAGLANTI_PLANI.md`, bölüm 7. Aşama A ve B 31–32. derlemelerde doğrulandı. Aşama C 29.11.2026'da yazıldı, henüz Codemagic'te derlenmedi.
+
+**Aşama C (yazan işlemler), `iosApp/Firebase/FirebaseYazim.swift`, `FirebaseOyunServisleri.swift`, `FirebaseTestSenaryosu.swift`:** yalnızca `-ortam firebase` kipinde; galeri ve sahte kip değişmedi (gerçek çağrılar sahte servislere girişte takılır, çıkışta sökülür: `FirebaseOrtam.yazanlariBagla/yazanlariAyir`). Canlıya yazılanlar (Android karşılığı):
+
+- **Can:** `users/{uid}.energy_full_time` cüzdan dinleyicisinin ilk değerinden okunur; ders açılırken ortak `EnergyManager.useEnergy` → `spendEnergy {amount}` (Android EnergyManager.requestSpendOnServer). Pro/onaylı öğretmende çağrı yok (sonsuz can). Platform: `FirebaseEnerjiPlatformu` (sahte can servisinin platformuna takılır).
+- **Ders ilerlemesi:** `GlobalLessonData.sink` = `FirebaseIlerlemeYazici` → `users/{uid}/lessonProgress/{p}/items/{stableId}` (ortak `progressFieldsOf` alanları). İki bilinçli fark: `stepCupIcon` YAZILMAZ ve yazım `merge` ile (Android'in yazdığı R.drawable sayısı korunur; açık nokta 1 — iOS'ta biten bir sandık Android'de, Android'in eski değeri neyse onunla, yoksa 0 yıldızla görünür); yalnızca bu oturumda buluttan hatasız okunan kısımlara yazılır. Kısmın `items` koleksiyonu boşsa ilk yüklenişte varsayılan liste toplu yazılır (Android initialize → NOT_FOUND; kısım 1 girişte, diğerleri ilk açılışta; 1…8).
+- **Ders sonu:** `ChestFragmentLogic.updateMapProgress` sonucundan `users/{uid}/lessonSuccessRateState/{p}_{stableId}_{adım}` (transaction, `attempted/passed` ya da `attempted/failStreak`, merge; başarısız sonuçta recordFail), ilk bitişte `users/{uid}/lessonMilestones/{p}_{stableId}` (`partId, stableId, finishedAtMs`; `sampleOp` yok — iOS ders ekranları örnek işlem kaydı tutmuyor) ve görev sayaçları.
+- **Görevler:** `users/{uid}/missionProgress/state` — ortak `MissionsProgressStore` gerçek ağ geçidiyle (`FirebaseGorevBulutu`); belge girişte bir kez okunamazsa görev yazımı kapalı kalır (ortak kodun "engelleyen okuma" yolu Swift'te yok, nil "belge yok" demek olurdu). Belge yoksa ilk durumu ortak kod yazar (Android'deki gibi). Görevler sekmesi bu kaynağı okur.
+- **Sandık:** ders sonu ve görev sandığı `openChest {startRarity}`, kupa yolu sandığı `claimCupPathChest {cupField, milestone}` (sonra defter yeniden okunur). Reklam, günlük soru ve Sobi testi sandığı bu kipte de bellekte (`SandikGirdisi.bellekte`; akışlarının kendisi sahte).
+- **Seri:** `submitStreakDay` (ortak `StreakSync.buildSubmitRequest`; hata sonrası 60 sn geri çekilme). Sahte servisin ders sonu +300 sn eki bu kipte YOK.
+- **Kupa:** `submitCupResult` (gövdeyi kupa ekranı ortak koddan kurar); bellekteki puan sunucunun `newScore`'u olur.
+- **Cüzdan:** sahte cüzdanın `degistir`'i → `updateUserWallet {keys, currency, reason, rollbackToken?}` (özelleştirme satın almaları, haritada anahtarla ders açma, yarış ileri sarma — Android'de hepsi applyKeyDelta/applyCurrencyDelta). Sobi ek testi bellekte kalır (Android `startSobiExtraTest`, Aşama D).
+- **Özelleştirme:** `FirebaseSahiplikServisi` — `users/{uid}/haveBead/{tip}` (`count`, `purchasedAt`; `colorFeatureActive`), `haveFrame/{tip}` (`purchasedAt`; `colorFeatureActive`), `abacusCustomization/state` (ortak `customizationData` + `updatedAt`); hepsi merge, zaman alanları `Timestamp`.
+- **Lider tablosu: KAPALI.** `submitLeaderboardScore` kodu yazıldı (`FirebaseIlerlemeYazici.submitBestIfNeeded`) ama `FirebaseAyar.liderTablosuGonder = false`: test hesabının skoru gerçek kullanıcıların tablosuna satır eklemesin. **Açmak kullanıcı onayı ister** (tek satır, `Firebase/FirebaseYazim.swift`).
+- **Otomatik doğrulama (DEBUG):** `-testSenaryo ders1` — okumalardan sonra kısım 1'in ilk dersinin sonuç akışı arayüze dokunmadan gerçek kod yolundan geçer (can → `abakusDersiBitti` → `sonucDevam` → yazımlar → sandık ekranı/openChest → `submitStreakDay`); her adım `[sorobit] firebase senaryo …`. Tekrar çalışınca Android'deki gibi sıradaki adım/tekrar oynama işlenir. Codemagic önce senaryo açılışını (40 sn, `build/firebase-senaryo.log`, `build/ekran-firebase-senaryo.png`), sonra senaryosuz açılışı (`build/firebase-deneme.log`, `build/ekran-firebase.png`; harita yazılan ilerlemeyi göstermeli) yapar.
+- **Firebase kipinde hâlâ bellekte:** rozet sayaçları (`badgeProgress/state` yazımı ve kupa rozeti eşitlemesi), kupa geçmişi okuma ve lider tablosu okuma, günlük soru, öğrenme süresi görev sayacı, sandık süresi (`lessonMilestones.chest`), sandık rekor/yıldız görevleri tekrar oynamada (ChestResult), mağaza ödemeleri ve anahtarla can (`buyEnergyWithKeys`), reklamla can, seri dondurma ve seri ödülleri (`buyStreakFreeze`, `claimStreakReward`), profil ayrıntıları, Sobi, öğretici anketi, Analytics.
 
 **Aşama B (okuyan servisler ve hesap belgesi), `iosApp/Firebase/`:**
 
@@ -109,7 +124,7 @@ Plan: `docs/FIREBASE_BAGLANTI_PLANI.md`, bölüm 7. Aşama A 31. derlemede doğr
 - `FirebaseOrtam`: girişten sonra `users/{uid}` dinleyicisi (cüzdan: `UserWalletFirestore.walletFromSnapshot` + `PlanStatus.effectivePlan`), `lessonProgress/{1…9}/items` (`GlobalLessonData.lessonItemsFromFirestoreDocs` + `stepCupIconKayittanTuret`), `streak/state` (`StreakSync.onDocumentRead`), `cupWayProgress/progress`, `cupPathRewards/progress`, `badgeProgress/state`, kupa kartı kilitleri (`CupPathLogic.isCardActive`); `FirebaseSezonSaati` (`getSeasonInfo` → `SeasonClock.onServerTime`). Okunanlar bugünkü bellek modellerine (SahteOrtam'ın cüzdanı, kupa/rozet depoları, `YonetimIlerlemeDeposu`, `SeriOrtak`) doldurulur; ekranlar değişmedi. Dinleyici çıkışta kaldırılır.
 - Yönetici: `-ortam firebase` ile kimlik servisi `FirebaseKimlikServisi`; giriş → kabuk → okumalar. DEBUG'da `-testEposta/-testSifre` giriş ekranını atlar (bekleme → giriş → belge yoksa oluşturma → tek cihaz kararı → kabuk). Aşama A denemesi artık yalnızca `-firebaseDeneme` ile çalışır (sonunda çıkış yaptığı için).
 - **Canlıya yazılanlar yalnızca:** belge yoksa `users/{uid}` (Android registerStudent alanları: `uid, userId, email, name, role=STUDENT, verified=false, first_tutorial_shown=false, createdAt, keys=1, currency=0`) ve tek cihaz alanları (`activeDeviceId`, `activeSessionUpdatedAt`). Belge oluşunca sunucu tetikleyicileri (`grantLaunchGiftOnSignup`, `mirrorPublicProfile`) kendiliğinden çalışır.
-- Firebase kipinde hâlâ bellekte (canlıya yazmayan) olanlar: can (`energy_full_time` okunmuyor), mağaza ve ödeme, ders sonucu / sandık / kupa sonucu yazımı, seri gönderimi ve ödülleri (eşitleme bu kipte kapalı), kupa geçmişi (`cupHistory`) ve lider tablosu, profil ayrıntıları (avatar, süre, takip, `publicProfiles`), özelleştirme sahiplikleri, görevler, günlük soru, Sobi, öğretici anketi. Galeri ve sahte kip değişmedi.
+- Aşama B sonunda (Aşama C öncesi) bellekte olanlar: can (`energy_full_time` okunmuyor), mağaza ve ödeme, ders sonucu / sandık / kupa sonucu yazımı, seri gönderimi ve ödülleri (eşitleme bu kipte kapalı), kupa geçmişi (`cupHistory`) ve lider tablosu, profil ayrıntıları (avatar, süre, takip, `publicProfiles`), özelleştirme sahiplikleri, görevler, günlük soru, Sobi, öğretici anketi. Galeri ve sahte kip değişmedi.
 
 **Aşama A:**
 

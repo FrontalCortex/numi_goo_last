@@ -10,10 +10,13 @@ import Foundation
 //   3) diğer her durum    → sahte ortam (bugünkü davranış; `-oturum acik` burada geçerli).
 //
 // Firebase kipi (Aşama B): giriş, `users/{uid}` (yoksa oluşturma), tek cihaz alanları, cüzdan dinleyicisi,
-// ders ilerlemesi, seri, kupa ve rozet belgeleri, `getSeasonInfo` gerçek; geri kalan servisler bellekte
-// çalışır ve canlı veriye yazmaz. Yalnızca DEBUG derlemesinde:
+// ders ilerlemesi, seri, kupa ve rozet belgeleri, `getSeasonInfo` gerçek. Aşama C: can (`spendEnergy`), ders sonu
+// yazımları, sandık, seri gönderimi, kupa sonucu, cüzdan, özelleştirme ve görevler gerçek (Firebase/FirebaseOrtam.swift
+// başlığı); geri kalanlar bellekte (ios/README.md "Firebase"). Yalnızca DEBUG derlemesinde:
 //   `-testEposta <e> -testSifre <s>` → giriş ekranı atlanır, bu hesapla girilip kabuk açılır
 //                                       (UygulamaYoneticisi.testHesabiylaGir).
+//   `-testSenaryo ders1`              → okumalardan sonra ilk dersin sonuç akışı kendiliğinden çalışır
+//                                       (Firebase/FirebaseTestSenaryosu.swift).
 //   `-firebaseDeneme`                → ayrıca Aşama A denemesi (giriş → belge okuma → getSeasonInfo → ÇIKIŞ);
 //                                       otomatik girişle birlikte verilmemeli (çıkış oturumu kapatır).
 // Varsayılanın Firebase'e çevrilmesi Aşama E'de (`hesapla` içindeki son satır).

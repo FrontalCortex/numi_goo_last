@@ -25,16 +25,22 @@ struct SandikGirdisi {
     /// Kupa yolu sandığının eşiği: 300, 400, ... (Android: ARG_CUP_MILESTONE). Yalnızca `kupaAlani` ile anlamlı.
     var kupaEsigi: Int = 0
 
+    /// Firebase kipinde bile sunucuya gitmesin (yönetici seçer): akışın kendisi hâlâ sahteyse (günlük soru
+    /// ödülü, sahte reklam) gerçek `openChest` çağrılmaz, canlı bakiye değişmez. Sahte kipte etkisizdir.
+    var bellekte: Bool = false
+
     init(
         baslangicNadirligi: String = "COMMON",
         reklamNonce: String? = nil,
         kupaAlani: String? = nil,
-        kupaEsigi: Int = 0
+        kupaEsigi: Int = 0,
+        bellekte: Bool = false
     ) {
         self.baslangicNadirligi = baslangicNadirligi
         self.reklamNonce = reklamNonce
         self.kupaAlani = kupaAlani
         self.kupaEsigi = kupaEsigi
+        self.bellekte = bellekte
     }
 }
 

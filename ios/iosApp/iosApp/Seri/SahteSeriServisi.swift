@@ -123,8 +123,10 @@ final class SahteSeriServisi: SeriServisi {
         let onceki: String? = acikDersEkrani
         acikDersEkrani = izleyici.isStudyScreen(screen: ad) ? ad : nil
         izleyici.setActiveScreen(screen: ad)
-        // Sahte akış: ders ekranı kapandı → ek süre (bkz. SahteSeriAyarlari.dersSonuEkSaniye).
-        if onceki != nil && acikDersEkrani == nil && ayarlar.dersSonuEkSaniye > 0 {
+        // Sahte akış: ders ekranı kapandı → ek süre (bkz. SahteSeriAyarlari.dersSonuEkSaniye). Firebase kipinde
+        // YOK: uydurma süre canlı seriye gün olarak gönderilirdi.
+        let firebaseKipi: Bool = UygulamaOrtami.secili == .firebase
+        if onceki != nil && acikDersEkrani == nil && ayarlar.dersSonuEkSaniye > 0 && !firebaseKipi {
             izleyici.addSecondsForDebug(seconds: Int32(ayarlar.dersSonuEkSaniye))
         }
     }
@@ -137,10 +139,10 @@ final class SahteSeriServisi: SeriServisi {
             tamam()
             return
         }
-        // Firebase kipi (Aşama B): gerçek gönderim (`submitStreakDay`) Aşama C'de. Sahte sunucunun boş durumu
-        // canlı `streak/state`'ten okunan seriyi ezmesin diye bu kipte eşitleme yapılmaz.
+        // Firebase kipi (Aşama C): gerçek `submitStreakDay` (Android StreakSyncService.syncPendingDays). Sahte
+        // sunucu bu kipte hiç kullanılmaz (boş durumu canlı `streak/state`'i ezmesin).
         if UygulamaOrtami.secili == .firebase {
-            tamam()
+            firebaseEsitle(tamam: tamam)
             return
         }
         guard let istek: StreakSubmitRequest = StreakSync.shared.buildSubmitRequest(repo: depo, clock: saat) else {
@@ -154,6 +156,45 @@ final class SahteSeriServisi: SeriServisi {
             let hata: StreakServerError? = self.sunucu.submit(request: istek)
             if hata == nil {
                 StreakSync.shared.onSubmitSucceeded(repo: self.depo, request: istek, response: self.sunucu.snapshot())
+                self.bildir()
+            }
+            tamam()
+        }
+    }
+
+    /// Firebase kipi: `submitStreakDay` gövdesini gönderen gerçek çağrı (Firebase/FirebaseOyunServisleri.swift
+    /// → FirebaseSeriGonderici). Yanıt verisi; hata olursa nil. Sahte kipte ve galeride hep nil.
+    var gercekGonderici: (([String: Any], @escaping ([String: Any]?) -> Void) -> Void)? = nil
+    /// Android StreakSyncService.retryAfterMs (RETRY_BACKOFF_MS = 60 sn): hatadan sonra bu ana kadar gönderilmez.
+    private var geriCekilmeBitisi: Date? = nil
+
+    /// Android syncPendingDays: istek ortak koddan (StreakSync.buildSubmitRequest), yanıt StreakServerState →
+    /// StreakSync.onSubmitSucceeded. Yanıtta `current` yoksa hiçbir şey yapılmaz; hata olursa 60 sn geri çekilme.
+    private func firebaseEsitle(tamam: @escaping () -> Void) {
+        guard let gonder = gercekGonderici else {
+            tamam()
+            return
+        }
+        if let sinir = geriCekilmeBitisi, Date() < sinir {
+            tamam()
+            return
+        }
+        guard let istek: StreakSubmitRequest = StreakSync.shared.buildSubmitRequest(repo: depo, clock: saat) else {
+            tamam()
+            return
+        }
+        gonderiliyor = true
+        gonder(istek.payload()) { [weak self] (yanit: [String: Any]?) in
+            guard let self = self else { return }
+            self.gonderiliyor = false
+            guard let veri = yanit else {
+                self.geriCekilmeBitisi = Date().addingTimeInterval(60)
+                tamam()
+                return
+            }
+            self.geriCekilmeBitisi = nil
+            if let durum = StreakServerState.companion.fromFunctionResult(data: veri) {
+                StreakSync.shared.onSubmitSucceeded(repo: self.depo, request: istek, response: durum)
                 self.bildir()
             }
             tamam()

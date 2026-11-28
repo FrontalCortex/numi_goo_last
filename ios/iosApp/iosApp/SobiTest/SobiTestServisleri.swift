@@ -117,18 +117,25 @@ final class SahteSobiTestVeriServisi: SobiTestVeriServisi {
             }
             return
         }
+        let sonuc: (MagazaCuzdanDegisimi?) -> Void = { (degisim: MagazaCuzdanDegisimi?) in
+            if let yeni = degisim {
+                tamam(.tamam(kalanAnahtar: yeni.cuzdan.anahtar))
+            } else {
+                tamam(.agHatasi)
+            }
+        }
+        // Firebase kipinde de bellekte (Aşama D): Android bu bedeli `startSobiExtraTest` ile sunucuda düşer,
+        // `updateUserWallet` ile değil; gerçek çağrı bağlanana dek canlı bakiyeye dokunulmaz.
+        if let bellek = cuzdan as? MagazaSahteCuzdanServisi {
+            bellek.bellekteDegistir(altinFarki: 0, anahtarFarki: -bedel, tamam: sonuc)
+            return
+        }
         cuzdan.degistir(
             altinFarki: 0,
             anahtarFarki: -bedel,
             gerekce: WalletReason.shared.SPEND,
             geriAlmaJetonu: nil,
-            tamam: { (degisim: MagazaCuzdanDegisimi?) in
-                if let yeni = degisim {
-                    tamam(.tamam(kalanAnahtar: yeni.cuzdan.anahtar))
-                } else {
-                    tamam(.agHatasi)
-                }
-            }
+            tamam: sonuc
         )
     }
 }

@@ -4,12 +4,26 @@ import FirebaseFunctions
 import Foundation
 import Shared
 
-// Firebase kipinin (`-ortam firebase`) okuyan servisleri, Aşama B (ios/docs/FIREBASE_BAGLANTI_PLANI.md, bölüm 7).
+// Firebase kipinin (`-ortam firebase`) servisleri: okuyanlar Aşama B, yazanların bağlanması Aşama C
+// (ios/docs/FIREBASE_BAGLANTI_PLANI.md, bölüm 7).
 //
 // Yaklaşım (plan 3.5 "Bellek modeli kalır, Firestore'dan yüklenir"): ekranlar bugünkü bellek modellerini
 // (SahteOrtam'ın cüzdanı, kupa/rozet depoları, YonetimIlerlemeDeposu, SeriOrtak) okumaya devam eder; bu
-// dosya o modelleri canlı belgelerle DOLDURUR. Bellek modellerindeki işlemler (mağaza, ders sonucu, sandık,
-// seri ödülü…) yalnızca bellekte kalır, hiçbiri Firestore'a ya da Cloud Function'a gitmez (Aşama C).
+// dosya o modelleri canlı belgelerle DOLDURUR ve Aşama C'de yazan gerçek çağrıları o modellere takar
+// (`yazanlariBagla`; ayrıntı Firebase/FirebaseYazim.swift ve Firebase/FirebaseOyunServisleri.swift).
+//
+// Aşama C'de canlıya yazanlar (Android karşılığı):
+//   can               spendEnergy                                   EnergyManager.requestSpendOnServer
+//   ders ilerlemesi   users/{uid}/lessonProgress/{p}/items/{id}     GlobalLessonData.updateLessonItem / saveToPreferences
+//   başarı durumu     users/{uid}/lessonSuccessRateState/{…}        LessonSuccessRateRepository.recordPass / recordFail
+//   kilometre taşı    users/{uid}/lessonMilestones/{p}_{id}         LessonMilestones.recordFinish
+//   görevler          users/{uid}/missionProgress/state             MissionsProgressStore
+//   sandık            openChest, claimCupPathChest                  ServerRewards
+//   seri              submitStreakDay                               StreakSyncService.syncPendingDays
+//   kupa              submitCupResult                               CupScoreService.submitResult
+//   cüzdan            updateUserWallet                              UserWalletFirestore.applyDelta
+//   özelleştirme      users/{uid}/haveBead, haveFrame, abacusCustomization/state
+//   lider tablosu     submitLeaderboardScore — KAPALI (FirebaseAyar.liderTablosuGonder)
 //
 // Okunanlar (Android karşılığı, app/src/main/java/com/example/app/):
 //   users/{uid}                          L  cüzdan + plan + rol       UserWalletFirestore.listenToWallet:188-213
@@ -19,10 +33,11 @@ import Shared
 //   users/{uid}/cupPathRewards/progress  R  kupa yolu sandık defteri CupPathRewardRepository
 //   users/{uid}/badgeProgress/state      R  rozet belgesi            BadgeProgressFirestore
 //   getSeasonInfo (callable)                sunucu saati             SeasonClock.refreshFromServer:140-163
-// Android'in okuma sırasında yaptığı yazımlar (belge yoksa varsayılan ders listesini kaydetme, eksik cüzdan
-// alanlarını tamamlama, eski ders anahtarlarının göçü) bu aşamada YAPILMAZ.
+// Android'in okuma sırasında yaptığı yazımlardan yalnızca "kısmın ders listesi bulutta yoksa varsayılanı kaydet"
+// Aşama C'de eklendi (YonetimIlerlemeDeposu.bulutBosPartlar). Eksik cüzdan alanlarını tamamlama ve eski ders
+// anahtarlarının göçü YAPILMAZ.
 //
-// Canlıya yazılanlar YALNIZCA (FirebaseKullaniciKayitServisi üzerinden):
+// Aşama B'den kalan yazımlar (FirebaseKullaniciKayitServisi üzerinden):
 //   - DEBUG test hesabı girişinde `users/{uid}` yoksa: AuthRules.emailStudentUserData alanları (testHesabiylaGir).
 //   - Tek cihaz kararı "claimAndAllow" ise: SessionDeviceRules.claimUpdate alanları (FirebaseKimlikServisi).
 // Dinleyici çıkışta kaldırılır (hesaptanAyril).
@@ -40,14 +55,96 @@ final class FirebaseOrtam {
     /// Hesap her değiştiğinde artar; geç gelen yanıtlar eski hesaba uygulanmaz.
     private var nesil: Int = 0
     private var ilkCuzdanGeldi: Bool = false
+    /// Can (`energy_full_time`) bu hesap için belgeden okundu mu.
+    private var canOkundu: Bool = false
     /// Cüzdanın görünür değeri için (öğretmen sınırsız kipi; UserWalletFirestore.rememberMode/visible).
-    private let cuzdanTercihleri: InMemoryKeyValueStore = InMemoryKeyValueStore()
+    /// `updateUserWallet` yanıtı da aynı tercihlerle çözülür (FirebaseCuzdanYazici).
+    let cuzdanTercihleri: InMemoryKeyValueStore = InMemoryKeyValueStore()
+
+    // Aşama C: yazan servisler.
+    /// Sandık ekranının sunucusu (SahteOrtam.sandikServisi seçer).
+    let sandik: FirebaseSandikServisi = FirebaseSandikServisi()
+    /// Görevler ekranının kaynağı ve ders sonu görev sayaçları.
+    let gorevler: FirebaseGorevlerVeriKaynagi = FirebaseGorevlerVeriKaynagi()
+    /// `GlobalLessonData.sink` (lessonProgress yazımları).
+    let ilerlemeYazici: FirebaseIlerlemeYazici = FirebaseIlerlemeYazici()
+    /// Okumalar bitti mi ve ders ilerlemesi okunabildi mi (DEBUG senaryosu bekler).
+    private(set) var okumalarBitti: Bool = false
+    private(set) var ilerlemeOkundu: Bool = false
 
     private init() {
         let kayitServisi = FirebaseKullaniciKayitServisi()
         kayit = kayitServisi
         kimlik = FirebaseKimlikServisi(kayit: kayitServisi)
         sezonSaati = FirebaseSezonSaati()
+    }
+
+    /// Görevler ekranının veri kaynağı: Firebase kipinde gerçek, diğer kiplerde bugünkü sahte kaynak.
+    static func gorevVeriKaynagi() -> GorevlerVeriKaynagi {
+        if UygulamaOrtami.secili == .firebase {
+            return FirebaseOrtam.ortak.gorevler
+        }
+        return SahteGorevlerVeriKaynagi.ortak
+    }
+
+    // MARK: Yazan servislerin bağlanması (Aşama C)
+
+    /// Giriş: gerçek çağrılar bellek modellerine takılır. Ders ilerlemesi yazıcısı kısımlar okunana dek hiçbir
+    /// kısma yazmaz (`yazilabilirPartlar` boş).
+    @MainActor
+    private func yazanlariBagla(uid: String, yonetici: UygulamaYoneticisi) {
+        let ortam: SahteOrtam = SahteOrtam.ortak
+        ilerlemeYazici.yazilabilirPartlar = []
+        GlobalLessonData.shared.sink = ilerlemeYazici
+        ortam.enerji.firebasePlatformunuBagla(FirebaseEnerjiPlatformu(uid: uid, servis: ortam.enerji))
+        ortam.cuzdan.gercekDegistirici = { altin, anahtar, gerekce, jeton, tamam in
+            FirebaseCuzdanYazici.degistir(altinFarki: altin, anahtarFarki: anahtar, gerekce: gerekce, geriAlmaJetonu: jeton, tamam: tamam)
+        }
+        ortam.kupaDeposu?.gercekGonderici = { govde, tamam in
+            FirebaseKupaGonderici.gonder(govde, tamam: tamam)
+        }
+        SeriOrtak.servis.gercekGonderici = { govde, tamam in
+            FirebaseSeriGonderici.gonder(govde, tamam: tamam)
+        }
+        yonetici.ilerleme.ilerlemeDinleyicisi = { (sonuc: ChestFragmentLogic.MapProgressResult, yildiz: Int32) in
+            FirebaseDersSonuKayitlari.ilerlemeIslendi(sonuc, yildizKazanci: yildiz)
+        }
+        yonetici.ilerleme.basarisizlikDinleyicisi = { (kayit: LessonResultFalseLogic.FailRecord) in
+            FirebaseDersSonuKayitlari.basarisizlik(kayit)
+        }
+        FirebaseVeri.yaz("yazan servisler bağlandı (lider tablosu \(FirebaseAyar.liderTablosuGonder ? "AÇIK" : "kapalı"))")
+    }
+
+    /// Çıkış: gerçek çağrılar sökülür; bellek modelleri sahte davranışa döner (yeniden girişe kadar yazım yok).
+    @MainActor
+    private func yazanlariAyir() {
+        let ortam: SahteOrtam = SahteOrtam.ortak
+        GlobalLessonData.shared.sink = nil
+        ilerlemeYazici.yazilabilirPartlar = []
+        ortam.enerji.firebasePlatformunuBagla(nil)
+        ortam.cuzdan.gercekDegistirici = nil
+        ortam.kupaDeposu?.gercekGonderici = nil
+        SeriOrtak.servis.gercekGonderici = nil
+        yonetici?.ilerleme.ilerlemeDinleyicisi = nil
+        yonetici?.ilerleme.basarisizlikDinleyicisi = nil
+        gorevler.birak()
+        okumalarBitti = false
+        ilerlemeOkundu = false
+    }
+
+    /// Kupa yolu sandığından sonra defter (`cupPathRewards/progress`, yalnızca sunucu yazar) yeniden okunur.
+    @MainActor
+    func kupaYoluDefteriniTazele() async {
+        guard let uid = bagliUid else { return }
+        let ref: DocumentReference = Firestore.firestore()
+            .collection(AuthRules.shared.COLLECTION_USERS)
+            .document(uid)
+            .collection("cupPathRewards")
+            .document("progress")
+        let sonuc: FirebaseBelgeSonucu = await FirebaseOrtam.belgeOku(ref, ad: "kupa yolu defteri")
+        if case .okundu(let belge) = sonuc, bagliUid == uid {
+            SahteOrtam.ortak.kupaDeposu?.defter = belge ?? [:]
+        }
     }
 
     // MARK: Bellek modeline yansıtma
@@ -72,6 +169,7 @@ final class FirebaseOrtam {
         bagliUid = uid
         let bu: Int = nesil
         FirebaseVeri.yaz("hesap bağlandı uid=\(FirebaseVeri.kisaUid(uid)); okumalar başlıyor")
+        yazanlariBagla(uid: uid, yonetici: yonetici)
         cuzdaniDinle(uid: uid, nesil: bu)
         sezonSaati.sunucuSaatiniYenile(tamam: {})
         Task { @MainActor [weak self] in
@@ -87,9 +185,11 @@ final class FirebaseOrtam {
         if bagliUid != nil {
             FirebaseVeri.yaz("hesaptan ayrıldı; dinleyici kaldırıldı")
         }
+        yazanlariAyir()
         bagliUid = nil
         nesil += 1
         ilkCuzdanGeldi = false
+        canOkundu = false
         if oturumuKapat {
             kimlik.oturumuKapat()
         }
@@ -182,6 +282,12 @@ final class FirebaseOrtam {
         // Can kuralı rol ve plana bağlı (Android: EnergyManager.setUserRoleApproval / setUserPlan).
         ortam.enerji.rolUygula(rol: rol ?? "", ogretmenOnayli: onayliSayi?.boolValue ?? false)
         ortam.enerji.planiUygula(cuzdan.plan)
+        if !canOkundu {
+            // Android EnergyManager açılışta `users/{uid}` belgesini bir kez okur (syncFromFirestore); burada
+            // dinleyicinin ilk değeri o okuma yerine geçer (aynı belge). Sonrasını `spendEnergy` yanıtları taşır.
+            canOkundu = true
+            FirebaseEnerjiPlatformu.belgeyiUygula(veri, servis: ortam.enerji)
+        }
         // Belgenin son hâli profil/seri için bellek modeline (ad, userId, createdAt…).
         kimlik.belgeyiAyarla(uid: uid, belge: veri)
         yonetici?.oturumuYenile()
@@ -192,27 +298,46 @@ final class FirebaseOrtam {
     @MainActor
     private func okumalariYap(uid: String, nesil yakalanan: Int) async {
         let onayli: Bool = (kimlik.belge?[AuthRules.shared.FIELD_TEACHER_APPROVED] as? NSNumber)?.boolValue ?? false
-        let partlar: [Int32: [LessonItem]]? = await ilerlemeyiOku(uid: uid)
+        let okuma: FirebaseIlerlemeOkumasi = await ilerlemeyiOku(uid: uid)
         guard gecerli(uid, yakalanan) else { return }
-        if let okunan = partlar {
-            yonetici?.firebaseIlerlemesiniYukle(okunan)
+        let hicOkunmadi: Bool = okuma.okunan.isEmpty && okuma.partlar.isEmpty
+        let partlar: [Int32: [LessonItem]]? = hicOkunmadi ? nil : okuma.partlar
+        if partlar != nil {
+            // Önce yazıcıya izin (kısım 1'in varsayılan listesi yüklenirken yazılabilsin), sonra bellek.
+            ilerlemeYazici.yazilabilirPartlar = okuma.okunan
+            // Varsayılan listenin buluta yazılması yalnızca ders kısımları için (1…8; Android SEED_PART_IDS).
+            let bos: Set<Int32> = okuma.bos.filter { (kisim: Int32) -> Bool in kisim >= 1 && kisim <= 8 }
+            yonetici?.firebaseIlerlemesiniYukle(okuma.partlar, bosPartlar: bos)
+            ilerlemeOkundu = okuma.okunan.contains(1)
         }
         await kupaVeRozetiOku(uid: uid, partlar: partlar ?? [:], onayliOgretmen: onayli, nesil: yakalanan)
         guard gecerli(uid, yakalanan) else { return }
         await seriyiOku(uid: uid, nesil: yakalanan)
         guard gecerli(uid, yakalanan) else { return }
+        await gorevler.hazirla(uid: uid)
+        guard gecerli(uid, yakalanan) else { return }
+        okumalarBitti = true
         yonetici?.oturumuYenile()
         FirebaseVeri.yaz("okumalar bitti")
+        #if DEBUG
+        // `-testSenaryo ders1`: okumalardan sonra bir kez (Firebase/FirebaseTestSenaryosu.swift).
+        if let bagli = yonetici {
+            FirebaseTestSenaryosu.okumalarBitti(yonetici: bagli, ilerlemeOkundu: ilerlemeOkundu)
+        }
+        #endif
     }
 
     /// Kısım 1…9 (GlobalLessonData.createLessonItems) `items` alt koleksiyonları; belgeler şablonla birleşir
     /// (GlobalLessonData.lessonItemsFromFirestoreDocs), sandık görseli rekordan türetilir
-    /// (stepCupIconKayittanTuret; README açık nokta 1). Hiç okunamazsa nil (bellek değişmez).
+    /// (stepCupIconKayittanTuret; README açık nokta 1). Hiçbir kısım okunamazsa `okunan` boş (bellek değişmez,
+    /// ders ilerlemesi yazılmaz). Aşama C: başarıyla okunan ve boş okunan kısımlar ayrıca döner.
     @MainActor
-    private func ilerlemeyiOku(uid: String) async -> [Int32: [LessonItem]]? {
+    private func ilerlemeyiOku(uid: String) async -> FirebaseIlerlemeOkumasi {
         let veri = GlobalLessonData.shared
         let baslangic: Date = Date()
         var partlar: [Int32: [LessonItem]] = [:]
+        var okunan: Set<Int32> = []
+        var bos: Set<Int32> = []
         var belgeSayisi: Int = 0
         var hataSayisi: Int = 0
         for kisim in 1...9 {
@@ -225,6 +350,16 @@ final class FirebaseOrtam {
                     belgeler[belge.documentID] = FirebaseVeri.duzlestir(belge.data())
                 }
                 belgeSayisi += anlik.documents.count
+                // Yalnızca sunucudan gelen okuma yazım izni verir: çevrimdışı önbellekten gelen (boş olabilecek)
+                // liste canlı ilerlemenin üstüne yazılmasın.
+                if anlik.metadata.isFromCache {
+                    FirebaseVeri.yaz("ilerleme kısım \(kisim) önbellekten geldi; bu kısma yazım kapalı")
+                } else {
+                    okunan.insert(partId)
+                    if anlik.documents.isEmpty {
+                        bos.insert(partId)
+                    }
+                }
                 if let ogeler = veri.lessonItemsFromFirestoreDocs(partId: partId, docs: belgeler) {
                     partlar[partId] = ogeler.map { (oge: LessonItem) -> LessonItem in
                         veri.stepCupIconKayittanTuret(item: oge, globalPartId: partId)
@@ -236,11 +371,8 @@ final class FirebaseOrtam {
             }
         }
         let kisimlar: [String] = partlar.keys.sorted().map { String($0) }
-        FirebaseVeri.yaz("ilerleme okundu: \(belgeSayisi) belge, \(partlar.count) kısım [\(kisimlar.joined(separator: ", "))], \(hataSayisi) hata \(FirebaseVeri.ms(baslangic)) ms")
-        if hataSayisi == 9 {
-            return nil
-        }
-        return partlar
+        FirebaseVeri.yaz("ilerleme okundu: \(belgeSayisi) belge, \(partlar.count) kısım [\(kisimlar.joined(separator: ", "))], \(bos.count) boş, \(hataSayisi) hata \(FirebaseVeri.ms(baslangic)) ms")
+        return FirebaseIlerlemeOkumasi(partlar: partlar, okunan: okunan, bos: bos)
     }
 
     /// `cupWayProgress/progress`, `cupPathRewards/progress`, `badgeProgress/state`; kupa kartı kilitleri
@@ -441,6 +573,13 @@ final class FirebaseOrtam {
         return UserIdRules.shared.generateFallback(nowMs: GirisYerelDepo.simdiMs())
     }
     #endif
+}
+
+/// Ders ilerlemesi okuması: dolu kısımların listeleri, hatasız okunan kısımlar, boş okunan kısımlar.
+struct FirebaseIlerlemeOkumasi {
+    let partlar: [Int32: [LessonItem]]
+    let okunan: Set<Int32>
+    let bos: Set<Int32>
 }
 
 /// Tek belge okumasının sonucu: okundu (belge yoksa nil) ya da hata.

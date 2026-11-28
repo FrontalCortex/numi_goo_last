@@ -120,10 +120,27 @@ workflows:
           # Firebase Aşama B (Yonetim/UygulamaOrtami.swift, Firebase/FirebaseOrtam.swift): test hesabıyla
           # otomatik giriş (giriş ekranı atlanır) → users/{uid} (yoksa kayıt alanlarıyla oluşturulur) → tek cihaz
           # alanları → kabuk; cüzdan dinleyicisi, ders ilerlemesi, seri, kupa, rozet ve getSeasonInfo okunur.
-          # Canlıya yazılan yalnızca users/{uid} oluşturma ve activeDeviceId/activeSessionUpdatedAt.
+          # Canlıya yazılan: users/{uid} oluşturma, activeDeviceId/activeSessionUpdatedAt; Aşama C'den beri açılışta
+          # ayrıca (gerekirse) kısım 1 varsayılan ders listesi, missionProgress/state ilk belgesi ve günlük
+          # submitStreakDay bildirimi (Android'in açılışta yaptıklarının aynısı; ios/README.md "Firebase").
           # Test hesabı Codemagic'in gizli ortam değişkenlerinden gelir (IOS_TEST_EPOSTA, IOS_TEST_SIFRE);
           # tanımlı değilse olağan açılış akışı (Firebase yapılandırılır; misafir verisi canlıya yazılmaz).
           # Komut bilerek yankılanmaz (set -x yok) ve çıktısı susturulur: şifre derleme günlüğüne düşmesin.
+          # Firebase Aşama C (Firebase/FirebaseTestSenaryosu.swift): önce `-testSenaryo ders1` ile açılır. Uygulama
+          # girişten ve okumalardan sonra kısım 1'in ilk dersinin sonuç akışını arayüze dokunmadan gerçek ders-sonu
+          # kod yolundan geçirir (can → ders sonucu → lessonProgress / lessonSuccessRateState / missionProgress
+          # yazımları → sandık ekranı openChest → submitStreakDay). Yalnızca test hesabında; tekrar çalışınca dersin
+          # sıradaki adımı ya da Android'deki "tekrar oynama" dalı işlenir. Ardından senaryosuz açılış: harita
+          # yazılan ilerlemeyi buluttan okuyup göstermeli (kalıcılık).
+          if [ -n "${IOS_TEST_EPOSTA:-}" ] && [ -n "${IOS_TEST_SIFRE:-}" ]; then
+            echo "Firebase senaryo açılışı (ders1): test hesabıyla"
+            xcrun simctl launch "$UDID" com.sorobit.app -ortam firebase -dil tr -testEposta "$IOS_TEST_EPOSTA" -testSifre "$IOS_TEST_SIFRE" -testSenaryo ders1 > /dev/null 2>&1 || true
+            sleep 40
+            xcrun simctl io "$UDID" screenshot build/ekran-firebase-senaryo.png || true
+            xcrun simctl spawn "$UDID" log show --last 60s --style compact --predicate 'process == "iosApp"' > build/firebase-senaryo.log 2>&1 || true
+            xcrun simctl terminate "$UDID" com.sorobit.app || true
+            echo "Firebase senaryo günlüğü: $(grep -c '\[sorobit\] firebase' build/firebase-senaryo.log || true) satır"
+          fi
           if [ -n "${IOS_TEST_EPOSTA:-}" ] && [ -n "${IOS_TEST_SIFRE:-}" ]; then
             echo "Firebase açılışı: test hesabıyla"
             xcrun simctl launch "$UDID" com.sorobit.app -ortam firebase -dil tr -testEposta "$IOS_TEST_EPOSTA" -testSifre "$IOS_TEST_SIFRE" > /dev/null 2>&1 || true
@@ -179,6 +196,7 @@ workflows:
       - $CM_BUILD_DIR/ios/iosApp/build/ilk-acilis.log
       - $CM_BUILD_DIR/ios/iosApp/build/ilk-acilis-ornek.txt
       - $CM_BUILD_DIR/ios/iosApp/build/firebase-deneme.log
+      - $CM_BUILD_DIR/ios/iosApp/build/firebase-senaryo.log
       - $CM_BUILD_DIR/ios/iosApp/build/ekranlar/*.png
       - $CM_BUILD_DIR/ios/iosApp/build/ekranlar/*.log
       - $CM_BUILD_DIR/ios/iosApp/build/xcodebuild.log

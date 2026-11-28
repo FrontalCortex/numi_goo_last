@@ -57,7 +57,8 @@ extension UygulamaYoneticisi {
     func sobiTestBitti(_ bitis: SobiTestBitis, katman: Int) {
         switch bitis {
         case .sandik:
-            let girdi = SandikGirdisi(baslangicNadirligi: "COMMON")
+            // Sobi testi Firebase kipinde hâlâ sahte (Aşama D): sandık bellekte açılır.
+            let girdi = SandikGirdisi(baslangicNadirligi: "COMMON", bellekte: true)
             degistir(katman, .sandik(girdi, kapandi: { _ in
                 SobiTestOrtak.dugme.yenile(balonla: false)
             }))

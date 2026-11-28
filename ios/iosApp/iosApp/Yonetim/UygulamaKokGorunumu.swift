@@ -241,8 +241,9 @@ struct YonetimKatmanGorunumu: View {
         let no: Int = katman.id
         return SandikEkrani(
             girdi: girdi,
-            // Ödül ana cüzdana, kupa yolu sandığı kupa defterine yazılır (SahteOrtam).
-            odulServisi: SahteOrtam.ortak.sandikOdulServisi,
+            // Ödül ana cüzdana, kupa yolu sandığı kupa defterine yazılır (SahteOrtam). Firebase kipinde
+            // `openChest` / `claimCupPathChest` (SahteOrtam.sandikServisi; `girdi.bellekte` ise yine sahte).
+            odulServisi: SahteOrtam.ortak.sandikServisi(girdi),
             ses: GercekSandikSesCalar(),
             kapat: { sonuc in
                 kapandi(sonuc)
