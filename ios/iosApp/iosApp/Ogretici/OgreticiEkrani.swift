@@ -120,6 +120,7 @@ struct OgreticiEkrani: View {
                         servis: model.anketServisi,
                         baslangicSecimi: model.anketBaslangicSecimi,
                         yerinde: model.anketYerinde,
+                        alanBoyutu: alan.size,
                         bitti: { model.anketBitti() }
                     )
                     .onAppear {

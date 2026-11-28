@@ -164,12 +164,16 @@ struct OgreticiAnketEkrani: View {
     /// Kayma bitti (OgreticiGorunumModeli.anketYerinde). Değişince ScrollView yeni kimlikle yeniden kurulur:
     /// ekran dışında (x = genişlik) eklenen ScrollView'un içi yerine gelince çizilmiyordu (olası neden).
     let yerinde: Bool
+    /// Dış alanın kesin boyutu (OgreticiEkrani'nin GeometryReader'ı). Hiçbir boyut SwiftUI'nin önerisine bırakılmaz:
+    /// 26. derlemede iç GeometryReader 0x0, içerik 88 pt genişlikte ölçüldü ve ekran boş kaldı.
+    let alanBoyutu: CGSize
 
     init(
         olcum: OgreticiAnketOlcumu, servis: OgreticiAnketServisi, baslangicSecimi: OgreticiAnketSecimi? = nil,
-        yerinde: Bool = true, bitti: @escaping () -> Void
+        yerinde: Bool = true, alanBoyutu: CGSize, bitti: @escaping () -> Void
     ) {
         self.yerinde = yerinde
+        self.alanBoyutu = alanBoyutu
         _model = StateObject(wrappedValue: OgreticiAnketModeli(
             olcum: olcum, servis: servis, baslangicSecimi: baslangicSecimi, bitti: bitti
         ))
@@ -178,28 +182,29 @@ struct OgreticiAnketEkrani: View {
     var body: some View {
         ZStack {
             Color("background_color").ignoresSafeArea()
-            GeometryReader { alan in
-                ScrollViewReader { kaydirici in
-                    ScrollView(.vertical, showsIndicators: false) {
-                        icerik
-                            .frame(minHeight: alan.size.height, alignment: .top)
-                            // Tanı: içerik gerçekten kuruldu mu, ekranda nerede (galeri günlüğü ogretici-anket.log).
-                            .background(OgreticiAnketTaniCercevesi(yerinde: yerinde))
-                    }
-                    .id(yerinde ? "anketKaydirmaYerinde" : "anketKaydirmaKayiyor")
-                    .onAppear {
-                        YonetimGunlugu.yaz("anket kaydirma kuruldu (yerinde \(yerinde), alan \(Int(alan.size.width))x\(Int(alan.size.height)), secim \(String(describing: model.secim)))")
-                    }
-                    .onChange(of: model.secim) { (yeni: OgreticiAnketSecimi?) in
-                        if yeni == .anlamadim {
-                            DispatchQueue.main.async {
-                                withAnimation(.easeInOut(duration: 0.25)) {
-                                    kaydirici.scrollTo("anketNedenKutusu", anchor: .top)
-                                }
+            ScrollViewReader { kaydirici in
+                ScrollView(.vertical, showsIndicators: false) {
+                    icerik
+                        // Kesin genişlik (dolgu dahil) ve en az ekran yüksekliği; SwiftUI önerisine kalmaz.
+                        .frame(width: alanBoyutu.width)
+                        .frame(minHeight: alanBoyutu.height, alignment: .top)
+                        // Tanı: içerik gerçekten kuruldu mu, ekranda nerede (galeri günlüğü ogretici-anket.log).
+                        .background(OgreticiAnketTaniCercevesi(yerinde: yerinde))
+                }
+                .frame(width: alanBoyutu.width, height: alanBoyutu.height)
+                .id(yerinde ? "anketKaydirmaYerinde" : "anketKaydirmaKayiyor")
+                .onAppear {
+                    YonetimGunlugu.yaz("anket kaydirma kuruldu (yerinde \(yerinde), kaydirma cercevesi \(Int(alanBoyutu.width))x\(Int(alanBoyutu.height)), secim \(String(describing: model.secim)))")
+                }
+                .onChange(of: model.secim) { (yeni: OgreticiAnketSecimi?) in
+                    if yeni == .anlamadim {
+                        DispatchQueue.main.async {
+                            withAnimation(.easeInOut(duration: 0.25)) {
+                                kaydirici.scrollTo("anketNedenKutusu", anchor: .top)
                             }
-                        } else {
-                            yaziOdakta = false
                         }
+                    } else {
+                        yaziOdakta = false
                     }
                 }
             }
@@ -213,6 +218,7 @@ struct OgreticiAnketEkrani: View {
                     .progressViewStyle(CircularProgressViewStyle(tint: Color.white))
             }
         }
+        .frame(width: alanBoyutu.width, height: alanBoyutu.height)
         .onAppear {
             YonetimGunlugu.yaz("anket ekrani gorundu (yerinde \(yerinde), secim \(String(describing: model.secim)), metin \(Metin.al("tutorial_quick_survey_title").count) harf)")
         }
