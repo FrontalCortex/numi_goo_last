@@ -63,7 +63,7 @@
     <string name="review_wrong">Let\'s look again. %1$s\n\nI moved the abacus back to the start of this step, try again. You can also tap \"Show me\".</string>
     <string name="review_found_now">There it is, the mistake is most likely here!</string>
     <string name="review_done">Great, we solved it together: %1$s = %2$d.</string>
-    <string name="review_intro_sequence">You slipped in %1$d places in this sequence: %2$s. No need to redo the ones you got right; let\'s just solve these problems together.</string>
+    <string name="review_intro_sequence">Slip-ups in this sequence: %1$d (%2$s). No need to redo the ones you got right; let\'s just solve these problems together.</string>
     <string name="review_mistake_add">Mistake %1$d: With %2$d on the abacus, adding %3$d you got %4$d; it should have been %5$d.</string>
     <string name="review_mistake_sub">Mistake %1$d: With %2$d on the abacus, taking away %3$d you got %4$d; it should have been %5$d.</string>
     <string name="review_mistake_write">Mistake %1$d: The first number was %2$d, but you entered %3$d on the abacus.</string>
@@ -130,9 +130,9 @@
     <string name="sobi_test_rule_mental">%1$s · mental</string>
     <string name="sobi_test_rule_mul">%1$d×%2$d multiplication</string>
 
-    <string name="sobi_balance_free">%1$d free messages today</string>
-    <string name="sobi_balance_free_credits">%1$d free messages today · %2$d credits</string>
-    <string name="sobi_balance_credits">%1$d credits · 1 credit per message</string>
+    <string name="sobi_balance_free">Free messages today: %1$d</string>
+    <string name="sobi_balance_free_credits">Free messages today: %1$d · Credits: %2$d</string>
+    <string name="sobi_balance_credits">Credits: %1$d · 1 credit per message</string>
     <string name="sobi_balance_empty">Out of free messages · Get credits ›</string>
     <string name="sobi_trial_title_weeks">Start your %1$d-week free Pro trial</string>
     <string name="sobi_trial_title_days">Start your %1$d-day free Pro trial</string>
@@ -147,16 +147,16 @@
     <string name="sobi_trial_not_now">NOT NOW</string>
     <string name="sobi_error_daily_limit_trial">You\'re out of free messages for today. You can get Sobi credits or try Pro for free: 20 messages every day with Pro!</string>
     <string name="sobi_test_start_keys">Start · %1$d</string>
-    <string name="sobi_test_not_enough_keys">An extra quiz needs %1$d keys and you have %2$d. You can win keys from chests; I\'ll make you another free quiz tomorrow!</string>
+    <string name="sobi_test_not_enough_keys">Keys needed for an extra quiz: %1$d. Your keys: %2$d. You can win keys from chests; I\'ll make you another free quiz tomorrow!</string>
     <string name="shop_sobi_credit_title">Ask Sobi</string>
     <string name="shop_sobi_credit_info">Once your free daily messages run out, each Sobi message costs 1 credit. Credits never expire.</string>
-    <string name="shop_sobi_credit_balance">Your Sobi credits: %1$d · %2$d free messages every day. Credits never expire.</string>
+    <string name="shop_sobi_credit_balance">Your Sobi credits: %1$d · Free messages every day: %2$d. Credits never expire.</string>
     <string name="shop_sobi_credit_amount_20">20 credits</string>
     <string name="shop_sobi_credit_amount_50">50 credits</string>
     <string name="shop_sobi_credit_amount_120">120 credits</string>
     <string name="shop_sobi_credit_desc">Sobi credits</string>
     <string name="progress_hub_sobi">Ask Sobi</string>
-    <string name="progress_hub_sobi_desc">%1$d messages this month (%2$d credits used)\nCredits left: %3$d · %4$d free messages a day</string>
+    <string name="progress_hub_sobi_desc">Messages this month: %1$d (credits used: %2$d)\nCredits left: %3$d · Free messages a day: %4$d</string>
 
     <string name="sobi_tab_menu">Chats</string>
     <string name="sobi_tab_new_chat">New chat</string>
