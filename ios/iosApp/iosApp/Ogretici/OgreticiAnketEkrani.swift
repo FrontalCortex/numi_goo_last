@@ -161,8 +161,15 @@ struct OgreticiSecimZemini: View {
 struct OgreticiAnketEkrani: View {
     @StateObject private var model: OgreticiAnketModeli
     @FocusState private var yaziOdakta: Bool
+    /// Kayma bitti (OgreticiGorunumModeli.anketYerinde). Değişince ScrollView yeni kimlikle yeniden kurulur:
+    /// ekran dışında (x = genişlik) eklenen ScrollView'un içi yerine gelince çizilmiyordu (olası neden).
+    let yerinde: Bool
 
-    init(olcum: OgreticiAnketOlcumu, servis: OgreticiAnketServisi, baslangicSecimi: OgreticiAnketSecimi? = nil, bitti: @escaping () -> Void) {
+    init(
+        olcum: OgreticiAnketOlcumu, servis: OgreticiAnketServisi, baslangicSecimi: OgreticiAnketSecimi? = nil,
+        yerinde: Bool = true, bitti: @escaping () -> Void
+    ) {
+        self.yerinde = yerinde
         _model = StateObject(wrappedValue: OgreticiAnketModeli(
             olcum: olcum, servis: servis, baslangicSecimi: baslangicSecimi, bitti: bitti
         ))
@@ -176,6 +183,12 @@ struct OgreticiAnketEkrani: View {
                     ScrollView(.vertical, showsIndicators: false) {
                         icerik
                             .frame(minHeight: alan.size.height, alignment: .top)
+                            // Tanı: içerik gerçekten kuruldu mu, ekranda nerede (galeri günlüğü ogretici-anket.log).
+                            .background(OgreticiAnketTaniCercevesi(yerinde: yerinde))
+                    }
+                    .id(yerinde ? "anketKaydirmaYerinde" : "anketKaydirmaKayiyor")
+                    .onAppear {
+                        YonetimGunlugu.yaz("anket kaydirma kuruldu (yerinde \(yerinde), alan \(Int(alan.size.width))x\(Int(alan.size.height)), secim \(String(describing: model.secim)))")
                     }
                     .onChange(of: model.secim) { (yeni: OgreticiAnketSecimi?) in
                         if yeni == .anlamadim {
@@ -199,6 +212,9 @@ struct OgreticiAnketEkrani: View {
                 ProgressView()
                     .progressViewStyle(CircularProgressViewStyle(tint: Color.white))
             }
+        }
+        .onAppear {
+            YonetimGunlugu.yaz("anket ekrani gorundu (yerinde \(yerinde), secim \(String(describing: model.secim)), metin \(Metin.al("tutorial_quick_survey_title").count) harf)")
         }
     }
 
@@ -300,6 +316,31 @@ struct OgreticiAnketEkrani: View {
         }
         .buttonStyle(.plain)
         .disabled(model.gonderiliyor)
+    }
+}
+
+/// Tanı: anket içeriğinin gerçekten kurulup kurulmadığını ve ekrandaki çerçevesini günlüğe yazar
+/// (galeride build/ekranlar/ogretici-anket.log). Görünmez, dokunuş almaz.
+struct OgreticiAnketTaniCercevesi: View {
+    let yerinde: Bool
+
+    var body: some View {
+        GeometryReader { (g: GeometryProxy) in
+            let c: CGRect = g.frame(in: .global)
+            Color.clear
+                .onAppear {
+                    YonetimGunlugu.yaz("anket icerik gorundu (yerinde \(yerinde), cerceve \(OgreticiAnketTaniCercevesi.metin(c)))")
+                }
+                .onChange(of: c.minX) { (_: CGFloat) in
+                    YonetimGunlugu.yaz("anket icerik kaydi (yerinde \(yerinde), cerceve \(OgreticiAnketTaniCercevesi.metin(g.frame(in: .global))))")
+                }
+        }
+        .allowsHitTesting(false)
+    }
+
+    /// "x,y genişlik x yükseklik".
+    static func metin(_ c: CGRect) -> String {
+        return "\(Int(c.minX)),\(Int(c.minY)) \(Int(c.width))x\(Int(c.height))"
     }
 }
 

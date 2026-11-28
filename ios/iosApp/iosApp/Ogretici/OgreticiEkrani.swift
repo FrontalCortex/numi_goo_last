@@ -119,12 +119,19 @@ struct OgreticiEkrani: View {
                         olcum: olcum,
                         servis: model.anketServisi,
                         baslangicSecimi: model.anketBaslangicSecimi,
+                        yerinde: model.anketYerinde,
                         bitti: { model.anketBitti() }
                     )
+                    .onAppear {
+                        YonetimGunlugu.yaz("anket katmani eklendi (alan \(Int(alan.size.width))x\(Int(alan.size.height)), kaydi \(model.anketKaydi))")
+                    }
                     // queue_screen_in: sağdan, 400 ms. Eskiden `.transition(.move(edge: .trailing))` +
                     // withAnimation ile ekleniyordu; SwiftUI geçişle eklenen görünümü ZStack'te opak
                     // "background_color" katmanının altına çizebiliyor, anket hiç görünmüyordu (23. derleme:
                     // ogretici-anket boş). Artık kayma açık ofsetle yapılır, anket en üst katmanda (zIndex).
+                    // 25. derlemede de boştu. Anketin bütün içeriği ScrollView'da, yalnızca zemini dışında;
+                    // olası neden: ekran dışında eklenen ScrollView'un içi kayma bitince çizilmiyor. Kayma
+                    // bitince ScrollView `yerinde` ile yeniden kurulur (OgreticiAnketEkrani); günlükler doğrulayacak.
                     .offset(x: model.anketKaydi ? 0 : alan.size.width)
                     .zIndex(1)
                 }

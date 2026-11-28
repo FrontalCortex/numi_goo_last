@@ -111,6 +111,10 @@ workflows:
             xcrun simctl launch "$UDID" com.sorobit.app -ekran "$AD" -dil tr || true
             sleep 5
             xcrun simctl io "$UDID" screenshot "build/ekranlar/$AD.png" || true
+            # Öğretici sonu anketi boş görünüyordu: anketin YonetimGunlugu satırları ("[sorobit] anket …").
+            if [ "$AD" = "ogretici-anket" ]; then
+              xcrun simctl spawn "$UDID" log show --last 15s --style compact --predicate 'process == "iosApp"' > "build/ekranlar/$AD.log" 2>&1 || true
+            fi
             xcrun simctl terminate "$UDID" com.sorobit.app || true
           done
           # Aynı galeri İngilizce (-dil en: seçim kaydedilmez, Metin/Metin.swift); dosya adı <ad>@en.png.
@@ -135,6 +139,7 @@ workflows:
       - $CM_BUILD_DIR/ios/iosApp/build/ilk-acilis.log
       - $CM_BUILD_DIR/ios/iosApp/build/ilk-acilis-ornek.txt
       - $CM_BUILD_DIR/ios/iosApp/build/ekranlar/*.png
+      - $CM_BUILD_DIR/ios/iosApp/build/ekranlar/*.log
       - $CM_BUILD_DIR/ios/iosApp/build/xcodebuild.log
       # Ortak Kotlin kodunun Swift'e görünen adları (derleme hatası ayıklamak için).
       - $CM_BUILD_DIR/ios/shared/build/xcode-frameworks/**/Shared.framework/Headers/Shared.h

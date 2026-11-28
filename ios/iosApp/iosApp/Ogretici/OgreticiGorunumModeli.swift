@@ -39,6 +39,10 @@ final class OgreticiGorunumModeli: ObservableObject {
     /// Anket kayması (queue_screen_in): anket önce ekranın sağında eklenir, bir sonraki turda bu bayrakla
     /// 400 ms'de yerine kayar (öğretici de sola). `.transition` kullanılmaz; bkz. OgreticiEkrani.
     @Published private(set) var anketKaydi: Bool = false
+    /// Anket kaymayı bitirdi (400 ms sonra). Anketin kaydırma görünümü (UIScrollView) bu bayrakla yeniden
+    /// kurulur. Olası neden: ekran dışında eklenen ScrollView'un içi kayma bitince çizilmiyor (23. ve 25.
+    /// derleme: ogretici-anket yalnızca zemin rengi; bkz. OgreticiAnketEkrani).
+    @Published private(set) var anketYerinde: Bool = false
 
     let abakus = AbakusDenetleyici()
     let baslangic: OgreticiBaslangici
@@ -291,11 +295,18 @@ final class OgreticiGorunumModeli: ObservableObject {
         )
         anketBaslangicSecimi = baslangicSecimi
         sobi.durdur()
+        YonetimGunlugu.yaz("anket aciliyor (galeri \(galeriKipi), secim \(String(describing: baslangicSecimi)), ders \(baslangic.dersKimligi))")
         // Önce animasyonsuz eklenir (ekranın sağında, x = genişlik); kayma bir sonraki turda başlar.
         anketAcik = true
         DispatchQueue.main.async { [weak self] in
+            YonetimGunlugu.yaz("anket kaymasi basliyor (model \(self == nil ? "yok" : "var"))")
             withAnimation(.easeInOut(duration: 0.4)) {
                 self?.anketKaydi = true
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
+                guard let self = self else { return }
+                YonetimGunlugu.yaz("anket yerinde (acik \(self.anketAcik), kaydi \(self.anketKaydi), olcum \(self.anketOlcumu == nil ? "yok" : "var"))")
+                self.anketYerinde = true
             }
         }
     }
