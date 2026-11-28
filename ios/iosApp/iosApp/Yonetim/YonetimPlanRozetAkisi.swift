@@ -94,7 +94,7 @@ extension UygulamaYoneticisi {
     private func gecKalanRozetiDene() {
         if let ust = katmanlar.last {
             switch ust.ekran {
-            case .abakusDers, .korDers, .ogretici, .sonuc, .sandik, .rozetKutlama:
+            case .abakusDers, .korDers, .ogretici, .ogreticiSobi, .sonuc, .sandik, .rozetKutlama:
                 return
             default:
                 break

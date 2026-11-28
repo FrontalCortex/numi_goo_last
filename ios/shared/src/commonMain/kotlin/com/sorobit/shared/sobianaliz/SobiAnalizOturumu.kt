@@ -3,18 +3,26 @@
 // moveText, questionText, canReview), sayfa/grup durumu (addGroup, addInfoPage, openPage, showPage),
 // Kontrol Et kararı (onCheck), yerel balonlar (localChips: "Abaküste göster", parça açıklamaları,
 // "Neden bu kural?", "Başka bir örnek", "Daha zor bir örnek") ve örnek seçimi (startExample,
-// openExample, exampleSteps). Analiz kipi (newInstance) taşındı; öğretici kipi (forTutorial) taşınmadı.
+// openExample, exampleSteps). Analiz kipi (newInstance) ve öğretici kipi (forTutorial: startTutorial,
+// parseOperation, öğreticide her sayfadaki "Bir örnek ver") taşındı.
+// Yapay zekâ sohbetinin kararları da burada: sayfanın sohbet bağlamı (sobiContext), öneri balonları
+// (suggestionChips), Sobi'nin açtığı örnek (openAiExample), sunucu cevabının sayfaya yazılması (send).
+// Sunucu çağrısı, bakiye satırı ve beğen/bildir platformda.
 //
 // Bilinçli farklar:
 // - Metinler Android'de getString(R.string.x, ...) ile kuruluyor; burada [SobiMetinCozucu]'ya anahtar +
 //   argüman olarak verilir (iOS: Metin.al ile aynı strings.xml anahtarları). Kotlin içinde gömülü
 //   Türkçe metinler (MistakeAnalyzer, SubStepExplainer) olduğu gibi gelir.
-// - Yapay zekâ ile ilgili her şey (Sobi'ye yazma, sunucu önerileri, "Bunu anlamadım", beğen/bildir,
-//   "Sıradaki soru", bakiye) yok. Zamanlama (700 / 500 / 900 ms), ses, sesli okuma ve abaküs
-//   animasyonu platformda.
+// - Zamanlama (700 / 500 / 900 ms), ses, sesli okuma ve abaküs animasyonu platformda.
 // - Abaküsün "meşgul" hâli (holdAbacus) platformda tutulur; bu sınıf yalnızca kararları verir.
 package com.sorobit.shared.sobianaliz
 
+import com.sorobit.shared.sobisohbet.SobiDersIciBaglami
+import com.sorobit.shared.sobisohbet.SobiDersIciOneriler
+import com.sorobit.shared.sobisohbet.SobiOrnekSonucu
+import com.sorobit.shared.sobisohbet.SobiSohbetEylemi
+import com.sorobit.shared.sobisohbet.SobiSohbetKurallari
+import com.sorobit.shared.sobisohbet.SobiSohbetYaniti
 import kotlin.math.abs
 
 /** Android getString(R.string.x, args) karşılığı; iOS tarafı Metin.al ile çözer. */
@@ -33,6 +41,23 @@ data class SobiGosterim(val baslangic: Int, val toplama: Boolean, val sayi: Int)
 
 /** Seçilmiş ama henüz açılmamış örnek (Android: ödemeden önce). */
 data class SobiOrnekHazirligi(val ilkSayi: Int, val ikinciSayi: Int, val duzey: Int)
+
+/**
+ * Öğreticiden açılış (Android MistakeReviewDialog.forTutorial argümanları). [deger]: öğreticinin
+ * abaküsünde görünen değer; soru adımındaysa [baslangic] (adımın başı) ve [hedef] (beklenen cevap),
+ * değilse null. Öğretilen kurallar [ogreticiNo]'dan bulunur ([SobiCurriculum]).
+ */
+data class SobiOgreticiAcilisi(
+    val adimMetni: String,
+    val adimKimligi: String?,
+    val soru: String?,
+    val oncekiAdimlar: List<String>,
+    val ogreticiNo: Int,
+    val adimSirasi: Int,
+    val deger: Int,
+    val baslangic: Int?,
+    val hedef: Int?,
+)
 
 /**
  * Kontrol Et sonucu. [kapat]: bilgi sayfası ("Derse dön"), ekran kapanır. [dogru]: doğruysa platform
@@ -84,6 +109,18 @@ object SobiAnalizAdimlari {
     fun canReview(numbers: List<Int>?): Boolean = numbers != null && buildSteps(numbers, BosCozucu).isNotEmpty()
 
     private fun signed(n: Int) = if (n < 0) "−${-n}" else "+$n"
+
+    /** "434 - 86", "23 + 33 − 12" → [434, -86]; toplama/çıkarma değilse (çarpma, metin) ya da abaküse sığmıyorsa null. */
+    fun parseOperation(text: String?): List<Int>? {
+        val t = text?.replace('−', '-')?.replace(Regex("""\s"""), "") ?: return null
+        if (!Regex("""\d+([+-]\d+)+""").matches(t)) return null
+        val out = ArrayList<Int>()
+        for (m in Regex("""([+-]?)(\d+)""").findAll(t)) {
+            val n = m.groupValues[2].toIntOrNull() ?: return null
+            out += if (m.groupValues[1] == "-") -n else n
+        }
+        return out.takeIf { canReview(it) }
+    }
 
     /** Adımlar: ilk sayıyı yazmak, sonra her sayının her basamağı. Abaküse sığmayan dizide boş. */
     internal fun buildSteps(numbers: List<Int>, c: SobiMetinCozucu): List<Adim> {
@@ -173,9 +210,27 @@ class SobiAnalizOturumu(
 ) {
     private class Sayfa(val adim: SobiAnalizAdimlari.Adim?, val title: String, val value: Int, val firstMessage: String, val group: Int = -1)
 
-    private class Grup(val question: String, val example: Boolean, var wrong: Int = 0, var done: Boolean = false)
+    /** [ai]: örneği Sobi açtı (sonunda "Sıradaki soru"). */
+    private class Grup(val question: String, val example: Boolean, val ai: Boolean, var wrong: Int = 0, var done: Boolean = false)
 
     private var steps: List<SobiAnalizAdimlari.Adim> = emptyList()
+
+    /** Öğreticiden açıldıysa açılış bilgisi (Android tutorialMode + tutorial* alanları). */
+    var ogretici: SobiOgreticiAcilisi? = null
+        private set
+
+    /** Öğretici kipi (Android tutorialMode). */
+    val ogreticiKipi: Boolean get() = ogretici != null
+
+    /** Öğreticide çocuğun öğrendiği kurallar (Android tutorialRules). */
+    private var ogreticiKurallari: List<String> = emptyList()
+
+    /** Bu sayfada Kontrol Et'e kaç kez basıldı (Android tracker.attempts; sayfa açılınca sıfırlanır). */
+    private var deneme = 0
+
+    /** Sayfanın son Sobi cevabındaki "abaküste göster" işi ve öneri balonları (Android pageShow / pageSuggestions). */
+    private val sayfaGosterimi = HashMap<Int, SobiGosterim>()
+    private val sayfaOnerileri = HashMap<Int, List<String>>()
 
     /** Android diagnosis: iki sayılı abaküslü soruda teşhis. */
     val teshis: MistakeAnalyzer.Diagnosis?
@@ -186,8 +241,12 @@ class SobiAnalizOturumu(
     /** Analiz ekranında çocuğun ilk yanıldığı adım (teşhis yoksa hatanın yeri sayılır). */
     private var firstReviewMistake = -1
 
-    /** Örneğin kuralı ("add_ten"); sorunun en zor kuralı. Yoksa örnek balonları çıkmaz. */
-    val ornekKurali: String?
+    /**
+     * Örneğin kuralı ("add_ten"): analizde sorunun en zor kuralı, öğreticide dersin kuralı
+     * ([SobiCurriculum.exampleRule]). Yoksa örnek balonları çıkmaz.
+     */
+    var ornekKurali: String?
+        private set
 
     /** Örneklerin zorluğu (1..[ExamplePicker.MAX_LEVEL]); çocuk "Daha zor bir örnek"e dokundukça artar. */
     var ornekDuzeyi: Int = 1
@@ -233,6 +292,15 @@ class SobiAnalizOturumu(
         }.coerceAtMost(ExamplePicker.MAX_LEVEL)
     }
 
+    /** Öğreticinin "Sobi'ye sor"u (Android forTutorial → onCreate'in öğretici dalı). */
+    constructor(ogretici: SobiOgreticiAcilisi, cozucu: SobiMetinCozucu) :
+        this(emptyList(), 0, emptyList(), emptyList(), cozucu) {
+        this.ogretici = ogretici
+        ogreticiKurallari = SobiCurriculum.taughtRules(ogretici.ogreticiNo)
+        ornekKurali = SobiCurriculum.exampleRule(ogretici.ogreticiNo)
+        ornekDuzeyi = 1
+    }
+
     private fun s(anahtar: String, vararg args: Any): String = cozucu.metin(anahtar, args.toList())
 
     private val toplam: Int get() = numbers.sum()
@@ -270,6 +338,7 @@ class SobiAnalizOturumu(
      */
     fun baslat(abakusDegeri: Int): String? {
         if (pageList.isNotEmpty()) return null
+        ogretici?.let { return ogreticiBaslat(it) }
         if (steps.isEmpty()) {
             val p = addInfoPage(s("review_step_result"), abakusDegeri, s("review_intro_unknown"))
             return ac(p)
@@ -297,16 +366,53 @@ class SobiAnalizOturumu(
         return ac(first)
     }
 
+    /**
+     * Android startTutorial: soru adımındaysa soru adım adım (başlangıç öğreticinin abaküsü), değilse
+     * dersteki adımın sayfası. Derste bir işlem anlatılıyorsa (434 − 86) ekran o işlemle, abaküs
+     * öğreticide hangi adımdaysa o sayfada açılır. Dönen değer: yeni eklenen ilk mesaj.
+     */
+    private fun ogreticiBaslat(o: SobiOgreticiAcilisi): String? {
+        val base = o.baslangic ?: -1
+        val target = o.hedef ?: -1
+        val questionSteps = if (base >= 0 && target >= 0 && base != target) {
+            SobiAnalizAdimlari.transitionSteps(base, target, o.soru, cozucu)
+        } else null
+        if (questionSteps.isNullOrEmpty()) {
+            val lesson = addInfoPage(s("sobi_screen_lesson_step"), o.deger, s("sobi_screen_lesson_intro", o.adimMetni))
+            val nums = SobiAnalizAdimlari.parseOperation(o.soru)
+            val group = nums?.let { n ->
+                val q = SobiAnalizAdimlari.questionText(n)
+                SobiAnalizAdimlari.buildSteps(n, cozucu).map { it.copy(label = q, question = q) }
+            }.orEmpty()
+            if (nums == null || group.isEmpty()) return ac(lesson)
+            val first = addGroup(group, null, s("review_step_result"), nums.sum(), s("sobi_screen_lesson_op_done"), example = false)
+            val at = (first until first + group.size).firstOrNull { pageList[it].value == o.deger } ?: first
+            val mesaj = s("sobi_screen_lesson_op_intro", SobiAnalizAdimlari.questionText(nums), o.adimMetni) +
+                "\n\n" + pageList[at].firstMessage
+            ekle(at, false, mesaj)
+            ac(at)
+            return mesaj
+        }
+        val first = addGroup(
+            questionSteps,
+            s("sobi_screen_question_intro", o.adimMetni),
+            s("review_step_result"), target,
+            s("sobi_screen_question_done"),
+            example = false,
+        )
+        return ac(first)
+    }
+
     // ── Sayfalar ────────────────────────────────────────────────────────────
 
     /** Adım grubunu sayfalara ekler: adımlar ve sonda bir bilgi sayfası. İlk adımın sayfa sırası döner. */
     private fun addGroup(
         group: List<SobiAnalizAdimlari.Adim>, intro: String?, endTitle: String, endValue: Int, endText: String,
-        example: Boolean,
+        example: Boolean, ai: Boolean = false,
     ): Int {
         val first = pageList.size
         val g = groups.size
-        groups += Grup(group.firstOrNull()?.question ?: group.firstOrNull()?.label.orEmpty(), example)
+        groups += Grup(group.firstOrNull()?.question ?: group.firstOrNull()?.label.orEmpty(), example, ai)
         group.forEachIndexed { i, st ->
             val step = st.copy(num = i + 1, of = group.size)
             val m = step.move
@@ -344,6 +450,8 @@ class SobiAnalizOturumu(
     fun git(i: Int): String? {
         if (i !in pageList.indices) return null
         sayfa = i
+        // Android showPage → tracker.startStep: sayfanın deneme sayısı sıfırlanır.
+        deneme = 0
         val p = pageList[i]
         var eklenen: String? = null
         if (pages[i].isNullOrEmpty()) {
@@ -369,6 +477,7 @@ class SobiAnalizOturumu(
     fun kontrolEt(deger: Int, adimKaydi: List<Int>): SobiKontrolSonucu {
         val p = pageList.getOrNull(sayfa)
         val step = p?.adim ?: return SobiKontrolSonucu(true, false, -1, 0, null, null)
+        deneme++
         val correct = deger == step.target
         if (!correct) groups.getOrNull(p.group)?.let { it.wrong++ }
         if (correct) {
@@ -415,10 +524,14 @@ class SobiAnalizOturumu(
                 }
             }
         }
-        // Analizde soru (ya da örnek) bitince, sonuç sayfasında: aynı kuralla bir tane daha (yeşil: ücretli).
-        if (ornekKurali != null && step == null) {
-            ekleBalon(s("sobi_screen_another_example"), true) { SobiBalonSonucu(null, null, ornekSec(ornekDuzeyi)) }
-            if (ornekDuzeyi < ExamplePicker.MAX_LEVEL) {
+        // Öğreticide her sayfada; analizde soru (ya da örnek) bitince, sonuç sayfasında: aynı kuralla bir
+        // tane daha (yeşil: ücretli). Öğreticide ilk örnek "Bir örnek ver", zorlaştırma ancak ondan sonra.
+        if (ornekKurali != null && (ogreticiKipi || step == null)) {
+            val ilk = ogreticiKipi && examples == 0
+            ekleBalon(s(if (ilk) "sobi_suggest_example" else "sobi_screen_another_example"), true) {
+                SobiBalonSonucu(null, null, ornekSec(ornekDuzeyi))
+            }
+            if (!ilk && ornekDuzeyi < ExamplePicker.MAX_LEVEL) {
                 // Kademe ancak örnek açılınca (ödendikten sonra) artar.
                 val duzey = ornekDuzeyi + 1
                 ekleBalon(s("sobi_screen_harder_example"), true) { SobiBalonSonucu(null, null, ornekSec(duzey)) }
@@ -451,8 +564,10 @@ class SobiAnalizOturumu(
     private fun ornekSec(level: Int): SobiOrnekHazirligi? {
         val ruleKey = ornekKurali ?: return null
         // Analizde öğrenilen kurallar listesi yok: örnek yalnızca sorunun kuralını gerçekten kullansın.
-        val seed = examples * 7 + toplam
-        val (a, b) = ExamplePicker.pick(ruleKey, seed, level, null) ?: return null
+        val o = ogretici
+        val allowed = if (o != null) ogreticiKurallari else null
+        val seed = examples * 7 + if (o != null) o.ogreticiNo * 3 else toplam
+        val (a, b) = ExamplePicker.pick(ruleKey, seed, level, allowed) ?: return null
         if (exampleSteps(a, b).isEmpty()) return null
         return SobiOrnekHazirligi(a, b, level)
     }
@@ -492,4 +607,167 @@ class SobiAnalizOturumu(
         ekle(sayfa, false, mesaj)
         return mesaj
     }
+
+    // ── Sobi'ye yaz (yapay zekâ sohbeti) ────────────────────────────────────
+
+    /**
+     * Android addMessage: [sayfaNo] sayfasına balon ekler (gönderim sürerken çocuk başka sayfaya geçmiş
+     * olabilir; cevap gönderildiği sayfaya yazılır). Ağ / sınır hatası metni de böyle eklenir.
+     */
+    fun mesajEkle(sayfaNo: Int, cocuktan: Boolean, metin: String) {
+        if (sayfaNo !in pageList.indices) return
+        ekle(sayfaNo, cocuktan, metin)
+    }
+
+    /** Android send'in başı: sayfanın eski önerileri ve gösterimi silinir, çocuğun balonu eklenir. */
+    fun gonderimBasladi(sayfaNo: Int, metin: String) {
+        sayfaOnerileri.remove(sayfaNo)
+        sayfaGosterimi.remove(sayfaNo)
+        mesajEkle(sayfaNo, true, metin)
+    }
+
+    /**
+     * Android send → onResult. [sinirMetni]: sohbet sınırı dolduysa gösterilecek metin (sobi_turn_limit).
+     * Sobi örnek açtıysa (alistirma) cevap örneğin ilk sayfasına yazılır ve ekran oraya geçer.
+     */
+    fun cevapGeldi(sayfaNo: Int, yanit: SobiSohbetYaniti, sinirMetni: String): SobiSohbetCevabi {
+        val k = SobiSohbetKurallari
+        val shown = if (yanit.turnLimitReached) sinirMetni else yanit.text?.takeIf { it.isNotBlank() }
+        yanit.actions.lastOrNull { it.kind == k.ACTION_SHOW }?.let { sayfaGosterimi[sayfaNo] = gosterimOf(it) }
+        sayfaOnerileri[sayfaNo] = if (yanit.turnLimitReached) emptyList() else yanit.suggestions
+        val example = yanit.actions.lastOrNull { it.kind == k.ACTION_PRACTICE }
+        if (example != null) {
+            val acilan = yapayZekaOrnegiAc(example, shown)
+            return SobiSohbetCevabi(acilan != null, null, -1, shown)
+        }
+        if (shown != null) mesajEkle(sayfaNo, false, shown)
+        val buradaMi = sayfa == sayfaNo
+        val sutun = yanit.actions.lastOrNull { it.kind == k.ACTION_POINT }?.column?.takeIf { buradaMi } ?: -1
+        // Sobi abaküste gösterdiyse ("sen yap") hemen oynasın; çocuk başka sayfaya geçtiyse oynamaz.
+        val oynat = if (buradaMi) sayfaGosterimi[sayfaNo] else null
+        return SobiSohbetCevabi(false, oynat, sutun, shown)
+    }
+
+    private fun gosterimOf(a: SobiSohbetEylemi): SobiGosterim = SobiGosterim(a.base, a.op != "sub", a.number)
+
+    /**
+     * Android openAiExample: Sobi'nin sohbetten açtığı örnek ("zor bir örnek ver"). Sunucu işlemi kural
+     * motoruyla doğruladı. Abaküse sığmıyorsa cevap bulunduğu sayfaya yazılır, null döner.
+     */
+    private fun yapayZekaOrnegiAc(a: SobiSohbetEylemi, cevap: String?): Int? {
+        val n = if (a.op == "sub") -a.number else a.number
+        val nums = listOf(a.base, n)
+        val q = if (a.base == 0) "${a.number}" else SobiAnalizAdimlari.questionText(nums)
+        val group = SobiAnalizAdimlari.transitionSteps(a.base, a.base + n, q, cozucu).orEmpty().map { it.copy(label = q) }
+        if (group.isEmpty()) {
+            cevap?.let { ekle(sayfa, false, it) }
+            return null
+        }
+        examples++
+        val first = addGroup(
+            group, null, s("sobi_screen_example_title"), a.base + n,
+            s("sobi_screen_example_done_ai", q, a.base + n), example = true, ai = true,
+        )
+        cevap?.let { ekle(first, false, it) }
+        ekle(first, false, pageList[first].firstMessage)
+        ac(first)
+        return first
+    }
+
+    /** "Bir daha göster" / "Abaküste izle": sayfanın son Sobi gösterimi (yoksa null). */
+    fun sonGosterim(): SobiGosterim? = sayfaGosterimi[sayfa]
+
+    /**
+     * Android suggestionChips: Sobi'nin son cevabının önerileri; henüz soru sorulmadıysa başlangıç
+     * balonları. Oturum yoksa boş. Etiket [SobiDersIciOneriler.labelKey], renk [SobiDersIciOneriler.isFree].
+     */
+    fun sohbetOnerileri(girisVar: Boolean): List<String> {
+        if (!girisVar) return emptyList()
+        val o = SobiDersIciOneriler
+        val keys = ArrayList<String>()
+        if (sayfaGosterimi[sayfa] != null && sayfaOnerileri[sayfa]?.contains(o.KEY_SHOW_AGAIN) != true) keys += o.KEY_WATCH
+        val p = pageList.getOrNull(sayfa)
+        val step = p?.adim
+        val hasParts = step?.move?.let { SubStepExplainer.hasParts(it) } == true
+        val aiExampleEnd = step == null && groups.getOrNull(p?.group ?: -1)?.ai == true
+        keys += sayfaOnerileri[sayfa]?.let { if (aiExampleEnd) listOf(o.KEY_NEXT) + it else it } ?: when {
+            aiExampleEnd -> listOf(o.KEY_NEXT)
+            step == null && ogreticiKipi && sayfa == 0 -> listOf(o.KEY_DIDNT_GET, o.KEY_WHY)
+            step == null -> emptyList()
+            hasParts -> listOf(o.KEY_DIDNT_GET)
+            else -> o.INITIAL
+        }
+        // "Bir örnek ver" yapay zekâya gitmiyor: öğreticide yerel balon, analizde yok.
+        return keys.distinct().filter { it != o.KEY_EXAMPLE && o.labelKey(it) != null }
+    }
+
+    /** Bu ekranda açılan örnekler (Android practiceResults). */
+    private fun ornekSonuclari(): List<SobiOrnekSonucu> =
+        groups.filter { it.example }.map { SobiOrnekSonucu(it.question, it.wrong, it.done) }
+
+    /**
+     * Android sobiContext: o anki sayfanın bağlamı. Adım sayfasında soru adımı; öğreticinin bilgi
+     * sayfasında dersin anlatım adımı (abaküs alanları boş). [guncel]: abaküsün değeri, [kayit]: bu
+     * sayfanın değer kaydı (ilk kayıt sayfanın başı), [kuralIstatistikleri]: SobiRuleStatsStore.snapshot(false).
+     * Sunucuya giden not metinleri Android'deki gibi Türkçedir (modelin talimatı Türkçe).
+     */
+    fun sohbetBaglami(
+        guncel: Int, kayit: List<Int>, dersBasligi: String?, kuralIstatistikleri: List<SobiRuleStatEntry>,
+    ): SobiDersIciBaglami {
+        val p = pageList.getOrNull(sayfa)
+        val step = p?.adim
+        val base = p?.value ?: kayit.firstOrNull()
+        val sonuclar = ornekSonuclari()
+        val o = ogretici
+        if (o != null) {
+            if (step == null) {
+                return SobiDersIciBaglami(
+                    stepId = o.adimKimligi, stepText = o.adimMetni, questionText = o.soru,
+                    base = null, target = null, current = null, attempts = 0, valueLog = emptyList(),
+                    lessonTitle = dersBasligi, recentSteps = o.oncekiAdimlar, taughtRules = ogreticiKurallari,
+                    tutorialNumber = o.ogreticiNo, stepIndex = o.adimSirasi, practice = true,
+                    practiceResults = sonuclar, ruleStats = kuralIstatistikleri,
+                )
+            }
+            return SobiDersIciBaglami(
+                stepId = null, stepText = step.text, questionText = step.question,
+                base = base, target = step.target, current = guncel, attempts = deneme, valueLog = kayit,
+                lessonTitle = dersBasligi,
+                recentSteps = o.oncekiAdimlar + "Dersteki adım: ${o.adimMetni}" +
+                    "Şimdi Sobi ekranında bu işlemi abaküste adım adım birlikte çözüyorsunuz.",
+                taughtRules = ogreticiKurallari,
+                tutorialNumber = o.ogreticiNo, stepIndex = o.adimSirasi, practice = true,
+                practiceResults = sonuclar, ruleStats = kuralIstatistikleri,
+            )
+        }
+        val q = SobiAnalizAdimlari.questionText(numbers)
+        val notes = listOfNotNull(
+            "Çocuk soruyu yanlış cevapladı: $q = $answer (doğrusu $toplam).",
+            teshis?.text?.let { "Teşhis: $it" },
+            diziHatalari.takeIf { it.isNotEmpty() }?.joinToString("; ", prefix = "Dizide yanıldığı işlemler: ") {
+                "${it.base} ${if (it.number < 0) "- ${-it.number}" else "+ ${it.number}"} (${it.value} yaptı, doğrusu ${it.base + it.number})"
+            },
+            if (diziHatalari.isNotEmpty()) "Şimdi yalnızca bu işlemleri abaküste adım adım birlikte çözüyorsunuz."
+            else "Şimdi soruyu abaküste adım adım birlikte yeniden çözüyorsunuz.",
+        )
+        return SobiDersIciBaglami(
+            stepId = null, stepText = step?.text, questionText = q,
+            base = base, target = step?.target, current = guncel, attempts = deneme, valueLog = kayit,
+            lessonTitle = dersBasligi, recentSteps = notes, taughtRules = kurallar(),
+            tutorialNumber = null, stepIndex = null, practice = true,
+            practiceResults = sonuclar, ruleStats = kuralIstatistikleri,
+        )
+    }
 }
+
+/**
+ * Sunucu cevabının ekrana etkisi. [ornekAcildi]: Sobi örnek açtı, ekran yeni sayfaya geçti (platform
+ * sayfayı yansıtır). [gosterim]: hemen oynatılacak gösterim, [isaretSutunu]: parlayacak sütun (-1: yok),
+ * [mesaj]: eklenen Sobi cevabı (sesli okuma için).
+ */
+data class SobiSohbetCevabi(
+    val ornekAcildi: Boolean,
+    val gosterim: SobiGosterim?,
+    val isaretSutunu: Int,
+    val mesaj: String?,
+)

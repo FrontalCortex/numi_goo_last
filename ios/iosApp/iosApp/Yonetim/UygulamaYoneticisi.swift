@@ -104,6 +104,9 @@ enum YonetimEkrani {
     case rozetKutlama(kuyruk: [String], bitti: () -> Void)
     /// "Sobi ile analiz et" penceresi (Android MistakeReviewDialog; SobiAnaliz/). Kapanınca `istek.kapandi`.
     case sobiAnaliz(AbakusSobiAnalizIstegi)
+    /// Öğreticinin "Sobi'ye sor" ekranı (Android MistakeReviewDialog.forTutorial; SobiAnalizEkrani öğretici kipi).
+    /// Kapanınca `kapandi` (öğreticinin Sobi düğmesi yeniden görünür).
+    case ogreticiSobi(OgreticiSobiBaglami, kapandi: () -> Void)
     /// Yarış paneli "Ustalık Yolu" (Android LessonAdapter.showRacePanel; Yaris/; bağlantı Yaris/YarisAkisi.swift).
     case yarisPaneli(YarisPaneliGirdisi)
     /// Sobi'nin günlük testi: panel ve oynatıcı (Android SobiTestSheet + HomeworkPlayerFragment; SobiTest/;

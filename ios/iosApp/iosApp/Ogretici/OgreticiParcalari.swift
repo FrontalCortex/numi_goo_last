@@ -162,6 +162,8 @@ struct OgreticiSoruKutusu: View {
                         .strokeBorder(Color.black, lineWidth: OgreticiOlcu.soruCerceve)
                 )
                 .opacity(adim.soruGorunurlugu.cizilir ? 1 : 0)
+                // fragment_tutorial.xml questionText: layoutDirection="ltr" (Arapçada denklem soldan sağa).
+                .environment(\.layoutDirection, .leftToRight)
         }
     }
 
@@ -169,7 +171,10 @@ struct OgreticiSoruKutusu: View {
         // Boş soruda da kutunun yüksekliği korunur (Android: wrap_content, tek satır).
         let metin: String = adim.soru ?? " "
         if adim.soruRenkleri.isEmpty {
-            return Text(metin.isEmpty ? " " : metin).foregroundColor(Color.white)
+            // Android: questionText.text = RtlSupport.isolateEquations(step.questionText). Renkli soruda
+            // yapılmaz: renk konumları harf sırasına bağlı; orada kutunun soldan sağa yönü yeter.
+            let gorunen: String = metin.isEmpty ? " " : Metin.denklemleriYalit(metin)
+            return Text(gorunen).foregroundColor(Color.white)
         }
         var renkler: [Int: UInt32] = [:]
         for r in adim.soruRenkleri {

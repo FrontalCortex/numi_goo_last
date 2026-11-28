@@ -3,21 +3,37 @@ import SwiftUI
 
 // "Sobi ile analiz et" penceresi: yanlış cevaplanan soruyu Sobi anlatarak adım adım yeniden çözdürür.
 //
-// Android kaynakları: MistakeReviewDialog.kt (analiz kipi), res/layout/dialog_mistake_review.xml,
+// Android kaynakları: MistakeReviewDialog.kt (analiz ve öğretici kipi), res/layout/dialog_mistake_review.xml,
 // MistakeAnalyzer.kt, StepExplainer.kt, SubStepExplainer.kt, SobiAbacusPlayer.kt, SobiRuleStats.kt,
-// ExamplePicker.kt. Kural motoru ortak kodda (shared/.../sobianaliz/); yapay zekâ yok.
+// ExamplePicker.kt. Kural motoru ortak kodda (shared/.../sobianaliz/); yapay zekâ sohbeti SobiSohbetServisi.dersIciGonder.
 //
 // Yerleşim (dp → pt): üstte kapat (44, kenarlardan 8), ‹ (44 × 40, 4 sonra), adım yazısı (15 sp kalın,
 // tek satır, yanlarda 6), sesli okuma (40 × 40, yalnızca ses motoru hazırsa), › (44 × 40, sağdan 10);
 // ortada adımın sohbeti (yanlardan 12, üstten 10, alttan 6 + yazma satırının 6'sı); altta abaküs
 // (ortalı, alttan 10) ve Kontrol Et / Derse dön (48, yanlardan 12, alttan 16; bg_depth_tutorial_control).
 //
-// Android'de olup burada olmayanlar (yapay zekâya bağlı): Sobi'ye yazma kutusu ve "hesap açınca
-// yazabilirsin" notu, bakiye / Pro deneme satırı, sunucu önerileri ("Neden böyle?", "Bunu anlamadım",
-// "Sıradaki soru", "Bir daha göster"), beğen / beğenme / bildir. Öğretici kipi (forTutorial) de yok.
+// İki kip (Android'deki gibi aynı ekran): "Sobi ile analiz et" (init(istek:)) ve öğreticinin "Sobi'ye sor"u
+// (init(ogretici:); Android forTutorial). Yapay zekâ sohbeti: yazma satırı (reviewInputBar: kutu 15 sp,
+// iç boşluk 14/9, en çok 300 harf; 44 × 44 gönder, 8 aralık) ya da oturumsuzken not (reviewLoginNote:
+// 13 sp #8B949E, ortalı, 6 üst/alt), sunucu önerileri ve "Sobi düşünüyor…" (14 sp, ikincil renk).
+// Hizmetlerde sohbet servisi yoksa (galeri) ikisi de yok.
+//
+// Android'de olup burada olmayanlar: bakiye / Pro deneme satırı (SobiBalanceBar), beğen / beğenme /
+// bildir (SobiMessageViews).
 struct SobiAnalizEkrani: View {
     @StateObject private var model: SobiAnalizModeli
     private let kapat: () -> Void
+
+    /// Öğreticinin "Sobi'ye sor"u (Android MistakeReviewDialog.forTutorial). `kapat`: kapat düğmesi ya da
+    /// "Derse dön"; öğreticinin Sobi düğmesini geri getirmek açan tarafın işidir.
+    init(
+        ogretici: OgreticiSobiBaglami,
+        hizmetler: SobiAnalizHizmetleri = SobiAnalizHizmetleri.sahte(),
+        kapat: @escaping () -> Void
+    ) {
+        _model = StateObject(wrappedValue: SobiAnalizModeli(ogretici: ogretici, hizmetler: hizmetler))
+        self.kapat = kapat
+    }
 
     /// - Parameters:
     ///   - istek: ders ekranının verdiği soru, cevap, değer kaydı ve işaretler.
@@ -47,7 +63,10 @@ struct SobiAnalizEkrani: View {
                 SobiAnalizSohbet(model: model)
                     .padding(.horizontal, 12)
                     .padding(.top, 10)
-                    .padding(.bottom, 12)
+                    .padding(.bottom, model.yazma == .yok ? 12 : 6)
+                SobiAnalizYazmaSatiri(model: model)
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, model.yazma == .yok ? 0 : 6)
                 SobiAnalizAbakusAlani(model: model)
                     .padding(.bottom, 10)
                 SobiAnalizKontrolDugmesi(model: model, kapat: kapatVeBitir)
@@ -188,6 +207,19 @@ struct SobiAnalizSohbet: View {
                             dokunuldu: { kod in model.balonaDokunuldu(kod) }
                         )
                     }
+                    if model.dusunuyor {
+                        // thinkingBubble: 14 sp ikincil renk, baştan 4, üst/alt 6.
+                        Text(Metin.al("sobi_thinking"))
+                            .font(Tema.yazi(14))
+                            .foregroundColor(SobiAnalizRenk.ikincilYazi)
+                            .padding(.leading, 4)
+                            .padding(.vertical, 6)
+                    } else if !model.oneriler.isEmpty {
+                        SobiAnalizSecenekSatiri(
+                            balonlar: model.oneriler,
+                            dokunuldu: { sira in model.oneriyeDokunuldu(sira) }
+                        )
+                    }
                     Color.clear
                         .frame(height: 1)
                         .id(SobiAnalizSohbet.sonKimlik)
@@ -198,6 +230,12 @@ struct SobiAnalizSohbet: View {
                 sonaKaydir(okuyucu)
             }
             .onChange(of: model.balonlar) { _ in
+                sonaKaydir(okuyucu)
+            }
+            .onChange(of: model.oneriler) { _ in
+                sonaKaydir(okuyucu)
+            }
+            .onChange(of: model.dusunuyor) { _ in
                 sonaKaydir(okuyucu)
             }
             .onAppear {
@@ -260,5 +298,83 @@ struct SobiAnalizKontrolDugmesi: View {
         )
         .disabled(model.mesgul)
         .opacity(model.mesgul ? 0.5 : 1)
+    }
+}
+
+// MARK: - Sobi'ye yaz
+
+/// reviewInputBar (oturum açık) ya da reviewLoginNote (oturum yok). Sohbet servisi yoksa boş.
+struct SobiAnalizYazmaSatiri: View {
+    @ObservedObject var model: SobiAnalizModeli
+    @FocusState private var odakta: Bool
+
+    var body: some View {
+        switch model.yazma {
+        case .yok:
+            EmptyView()
+        case .hesapNotu:
+            Text(Metin.al("sobi_chat_needs_account"))
+                .font(Tema.yazi(13))
+                .foregroundColor(SobiAnalizRenk.renk(0x8B949E))
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
+        case .yazma:
+            yazmaCubugu
+        }
+    }
+
+    private var yazmaCubugu: some View {
+        let tutamak: SobiAnalizModeli = model
+        return HStack(spacing: 0) {
+            kutu
+            Button(action: gonder) {
+                Image("send_ic")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 22, height: 20)
+            }
+            .buttonStyle(GocenDugmeStili(zemin: SobiSohbetStil.mavi, golge: SobiSohbetStil.maviDudak, koseYaricapi: 16, derinlik: 4))
+            .frame(width: 44, height: 44)
+            .padding(.leading, 8)
+            .disabled(tutamak.dusunuyor)
+            .accessibilityLabel(Text(Metin.al("sobi_send_desc")))
+        }
+    }
+
+    /// reviewInput: chat_bubble_sobi zemini, 15 sp, en çok 2 satır ve 300 harf; ipucu review_input_hint.
+    private var kutu: some View {
+        let azami: Int = Int(SobiSohbetKurallari.shared.MAX_INPUT_LENGTH)
+        return ZStack(alignment: .leading) {
+            if model.girdi.isEmpty {
+                Text(Metin.al("review_input_hint"))
+                    .font(Tema.yazi(15))
+                    .foregroundColor(SobiAnalizRenk.ikincilYazi)
+                    .lineLimit(1)
+                    .allowsHitTesting(false)
+            }
+            TextField("", text: $model.girdi)
+                .font(Tema.yazi(15))
+                .foregroundColor(SobiAnalizRenk.yazi)
+                .textInputAutocapitalization(.sentences)
+                .submitLabel(.send)
+                .focused($odakta)
+                .onSubmit { gonder() }
+                .onChange(of: model.girdi) { yeni in
+                    if yeni.count > azami {
+                        model.girdi = String(yeni.prefix(azami))
+                    }
+                }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+        .background(RoundedRectangle(cornerRadius: 12).fill(SobiAnalizRenk.sobiBalonu))
+        .frame(maxWidth: .infinity)
+    }
+
+    /// Android sendFromInput: klavye kapanır, metin gider.
+    private func gonder() {
+        odakta = false
+        model.girdidenGonder()
     }
 }

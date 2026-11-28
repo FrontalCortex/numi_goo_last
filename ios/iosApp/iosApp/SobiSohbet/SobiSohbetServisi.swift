@@ -2,7 +2,8 @@ import Foundation
 import Shared
 
 // Sobi sekmesi sohbetinin sunucu kapısı (Android: ServerSobi.sendGeneral / listSessions / loadSession /
-// deleteSession / balance / sendFeedback / sendReport).
+// deleteSession / balance / sendFeedback / sendReport) ve Sobi ekranının ders içi sohbeti (ServerSobi.send:
+// "Sobi ile analiz et" ve öğreticinin "Sobi'ye sor"u; SobiAnaliz/SobiAnalizModeli.swift).
 //
 // GERÇEK SÖZLEŞME (Firebase Functions, callable; bölge varsayılan; hepsi oturum ister, yoksa `unauthenticated`)
 //
@@ -22,6 +23,20 @@ import Shared
 //     Türkiye günü), sonra 1 Sobi kredisinden; hazır cevap ve yedek metin ücretsiz. Kredi `sobiChats/{uid}.credits`,
 //     gösterim kopyası `users/{uid}.sobiCredits`. Yeni genel sohbet açılınca en eski genel sohbetler 20'nin üstündeyse
 //     silinir; sohbet 30 gün sonra TTL ile silinir.
+//
+//   sobiChat — DERS İÇİ (Sobi ekranı: "Sobi ile analiz et" ve öğreticinin "Sobi'ye sor"u; Android ServerSobi.send)
+//     İstek:  { message: String, context: {…}, sessionId?: String, suggestion?: String, lang }; `mode` YOK
+//             (sunucu `mode !== "genel"` ise ders içi sayar). (SobiDersIciBaglami.payload kurar.)
+//     context (SobiDersIciBaglami.toPayload; sunucu chat.sanitizeContext ile süzer):
+//             stepId? ([a-z0-9_]…), stepText? (≤400), questionText? (≤200), base?, target?, current? (0..99999),
+//             attempts (0..99), valueLog: [Int] (son 200), practice: Bool (Sobi ekranında true: alistirma_ver açık),
+//             lessonTitle? (≤80), recentSteps?: [String] (her biri ≤300), taughtRules?: [String] (SobiCurriculum),
+//             tutorialNumber?, stepIndex? (öğreticide: sunucu adımın hazır açıklamasını explanations.js'te bulur;
+//             "Bunu anlamadım" / "Neden böyle?" o zaman modelsiz ve ücretsiz döner), practiceResults?: [{ question,
+//             wrong, done }] (son 5), ruleStats?: [{ key, correct, wrong }].
+//             Öğreticinin bilgi (anlatım) sayfasında base/target/current gönderilmez, attempts 0, valueLog boş.
+//     Yanıt ve hatalar genel sohbetle aynı. Eylemler: goster (abaküste oynat), alistirma (Sobi örnek açar: ekran
+//     sayfa sayfa çözdürür), isaret (sutun parlar). Ders içi sohbetler listede görünmez (kind yok); bedel aynı.
 //
 //   sobiSessions  (functions/sobi/sessions.js)
 //     { action: "list" }                    → { sessions: [{ id, title, updatedAt (ms), turns }] } (yeniden eskiye, ≤50)
@@ -52,6 +67,14 @@ protocol SobiSohbetServisi: AnyObject {
         oturumKimligi: String?,
         mesaj: String,
         oneri: String?,
+        tamam: @escaping (Result<SobiSohbetYaniti, SobiSohbetServisHatasi>) -> Void
+    )
+    /// `sobiChat` ders içi (bağlamlı, `mode` yok; Sobi ekranı). Ana iş parçacığında döner.
+    func dersIciGonder(
+        oturumKimligi: String?,
+        mesaj: String,
+        oneri: String?,
+        baglam: SobiDersIciBaglami,
         tamam: @escaping (Result<SobiSohbetYaniti, SobiSohbetServisHatasi>) -> Void
     )
     /// `sobiSessions` list; hata → nil (Android: sessiz geçer).
@@ -85,6 +108,8 @@ final class SahteSobiSohbetServisi: SobiSohbetServisi {
         var guncelleme: Int64
         var tur: Int = 0
         var satirlar: [SobiSohbetKaydi] = []
+        /// Genel sohbet (Sobi sekmesi; listede görünür). Ders içi sohbetlerde false (sunucuda `kind` yok).
+        var genel: Bool = true
 
         init(kimlik: String, baslik: String, guncelleme: Int64) {
             self.kimlik = kimlik
@@ -165,17 +190,37 @@ final class SahteSobiSohbetServisi: SobiSohbetServisi {
     ) {
         sonra { [weak self] in
             guard let self = self else { return }
-            tamam(self.isle(oturumKimligi: oturumKimligi, mesaj: mesaj, oneri: oneri))
+            tamam(self.isle(oturumKimligi: oturumKimligi, mesaj: mesaj, oneri: oneri, baglam: nil))
         }
     }
 
-    private func isle(oturumKimligi: String?, mesaj: String, oneri: String?) -> Result<SobiSohbetYaniti, SobiSohbetServisHatasi> {
+    func dersIciGonder(
+        oturumKimligi: String?,
+        mesaj: String,
+        oneri: String?,
+        baglam: SobiDersIciBaglami,
+        tamam: @escaping (Result<SobiSohbetYaniti, SobiSohbetServisHatasi>) -> Void
+    ) {
+        sonra { [weak self] in
+            guard let self = self else { return }
+            tamam(self.isle(oturumKimligi: oturumKimligi, mesaj: mesaj, oneri: oneri, baglam: baglam))
+        }
+    }
+
+    private func isle(
+        oturumKimligi: String?, mesaj: String, oneri: String?, baglam: SobiDersIciBaglami?
+    ) -> Result<SobiSohbetYaniti, SobiSohbetServisHatasi> {
         if let hata = zorunluHata {
             return .failure(SobiSohbetServisHatasi(tur: hata))
         }
         let dil: String = Metin.dil
         let kurallar = SobiCuzdanKurallari.shared
-        let hazir: Bool = oneri == SobiSohbetKurallari.shared.KEY_CREDITS
+        // Ücretsiz hazır cevap: genelde "Krediler nasıl çalışır?", ders içinde öğreticinin anlatım adımına
+        // "Bunu anlamadım" / "Neden böyle?" (sunucu: explanations.find).
+        var hazir: Bool = oneri == SobiSohbetKurallari.shared.KEY_CREDITS
+        if let b = baglam {
+            hazir = SahteSobiSohbetServisi.hazirAciklamaVar(b, oneri: oneri)
+        }
         let once = gecerliBakiye()
         if !hazir && !kurallar.canSend(freeLeft: Int32(clamping: once.serbest), credits: Int32(clamping: once.kredi)) {
             return .failure(SobiSohbetServisHatasi(tur: .dailyLimit))
@@ -199,18 +244,28 @@ final class SahteSobiSohbetServisi: SobiSohbetServisi {
             let ham: String = UUID().uuidString.replacingOccurrences(of: "-", with: "")
             let kimlik: String = "sahte" + String(ham.prefix(16))
             oturum = Kayit(kimlik: kimlik, baslik: kurallar.titleOf(text: mesaj, lang: dil), guncelleme: simdi)
+            oturum.genel = baglam == nil
             h.kayitlar.append(oturum)
-            // Sunucu: en yeni 20 genel sohbet kalır (sessions.pruneGeneral).
+            // Sunucu: en yeni 20 genel sohbet kalır (sessions.pruneGeneral); ders içi sohbetler sayılmaz.
             let azami: Int = Int(kurallar.MAX_GENERAL)
-            if h.kayitlar.count > azami {
-                h.kayitlar.sort { $0.guncelleme > $1.guncelleme }
-                h.kayitlar = Array(h.kayitlar.prefix(azami))
+            let genelSayisi: Int = h.kayitlar.filter { $0.genel }.count
+            if oturum.genel && genelSayisi > azami {
+                let genelYeniler: [Kayit] = Array(h.kayitlar.filter { $0.genel }
+                    .sorted { $0.guncelleme > $1.guncelleme }
+                    .prefix(azami))
+                h.kayitlar = genelYeniler + h.kayitlar.filter { !$0.genel }
             }
         }
 
         var cevapMetni: String = ""
         var cevapEylemleri: [SobiSohbetEylemi] = []
-        if hazir {
+        var cevapOnerileri: [String] = []
+        if let b = baglam {
+            let hazirlanan = SahteSobiSohbetServisi.dersIciCevap(b, mesaj: mesaj, oneri: oneri, ingilizce: dil == "en")
+            cevapMetni = hazirlanan.metin
+            cevapEylemleri = hazirlanan.eylemler
+            cevapOnerileri = hazirlanan.oneriler
+        } else if hazir {
             cevapMetni = kurallar.creditsText(lang: dil)
         } else {
             let hazirlanan = SahteSobiSohbetServisi.hazirCevap(mesaj, ingilizce: dil == "en")
@@ -243,20 +298,20 @@ final class SahteSobiSohbetServisi: SobiSohbetServisi {
         oturum.guncelleme = simdi
         return .success(SahteSobiSohbetServisi.yanit(
             kimlik: oturum.kimlik, metin: cevap.metin, eylemler: cevap.eylemler, sinir: false,
-            serbest: sonrasi.serbest, kredi: sonrasi.kredi, sira: Int(sobiSira)
+            serbest: sonrasi.serbest, kredi: sonrasi.kredi, sira: Int(sobiSira), oneriler: cevapOnerileri
         ))
     }
 
     private static func yanit(
         kimlik: String, metin: String?, eylemler: [SobiSohbetEylemi], sinir: Bool,
-        serbest: Int, kredi: Int, sira: Int?
+        serbest: Int, kredi: Int, sira: Int?, oneriler: [String] = []
     ) -> SobiSohbetYaniti {
         let kutuluSira: KotlinInt? = sira.map { KotlinInt(int: Int32(clamping: $0)) }
         return SobiSohbetYaniti(
             sessionId: kimlik,
             text: metin,
             actions: eylemler,
-            suggestions: [],
+            suggestions: oneriler,
             turnLimitReached: sinir,
             unavailable: false,
             remainingToday: KotlinInt(int: Int32(clamping: serbest)),
@@ -308,11 +363,73 @@ final class SahteSobiSohbetServisi: SobiSohbetServisi {
         return (metin, [eylem(k.ACTION_SHOW, baslangic: 3, islem: "add", sayi: 4, sonuc: 7)])
     }
 
+    // MARK: Ders içi hazır cevaplar
+
+    /// Sunucu: öğreticinin anlatım adımında (hedef yok, öğretici numarası var) "Bunu anlamadım" ve "Neden böyle?"
+    /// hazır açıklamayla, modelsiz ve ücretsiz cevaplanır (explanations.find). Sahte: her anlatım adımında var sayılır.
+    static func hazirAciklamaVar(_ b: SobiDersIciBaglami, oneri: String?) -> Bool {
+        let o = SobiDersIciOneriler.shared
+        guard let anahtar = oneri, anahtar == o.KEY_DIDNT_GET || anahtar == o.KEY_WHY else { return false }
+        return b.target == nil && b.tutorialNumber != nil
+    }
+
+    /// Yapay zekâ yerine bağlama göre birkaç hazır cevap: anlatım adımında adımın metni, soru adımında
+    /// beklenen cevap ve "abaküste göster", "örnek" isteyene dersin kuralından bir örnek (alistirma).
+    private static func dersIciCevap(
+        _ b: SobiDersIciBaglami, mesaj: String, oneri: String?, ingilizce: Bool
+    ) -> (metin: String, eylemler: [SobiSohbetEylemi], oneriler: [String]) {
+        let k = SobiSohbetKurallari.shared
+        let o = SobiDersIciOneriler.shared
+        let m: String = mesaj.lowercased()
+        let adim: String = b.stepText ?? ""
+        let ornekIstegi: Bool = oneri == nil &&
+            (m.contains("örnek") || m.contains("ornek") || m.contains("zor") || m.contains("example") || m.contains("harder")
+                || m.contains("sıradaki") || m.contains("next"))
+        if ornekIstegi && b.practice {
+            let kural: String = b.taughtRules.last ?? "add_direct"
+            let tohum: Int32 = Int32(clamping: b.practiceResults.count * 5 + 11)
+            let duzey: Int32 = Int32(clamping: min(b.practiceResults.count + 2, Int(ExamplePicker.shared.MAX_LEVEL)))
+            let izinli: [String]? = b.taughtRules.isEmpty ? nil : b.taughtRules
+            if let cift = ExamplePicker.shared.pick(ruleKey: kural, seed: tohum, level: duzey, allowed: izinli),
+               let ilk = cift.first?.int32Value, let ikinci = cift.second?.int32Value {
+                let cikarma: Bool = ikinci < 0
+                let sayi: Int32 = cikarma ? -ikinci : ikinci
+                let metin: String = ingilizce
+                    ? "Here's one for you! Let's solve it on the abacus step by step."
+                    : "İşte sana bir tane! Abaküste adım adım birlikte çözelim."
+                return (metin, [eylem(k.ACTION_PRACTICE, baslangic: ilk, islem: cikarma ? "sub" : "add", sayi: sayi, sonuc: ilk + ikinci)], [])
+            }
+        }
+        // Anlatım adımı (abaküs alanları boş): adımın kendi sözleriyle.
+        guard let hedef = b.target?.int32Value else {
+            let metin: String = ingilizce
+                ? "In this step the lesson says: \"\(adim)\" Look at the beads while you read it again. If you like, tap \"Give me an example\" and we'll try it together."
+                : "Bu adımda ders şunu anlatıyor: \"\(adim)\" Boncuklara bakarak bir kez daha oku. İstersen \"Bir örnek ver\"e dokun, birlikte deneyelim."
+            return (metin, [], [o.KEY_GOT_IT, o.KEY_DIDNT_GET])
+        }
+        let baslangic: Int32 = b.base?.int32Value ?? 0
+        let fark: Int32 = hedef - baslangic
+        let goster: SobiSohbetEylemi = eylem(
+            k.ACTION_SHOW, baslangic: baslangic, islem: fark < 0 ? "sub" : "add", sayi: fark < 0 ? -fark : fark, sonuc: hedef
+        )
+        if oneri == o.KEY_DIDNT_GET || oneri == o.KEY_WHY {
+            let metin: String = ingilizce
+                ? "Let's go slowly. Your abacus starts at \(baslangic) and we want \(hedef). Watch, I'll show you on the abacus, then you try."
+                : "Yavaş yavaş gidelim. Abaküsün \(baslangic) ile başlıyor, \(hedef) yapmak istiyoruz. İzle, abaküste göstereyim; sonra sen dene."
+            return (metin, [goster], [o.KEY_SHOW_AGAIN, o.KEY_GOT_IT])
+        }
+        let metin: String = ingilizce
+            ? "Good question! Read the step once more: \(adim) Your answer should be \(hedef). Want me to show it?"
+            : "Güzel soru! Adımı bir kez daha oku: \(adim) Cevabın \(hedef) olmalı. Göstermemi ister misin?"
+        return (metin, [], [o.KEY_SHOW, o.KEY_DIDNT_GET])
+    }
+
     // MARK: sobiSessions
 
     func oturumlar(tamam: @escaping ([SobiSohbetOturumu]?) -> Void) {
         let azami: Int = Int(SobiCuzdanKurallari.shared.MAX_LIST)
         let liste: [SobiSohbetOturumu] = hesap.kayitlar
+            .filter { $0.genel }
             .sorted { $0.guncelleme > $1.guncelleme }
             .prefix(azami)
             .map { SobiSohbetOturumu(id: $0.kimlik, title: $0.baslik, updatedAt: $0.guncelleme) }

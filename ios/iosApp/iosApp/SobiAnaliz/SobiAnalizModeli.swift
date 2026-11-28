@@ -4,8 +4,9 @@ import SwiftUI
 
 // "Sobi ile analiz et" penceresinin görünüm modeli.
 //
-// Android karşılığı: MistakeReviewDialog (analiz kipi: newInstance). Kararların hepsi ortak koddaki
-// SobiAnalizOturumu'ndadır (sayfalar, Kontrol Et, balonlar, örnek); burada yalnızca Android'deki
+// Android karşılığı: MistakeReviewDialog (analiz kipi: newInstance; öğretici kipi: forTutorial). Kararların
+// hepsi ortak koddaki SobiAnalizOturumu'ndadır (sayfalar, Kontrol Et, balonlar, örnek, yapay zekâ sohbetinin
+// bağlamı ve öneri balonları); sunucu çağrısı SobiSohbetServisi.dersIciGonder. Burada yalnızca Android'deki
 // zamanlama (yanlışta 700 ms sonra adımın başına dönüş, abaküs hareketinden 500 ms sonra kayıt,
 // doğruda 900 ms sonra sonraki adım, sütun parlaması hareketten 650 ms sonra), abaküs oynatma
 // (SobiAbacusPlayer → SobiAbakusOynatici planı) ve "meşgul" durumu (holdAbacus) tutulur.
@@ -23,6 +24,16 @@ struct SobiAnalizGorunenBalon: Identifiable, Equatable {
     let id: Int
     let etiket: String
     let ucretli: Bool
+}
+
+/// Ekranın alt kısmındaki yazma satırı (Android reviewInputBar / reviewLoginNote).
+enum SobiAnalizYazmaDurumu: Equatable {
+    /// Sohbet servisi bağlı değil (galeri): ne satır ne not.
+    case yok
+    /// Oturum açık: yazma kutusu ve gönder düğmesi.
+    case yazma
+    /// Oturum yok: "hesap açınca yazabilirsin" notu (Android sobi_chat_needs_account; düğmesiz).
+    case hesapNotu
 }
 
 /// Sütun parlaması isteği; `kimlik` her istekte artar ki aynı sütun yeniden parlasın.
@@ -46,6 +57,13 @@ final class SobiAnalizModeli: ObservableObject {
     @Published private(set) var mesgul: Bool = false
     @Published private(set) var vurgu: SobiAnalizVurgu? = nil
     @Published private(set) var otomatikOku: Bool
+    /// Yapay zekâ öneri balonları (Android suggestionChips); `id` sıra, `ucretli` yeşil (yapay zekâya gider).
+    @Published private(set) var oneriler: [SobiAnalizGorunenBalon] = []
+    /// Bu sayfada Sobi'nin cevabı bekleniyor (Android sendingPage == page → "Sobi düşünüyor…").
+    @Published private(set) var dusunuyor: Bool = false
+    /// Yazma kutusunun metni.
+    @Published var girdi: String = ""
+    let yazma: SobiAnalizYazmaDurumu
 
     /// Sesli okuma kullanılabilir mi (Android: SobiSpeaker hazır → reviewSpeak görünür).
     let seslendiriciVar: Bool
@@ -63,6 +81,14 @@ final class SobiAnalizModeli: ObservableObject {
     private var basladi: Bool = false
     private var kapandi: Bool = false
     private var odemeBekliyor: Bool = false
+    /// Android lessonTitle (sohbet bağlamına gider).
+    private let dersBasligi: String?
+    /// Android sendingPage: cevabı beklenen sayfa (-1: gönderim yok).
+    private var gonderimSayfasi: Int = -1
+    /// Android tracker.sessionId: bu ekranın sunucudaki sohbeti (ilk cevapta gelir).
+    private var sohbetOturumu: String? = nil
+    /// `oneriler`'in sunucu anahtarları (aynı sırada).
+    private var oneriAnahtarlari: [String] = []
 
     static let adimKaydiEnCok: Int = 400
     /// MistakeReviewDialog sabitleri.
@@ -71,17 +97,57 @@ final class SobiAnalizModeli: ObservableObject {
     static let sonrakiAdimGecikmesi: Double = 0.9
     static let vurguGecikmesi: Double = 0.65
 
-    init(istek: AbakusSobiAnalizIstegi, hizmetler: SobiAnalizHizmetleri) {
+    private init(oturum: SobiAnalizOturumu, dersBasligi: String?, hizmetler: SobiAnalizHizmetleri) {
+        self.oturum = oturum
+        self.dersBasligi = dersBasligi
         self.hizmetler = hizmetler
         self.seslendiriciVar = hizmetler.seslendirici.kullanilabilir
         self.otomatikOku = hizmetler.seslendirici.otomatikOku
-        let cozucu = SobiAnalizMetinCozucusu()
-        self.oturum = SobiAnalizOturumu(
+        if hizmetler.sohbet == nil {
+            self.yazma = .yok
+        } else {
+            self.yazma = hizmetler.girisVar ? .yazma : .hesapNotu
+        }
+    }
+
+    /// "Sobi ile analiz et" (Android newInstance).
+    convenience init(istek: AbakusSobiAnalizIstegi, hizmetler: SobiAnalizHizmetleri) {
+        let oturum = SobiAnalizOturumu(
             numbers: SobiAnalizModeli.kotlinDizisi(istek.sayilar),
             answer: Int32(clamping: istek.cevap),
             log: SobiAnalizModeli.kotlinDizisi(istek.kayit),
             marks: SobiAnalizModeli.kotlinDizisi(istek.isaretler),
-            cozucu: cozucu
+            cozucu: SobiAnalizMetinCozucusu()
+        )
+        let baslik: String? = istek.dersBasligi.isEmpty ? nil : istek.dersBasligi
+        self.init(oturum: oturum, dersBasligi: baslik, hizmetler: hizmetler)
+    }
+
+    /// Öğreticinin "Sobi'ye sor"u (Android forTutorial).
+    convenience init(ogretici: OgreticiSobiBaglami, hizmetler: SobiAnalizHizmetleri) {
+        let oturum = SobiAnalizOturumu(
+            ogretici: SobiAnalizModeli.acilis(ogretici),
+            cozucu: SobiAnalizMetinCozucusu()
+        )
+        let baslik: String? = ogretici.dersBasligi.isEmpty ? nil : ogretici.dersBasligi
+        self.init(oturum: oturum, dersBasligi: baslik, hizmetler: hizmetler)
+    }
+
+    /// Öğreticinin bağlamı → ortak koddaki açılış (Android forTutorial argümanları).
+    static func acilis(_ b: OgreticiSobiBaglami) -> SobiOgreticiAcilisi {
+        let baslangic: KotlinInt? = b.baslangicDegeri.map { KotlinInt(int: Int32(clamping: $0)) }
+        let hedef: KotlinInt? = b.hedef.map { KotlinInt(int: Int32(clamping: $0)) }
+        let onceki: [String] = Array(b.oncekiAdimlar.suffix(OgreticiSobiDurumu.oncekiAdimSiniri))
+        return SobiOgreticiAcilisi(
+            adimMetni: b.adimMetni,
+            adimKimligi: b.adimKimligi,
+            soru: b.soru,
+            oncekiAdimlar: onceki,
+            ogreticiNo: Int32(clamping: b.ogreticiNo),
+            adimSirasi: Int32(clamping: b.adimSirasi),
+            deger: Int32(clamping: b.deger),
+            baslangic: baslangic,
+            hedef: hedef
         )
     }
 
@@ -177,6 +243,22 @@ final class SobiAnalizModeli: ObservableObject {
         balonlar = hamBalonlar.map { b in
             SobiAnalizGorunenBalon(id: Int(b.kod), etiket: b.etiket, ucretli: b.ucretli)
         }
+        // Android renderPage: cevap bu sayfada bekleniyorsa "Sobi düşünüyor…", değilse öneri balonları.
+        let bekleniyor: Bool = gonderimSayfasi >= 0 && gonderimSayfasi == Int(oturum.sayfa)
+        dusunuyor = bekleniyor
+        let o = SobiDersIciOneriler.shared
+        let anahtarlar: [String] = (bekleniyor || yazma != .yazma) ? [] : oturum.sohbetOnerileri(girisVar: true)
+        var gorunen: [SobiAnalizGorunenBalon] = []
+        var kalan: [String] = []
+        for anahtar in anahtarlar {
+            guard let etiketAnahtari = o.labelKey(key: anahtar) else { continue }
+            gorunen.append(SobiAnalizGorunenBalon(
+                id: kalan.count, etiket: Metin.al(etiketAnahtari), ucretli: !o.isFree(key: anahtar)
+            ))
+            kalan.append(anahtar)
+        }
+        oneriAnahtarlari = kalan
+        oneriler = gorunen
     }
 
     // MARK: Abaküs
@@ -338,6 +420,99 @@ final class SobiAnalizModeli: ObservableObject {
                     self.hizmetler.seslendirici.otomatikseOku(metin)
                 }
             }
+        }
+    }
+
+    // MARK: Sobi'ye yaz (yapay zekâ sohbeti)
+
+    /// Android sendFromInput: boşsa ya da cevap bekleniyorsa gitmez.
+    func girdidenGonder() {
+        let metin: String = girdi.trimmingCharacters(in: .whitespacesAndNewlines)
+        if metin.isEmpty || gonderimSayfasi != -1 { return }
+        girdi = ""
+        gonder(metin, oneri: nil)
+    }
+
+    /// Android onSuggestion: gösterim balonları yerelde oynar; "Sıradaki soru" sabit metinle, gerisi
+    /// balonun etiketiyle ve anahtarıyla Sobi'ye gider.
+    func oneriyeDokunuldu(_ sira: Int) {
+        guard sira >= 0, sira < oneriAnahtarlari.count else { return }
+        let anahtar: String = oneriAnahtarlari[sira]
+        let o = SobiDersIciOneriler.shared
+        if anahtar == o.KEY_WATCH || anahtar == o.KEY_SHOW_AGAIN {
+            if let g = oturum.sonGosterim() ?? oturum.gosterim() {
+                oynat(g)
+            }
+            return
+        }
+        if anahtar == o.KEY_SHOW {
+            if let g = oturum.gosterim() {
+                oynat(g)
+            }
+            return
+        }
+        if anahtar == o.KEY_NEXT {
+            gonder(Metin.al("sobi_next_question_message"), oneri: nil)
+            return
+        }
+        guard let etiket = o.labelKey(key: anahtar) else { return }
+        gonder(Metin.al(etiket), oneri: anahtar)
+    }
+
+    /// Android send: çocuğun balonu sayfaya yazılır, bağlamla birlikte sunucuya gider; cevap gönderildiği
+    /// sayfaya yazılır (çocuk bu arada başka sayfaya geçmiş olabilir).
+    private func gonder(_ metin: String, oneri: String?) {
+        guard gonderimSayfasi == -1, yazma == .yazma, let servis = hizmetler.sohbet else { return }
+        let baglam: SobiDersIciBaglami = oturum.sohbetBaglami(
+            guncel: Int32(clamping: abakus.anlikDeger),
+            kayit: SobiAnalizModeli.kotlinDizisi(adimKaydi),
+            dersBasligi: dersBasligi,
+            kuralIstatistikleri: hizmetler.kurallar.anlik()
+        )
+        let sayfa: Int32 = oturum.sayfa
+        gonderimSayfasi = Int(sayfa)
+        oturum.gonderimBasladi(sayfaNo: sayfa, metin: metin)
+        yenile()
+        servis.dersIciGonder(oturumKimligi: sohbetOturumu, mesaj: metin, oneri: oneri, baglam: baglam) { [weak self] sonuc in
+            guard let self = self else { return }
+            self.gonderimSayfasi = -1
+            if self.kapandi { return }
+            switch sonuc {
+            case .success(let yanit):
+                self.cevapGeldi(sayfa, yanit)
+            case .failure(let hata):
+                let teklif: Bool = servis.proDenemesiGunu != nil
+                let anahtar: String = SobiSohbetKurallari.shared.errorKey(error: hata.tur, trialOffered: teklif)
+                let hataMetni: String = Metin.al(anahtar)
+                self.oturum.mesajEkle(sayfaNo: sayfa, cocuktan: false, metin: hataMetni)
+                self.yenile()
+                if self.oturum.sayfa == sayfa {
+                    self.hizmetler.seslendirici.otomatikseOku(hataMetni)
+                }
+            }
+        }
+    }
+
+    /// Android send → onResult: Sobi örnek açtıysa ekran oraya geçer; işaret ettiği sütun parlar, abaküste
+    /// gösterdiyse hemen oynar (çocuk başka sayfaya geçtiyse ikisi de olmaz).
+    private func cevapGeldi(_ sayfa: Int32, _ yanit: SobiSohbetYaniti) {
+        sohbetOturumu = yanit.sessionId
+        let c: SobiSohbetCevabi = oturum.cevapGeldi(sayfaNo: sayfa, yanit: yanit, sinirMetni: Metin.al("sobi_turn_limit"))
+        if c.ornekAcildi {
+            sayfayiYansit(eklenen: nil)
+            return
+        }
+        yenile()
+        if let metin = c.mesaj, oturum.sayfa == sayfa {
+            hizmetler.seslendirici.otomatikseOku(metin)
+        }
+        let sutun: Int = Int(c.isaretSutunu)
+        if sutun >= 0 {
+            vurguSayaci += 1
+            vurgu = SobiAnalizVurgu(sutun: sutun, kimlik: vurguSayaci)
+        }
+        if let g = c.gosterim {
+            oynat(g)
         }
     }
 

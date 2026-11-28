@@ -102,6 +102,8 @@ final class GercekSobiAnalizSesEfektleri: SobiAnalizSesEfektleri {
 /// 4 sn sonra `recordRuleTally` Cloud Function'ıyla gönderilir (sunucuda homeworkRuleStats/{uid}).
 protocol SobiAnalizKuralDeposu: AnyObject {
     func hamleyiKaydet(_ hamle: StepExplainer.ColumnMove, dogru: Bool)
+    /// Android SobiRuleStats.snapshot: Sobi sohbetine giden kural hafızası (yalnızca abaküslü kurallar).
+    func anlik() -> [SobiRuleStatEntry]
 }
 
 /// Sahte depo: ortak koddaki sayım kuralları (SobiRuleStatsStore) bellekte çalışır; uygulama kapanınca
@@ -118,6 +120,10 @@ final class SahteSobiAnalizKuralDeposu: SobiAnalizKuralDeposu {
 
     func hamleyiKaydet(_ hamle: StepExplainer.ColumnMove, dogru: Bool) {
         depo.recordMove(m: hamle, correct: dogru)
+    }
+
+    func anlik() -> [SobiRuleStatEntry] {
+        return depo.snapshot(withMental: false)
     }
 }
 
@@ -143,6 +149,10 @@ struct SobiAnalizHizmetleri {
     let sesler: SobiAnalizSesEfektleri
     let kurallar: SobiAnalizKuralDeposu
     let odeme: SobiAnalizOrnekOdemesi
+    /// Yapay zekâ sohbeti (Android ServerSobi.send). nil: yazma satırı ve öneri balonları hiç yok (galeri).
+    var sohbet: SobiSohbetServisi? = nil
+    /// Oturum açık mı (Android loggedIn). false ise yazma satırı yerine "hesap açınca yazabilirsin" notu.
+    var girisVar: Bool = false
 
     static func sahte() -> SobiAnalizHizmetleri {
         return SobiAnalizHizmetleri(

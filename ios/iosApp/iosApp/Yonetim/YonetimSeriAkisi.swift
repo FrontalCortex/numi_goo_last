@@ -110,7 +110,7 @@ extension UygulamaYoneticisi {
                 ad = "AbacusFragment"
             case .korDers:
                 ad = "BlindingLessonFragment"
-            case .ogretici:
+            case .ogretici, .ogreticiSobi:
                 ad = "TutorialFragment"
             default:
                 ad = nil

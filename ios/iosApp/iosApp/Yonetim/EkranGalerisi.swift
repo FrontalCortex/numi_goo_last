@@ -134,7 +134,8 @@ struct EkranGalerisi: View {
             // Sobi rehberi ("rehber-ders", "rehber-kor-ders", "rehber-maraton"; Rehber/RehberGaleri.swift).
             RehberGaleriEkrani(ad: ad)
         } else if SobiAnalizGaleri.adlar.contains(ad) {
-            // "Sobi ile analiz et" ("sobi-analiz", "sobi-analiz-2"; SobiAnaliz/SobiAnalizGaleri.swift).
+            // "Sobi ile analiz et" ("sobi-analiz", "sobi-analiz-2") ve öğreticinin "Sobi'ye sor"u
+            // ("ogretici-sobi-sohbet"); SobiAnaliz/SobiAnalizGaleri.swift.
             SobiAnalizGaleriEkrani(ad: ad)
         } else if SobiTestGaleri.adlar.contains(ad) {
             // Sobi'nin günlük testi ("sobi-test", "sobi-test-kilitli", "sobi-test-sonuc", "sobi-test-oynatici";

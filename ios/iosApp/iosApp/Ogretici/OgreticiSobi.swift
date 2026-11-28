@@ -25,7 +25,9 @@ import SwiftUI
 //     dönünce adımı yeniden denesin).
 //
 // Sobi ekranının kendisi (Android MistakeReviewDialog.forTutorial) burada değildir: `sobiAc` kapanışıyla
-// dışarı verilir, Sobi ekranı kapanınca ikinci parametredeki kapanış çağrılır.
+// dışarı verilir, Sobi ekranı kapanınca ikinci parametredeki kapanış çağrılır. Uygulamada açılan ekran
+// SobiAnalizEkrani'nın öğretici kipidir (SobiAnalizEkrani(ogretici:); yönetici: .ogreticiSobi katmanı):
+// abaküs + adım adım çözüm + "Bir örnek ver" + yapay zekâ sohbeti (SobiSohbetServisi.dersIciGonder).
 
 /// Sobi ekranına giden öğretici bağlamı (Android MistakeReviewDialog.forTutorial parametreleri).
 struct OgreticiSobiBaglami {

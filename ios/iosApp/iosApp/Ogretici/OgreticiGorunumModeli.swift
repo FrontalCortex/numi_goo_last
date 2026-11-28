@@ -263,7 +263,8 @@ final class OgreticiGorunumModeli: ObservableObject {
         let soru: Bool = sobiSoruAdimi
         let onceki: [String] = kopru?.oncekiMetinler(adet: OgreticiSobiDurumu.oncekiAdimSiniri) ?? []
         return OgreticiSobiBaglami(
-            adimMetni: adim.metin,
+            // Android: step.text (yalıtılmamış); ekrandaki metindeki LRI/PDI işaretleri sunucuya gitmesin.
+            adimMetni: adim.metin.replacingOccurrences(of: "\u{2066}", with: "").replacingOccurrences(of: "\u{2069}", with: ""),
             adimKimligi: adim.kimlik,
             soru: adim.soru,
             dersBasligi: baslangic.baslik,

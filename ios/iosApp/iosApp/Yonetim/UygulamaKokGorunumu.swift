@@ -136,6 +136,8 @@ struct YonetimKatmanGorunumu: View {
             rozetKutlamaKatmani(kuyruk, bitti)
         case .sobiAnaliz(let istek):
             sobiAnalizKatmani(istek)
+        case .ogreticiSobi(let baglam, let kapandi):
+            ogreticiSobiKatmani(baglam, kapandi)
         case .yarisPaneli(let girdi):
             YarisKatmaniGorunumu(girdi: girdi, katman: katman.id, yonetici: yonetici)
         case .sobiTest(let tur):
@@ -187,9 +189,13 @@ struct YonetimKatmanGorunumu: View {
     private func sobiAnalizKatmani(_ istek: AbakusSobiAnalizIstegi) -> some View {
         let nesne: UygulamaYoneticisi = yonetici
         let no: Int = katman.id
+        // Yapay zekâ sohbeti (Android: aynı pencerede ServerSobi.send; oturum yoksa not).
+        var hizmetler: SobiAnalizHizmetleri = SobiAnalizHizmetleri.gercek()
+        hizmetler.sohbet = SahteOrtam.ortak.sobiSohbet
+        hizmetler.girisVar = !nesne.misafirMi
         return SobiAnalizEkrani(
             istek: istek,
-            hizmetler: SobiAnalizHizmetleri.gercek(),
+            hizmetler: hizmetler,
             kapat: {
                 istek.kapandi()
                 nesne.kapat(no)
@@ -348,13 +354,31 @@ struct YonetimKatmanGorunumu: View {
         return OgreticiEkrani(
             baslangic: baslangic,
             ses: OgreticiGercekSesCalici.ortak,
-            // Sobi ekranı (Android MistakeReviewDialog.forTutorial) henüz yok: yer tutucu açılır.
-            sobiAc: { _, kapandi in
-                nesne.yerTutucuAc("Sobi'ye sor", "Sobi sohbeti henüz yazılmadı.")
-                kapandi()
+            // Sobi ekranı (Android MistakeReviewDialog.forTutorial): SobiAnalizEkrani'nın öğretici kipi.
+            sobiAc: { baglam, kapandi in
+                nesne.ac(.ogreticiSobi(baglam, kapandi: kapandi))
             },
             bitti: { _ in nesne.ogreticiGecildi(hedef, katman: no) },
             kapat: { nesne.kapat(no) }
+        )
+    }
+
+    /// Öğreticinin "Sobi'ye sor"u (Android openSobi → MistakeReviewDialog.forTutorial). Sohbet hesabın sahte
+    /// sohbet servisiyle; oturum yoksa yazma satırı yerine not (Android loggedIn). Kapanınca (kapat ya da
+    /// "Derse dön") öğreticinin Sobi düğmesi yeniden görünür (Android RESULT_CLOSED).
+    private func ogreticiSobiKatmani(_ baglam: OgreticiSobiBaglami, _ kapandi: @escaping () -> Void) -> some View {
+        let nesne: UygulamaYoneticisi = yonetici
+        let no: Int = katman.id
+        var hizmetler: SobiAnalizHizmetleri = SobiAnalizHizmetleri.gercek()
+        hizmetler.sohbet = SahteOrtam.ortak.sobiSohbet
+        hizmetler.girisVar = !nesne.misafirMi
+        return SobiAnalizEkrani(
+            ogretici: baglam,
+            hizmetler: hizmetler,
+            kapat: {
+                kapandi()
+                nesne.kapat(no)
+            }
         )
     }
 

@@ -332,7 +332,9 @@ final class OgreticiKoprusu {
         let kural: String? = a.kuralMetni.map { Metin.al($0) }
         return OgreticiAdimVerisi(
             sira: sira,
-            metin: Metin.al(a.metin),
+            // Android showStep: tutorialText = RtlSupport.isolateEquations(step.text) (daktilo da yalıtılmış
+            // metni harf harf yazar; görünmez yalıtma işaretleri harf sayısına girer, Android'de de öyle).
+            metin: Metin.denklemleriYalit(Metin.al(a.metin)),
             sesAnahtari: a.ses,
             uzakSes: a.uzakSes,
             daktilo: a.daktilo,
