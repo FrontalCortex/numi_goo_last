@@ -5,7 +5,9 @@ import FirebaseFunctions
 import Foundation
 
 // Firebase bağlantısının Aşama A denemesi (ios/docs/FIREBASE_BAGLANTI_PLANI.md, bölüm 7).
-// Yalnızca DEBUG derlemesinde ve `-ortam firebase` ile açılınca çalışır (UygulamaOrtami.baslat).
+// Yalnızca DEBUG derlemesinde, `-ortam firebase -firebaseDeneme` ile açılınca çalışır (UygulamaOrtami.baslat).
+// Aşama B'den beri `-testEposta/-testSifre` tek başına otomatik girişi açar (UygulamaYoneticisi); bu deneme
+// sonunda ÇIKIŞ yaptığı için yalnızca ayrı argümanla çalışır. `TestHesabi` ikisinde de kullanılır.
 //
 // Sıra: e-posta/şifre ile giriş → `users/{uid}` belgesini okuma → `getSeasonInfo` callable'ı → çıkış.
 // Canlı veriye HİÇBİR ŞEY yazmaz. `getSeasonInfo` sunucuda yalnızca saat/sezon hesaplar

@@ -2,14 +2,20 @@ import FirebaseCore
 import Foundation
 
 // Uygulamanın hangi servislerle çalıştığının çalışma anı seçimi
-// (ios/docs/FIREBASE_BAGLANTI_PLANI.md, bölüm 5.2 ve Aşama A).
+// (ios/docs/FIREBASE_BAGLANTI_PLANI.md, bölüm 5.2, Aşama A ve B).
 //
 // Seçim sırası:
 //   1) `-ekran <ad>`      → ekran galerisi; Firebase HİÇ yapılandırılmaz (canlı veriye istek gitmez).
-//   2) `-ortam firebase`  → FirebaseApp.configure() + (yalnızca DEBUG) Aşama A denemesi.
+//   2) `-ortam firebase`  → FirebaseApp.configure() + gerçek okuyan servisler (Firebase/FirebaseOrtam.swift).
 //   3) diğer her durum    → sahte ortam (bugünkü davranış; `-oturum acik` burada geçerli).
 //
-// Aşama A'da ekranlar `-ortam firebase` ile de SahteOrtam'ı kullanır; yalnızca bağlantı denenir.
+// Firebase kipi (Aşama B): giriş, `users/{uid}` (yoksa oluşturma), tek cihaz alanları, cüzdan dinleyicisi,
+// ders ilerlemesi, seri, kupa ve rozet belgeleri, `getSeasonInfo` gerçek; geri kalan servisler bellekte
+// çalışır ve canlı veriye yazmaz. Yalnızca DEBUG derlemesinde:
+//   `-testEposta <e> -testSifre <s>` → giriş ekranı atlanır, bu hesapla girilip kabuk açılır
+//                                       (UygulamaYoneticisi.testHesabiylaGir).
+//   `-firebaseDeneme`                → ayrıca Aşama A denemesi (giriş → belge okuma → getSeasonInfo → ÇIKIŞ);
+//                                       otomatik girişle birlikte verilmemeli (çıkış oturumu kapatır).
 // Varsayılanın Firebase'e çevrilmesi Aşama E'de (`hesapla` içindeki son satır).
 
 /// Çalışma anı ortamı.
@@ -47,10 +53,12 @@ enum UygulamaOrtami {
         let proje: String = FirebaseApp.app()?.options.projectID ?? "?"
         YonetimGunlugu.yaz("firebase yapılandırıldı (\(proje)) \(sure) ms")
         #if DEBUG
-        // Aşama A denemesi: giriş → users belgesi okuma → getSeasonInfo → çıkış. Hiçbir şey yazmaz.
-        let hesap: YonetimFirebaseDenemesi.TestHesabi? = YonetimFirebaseDenemesi.argumanlardanHesap()
-        Task {
-            await YonetimFirebaseDenemesi.calistir(hesap: hesap)
+        // Aşama A denemesi yalnızca `-firebaseDeneme` ile (giriş → users belgesi okuma → getSeasonInfo → çıkış).
+        if ProcessInfo.processInfo.arguments.contains("-firebaseDeneme") {
+            let hesap: YonetimFirebaseDenemesi.TestHesabi? = YonetimFirebaseDenemesi.argumanlardanHesap()
+            Task {
+                await YonetimFirebaseDenemesi.calistir(hesap: hesap)
+            }
         }
         #endif
     }

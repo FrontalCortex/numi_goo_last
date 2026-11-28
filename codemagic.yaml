@@ -117,21 +117,24 @@ workflows:
           xcrun simctl io "$UDID" screenshot build/ekran-15.png || true
           xcrun simctl spawn "$UDID" log show --last 1m --style compact --predicate 'process == "iosApp"' > build/ilk-acilis.log 2>&1 || true
           xcrun simctl terminate "$UDID" com.sorobit.app || true
-          # Firebase Aşama A denemesi (Yonetim/UygulamaOrtami.swift, YonetimFirebaseDenemesi.swift):
-          # giriş → users/{uid} okuma → getSeasonInfo → çıkış; canlı veriye yazmaz.
+          # Firebase Aşama B (Yonetim/UygulamaOrtami.swift, Firebase/FirebaseOrtam.swift): test hesabıyla
+          # otomatik giriş (giriş ekranı atlanır) → users/{uid} (yoksa kayıt alanlarıyla oluşturulur) → tek cihaz
+          # alanları → kabuk; cüzdan dinleyicisi, ders ilerlemesi, seri, kupa, rozet ve getSeasonInfo okunur.
+          # Canlıya yazılan yalnızca users/{uid} oluşturma ve activeDeviceId/activeSessionUpdatedAt.
           # Test hesabı Codemagic'in gizli ortam değişkenlerinden gelir (IOS_TEST_EPOSTA, IOS_TEST_SIFRE);
-          # tanımlı değilse yalnızca yapılandırma + oturumsuz getSeasonInfo denenir.
-          # Komut bilerek yankılanmaz (set -x yok): şifre derleme günlüğüne düşmesin.
+          # tanımlı değilse olağan açılış akışı (Firebase yapılandırılır; misafir verisi canlıya yazılmaz).
+          # Komut bilerek yankılanmaz (set -x yok) ve çıktısı susturulur: şifre derleme günlüğüne düşmesin.
           if [ -n "${IOS_TEST_EPOSTA:-}" ] && [ -n "${IOS_TEST_SIFRE:-}" ]; then
-            echo "Firebase denemesi: test hesabıyla"
-            xcrun simctl launch "$UDID" com.sorobit.app -ortam firebase -testEposta "$IOS_TEST_EPOSTA" -testSifre "$IOS_TEST_SIFRE" > /dev/null 2>&1 || true
+            echo "Firebase açılışı: test hesabıyla"
+            xcrun simctl launch "$UDID" com.sorobit.app -ortam firebase -dil tr -testEposta "$IOS_TEST_EPOSTA" -testSifre "$IOS_TEST_SIFRE" > /dev/null 2>&1 || true
           else
-            echo "Firebase denemesi: test hesabı tanımlı değil"
-            xcrun simctl launch "$UDID" com.sorobit.app -ortam firebase || true
+            echo "Firebase açılışı: test hesabı tanımlı değil"
+            xcrun simctl launch "$UDID" com.sorobit.app -ortam firebase -dil tr || true
           fi
-          sleep 20
-          xcrun simctl spawn "$UDID" log show --last 40s --style compact --predicate 'process == "iosApp"' > build/firebase-deneme.log 2>&1 || true
+          sleep 25
+          # Kabuk (harita) görüntüsü; günlük tüm açılışı kapsar.
           xcrun simctl io "$UDID" screenshot build/ekran-firebase.png || true
+          xcrun simctl spawn "$UDID" log show --last 45s --style compact --predicate 'process == "iosApp"' > build/firebase-deneme.log 2>&1 || true
           xcrun simctl terminate "$UDID" com.sorobit.app || true
           echo "Firebase günlüğü: $(grep -c '\[sorobit\] firebase' build/firebase-deneme.log || true) satır"
           # Hesaplı açılış: `-oturum acik` hazır öğrenci hesabının oturumunu açık başlatır (Yonetim/SahteOrtam.swift).

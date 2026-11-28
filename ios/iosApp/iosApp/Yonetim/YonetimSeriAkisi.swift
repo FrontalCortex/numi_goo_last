@@ -127,7 +127,8 @@ extension UygulamaYoneticisi {
         guard let hesap = kimlikServisi.mevcutOturum else {
             return
         }
-        let belge: [String: Any]? = kimlikServisi.kayit.anlikBelge(uid: hesap.uid)
+        // Sahte kipte kimlik servisinin kayıt deposu; Firebase kipinde aynı depo gerçek belgenin yansısını tutar.
+        let belge: [String: Any]? = SahteOrtam.ortak.kayit.anlikBelge(uid: hesap.uid)
         let acilisSayisi: NSNumber? = belge?[AuthRules.shared.FIELD_CREATED_AT] as? NSNumber
         let acilis: Int64? = acilisSayisi?.int64Value
         let yerel = GirisYerelDepo()

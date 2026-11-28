@@ -141,6 +141,11 @@ final class SahteOrtam {
 
         var kupaOrtami: KupaOrtami = KupaOrtami.sahte
         kupaOrtami.enerjiKaynagi = SahteOrtamKupaEnerjisi(enerji: anaEnerji, cuzdan: anaCuzdan)
+        if UygulamaOrtami.secili == .firebase {
+            // Firebase kipi: sezon saati `getSeasonInfo`'dan (Firebase/FirebaseOrtam.swift). Diğer kupa depoları
+            // bellekte kalır ve canlı belgelerle doldurulur.
+            kupaOrtami.sezonSaati = FirebaseOrtam.ortak.sezonSaati
+        }
 
         let baglanti = SahteProfilBaglantisi(
             kimlik: kimlikServisi,
@@ -211,12 +216,14 @@ final class SahteOrtam {
         }
         if let saklanan = kayitlar[yeni] {
             kaydiYukle(saklanan, ilerleme: ilerleme)
-        } else if eski != nil {
+        } else if eski != nil || UygulamaOrtami.secili == .firebase {
+            // Firebase kipinde ilk bağlanan hesap da örnek durumu DEVRALMAZ: boş hesap kaydıyla başlar, gerçek
+            // değerler Firebase/FirebaseOrtam.swift'in okumalarıyla gelir.
             let misafirden: Bool = eski == SahteOrtam.misafirAnahtari
             let tasinan: [Int32: [LessonItem]] = (misafirden && misafirIlerlemesiniTasi) ? ilerleme.hesapPartlari : [:]
             kaydiYukle(SahteOrtam.yeniHesapKaydi(belge: belge, partlar: tasinan), ilerleme: ilerleme)
         }
-        // eski == nil: ilk bağlanan hesap başlangıç örnek durumunu devralır (hiçbir şey yüklenmez).
+        // eski == nil (sahte kip): ilk bağlanan hesap başlangıç örnek durumunu devralır (hiçbir şey yüklenmez).
 
         // Rol ve plan can kuralını belirler (Android: EnergyManager.setUserRoleApproval / setUserPlan).
         let kurallar = AuthRules.shared

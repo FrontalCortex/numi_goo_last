@@ -98,15 +98,26 @@ Android'de var, iOS'ta yok:
 
 Hepsi protokol + `Sahte…` uygulaması olarak duruyor; gerçek bağlantı için bkz. "Verilen kararlar".
 
-### Firebase (Aşama A, derlenmedi)
+### Firebase (Aşama A doğrulandı; Aşama B uygulandı, derlenmedi)
 
-Plan: `docs/FIREBASE_BAGLANTI_PLANI.md`, bölüm 7 Aşama A. 29.11.2026'da yazıldı, henüz Codemagic'te derlenmedi.
+Plan: `docs/FIREBASE_BAGLANTI_PLANI.md`, bölüm 7. Aşama A 31. derlemede doğrulandı (yukarıda "Durum"). Aşama B 29.11.2026'da yazıldı, henüz Codemagic'te derlenmedi.
+
+**Aşama B (okuyan servisler ve hesap belgesi), `iosApp/Firebase/`:**
+
+- `FirebaseKimlikServisi` (`KimlikServisi`): `mevcutOturum` (Auth + `users/{uid}`), `cikisYap` (signOut), `epostaKayitliMi` (`checkEmailRegistered`, ayrıştırma `AuthRules.parseEmailRegisteredResult`), `sifreIleGiris` (Android loginTeacher), `tekCihazVerisi`, `oturumuBuCihazaAl` (`SessionDeviceRules.claimUpdate`). OTP, Google, Apple, veli onayı, şifre sıfırlama Aşama F: hiçbir şey yazmadan hata verir; `yarimKaydiSil` canlı hesabı silmez.
+- `FirebaseKullaniciKayitServisi` (`KullaniciKayitServisi`): `users/{uid}` get / set / update ve `userId ==` sorgusu. Kotlin kutuları Swift türlerine, `createdAt` ve `activeSessionUpdatedAt` ms'den `Timestamp`'e çevrilir (`FirebaseVeri`).
+- `FirebaseOrtam`: girişten sonra `users/{uid}` dinleyicisi (cüzdan: `UserWalletFirestore.walletFromSnapshot` + `PlanStatus.effectivePlan`), `lessonProgress/{1…9}/items` (`GlobalLessonData.lessonItemsFromFirestoreDocs` + `stepCupIconKayittanTuret`), `streak/state` (`StreakSync.onDocumentRead`), `cupWayProgress/progress`, `cupPathRewards/progress`, `badgeProgress/state`, kupa kartı kilitleri (`CupPathLogic.isCardActive`); `FirebaseSezonSaati` (`getSeasonInfo` → `SeasonClock.onServerTime`). Okunanlar bugünkü bellek modellerine (SahteOrtam'ın cüzdanı, kupa/rozet depoları, `YonetimIlerlemeDeposu`, `SeriOrtak`) doldurulur; ekranlar değişmedi. Dinleyici çıkışta kaldırılır.
+- Yönetici: `-ortam firebase` ile kimlik servisi `FirebaseKimlikServisi`; giriş → kabuk → okumalar. DEBUG'da `-testEposta/-testSifre` giriş ekranını atlar (bekleme → giriş → belge yoksa oluşturma → tek cihaz kararı → kabuk). Aşama A denemesi artık yalnızca `-firebaseDeneme` ile çalışır (sonunda çıkış yaptığı için).
+- **Canlıya yazılanlar yalnızca:** belge yoksa `users/{uid}` (Android registerStudent alanları: `uid, userId, email, name, role=STUDENT, verified=false, first_tutorial_shown=false, createdAt, keys=1, currency=0`) ve tek cihaz alanları (`activeDeviceId`, `activeSessionUpdatedAt`). Belge oluşunca sunucu tetikleyicileri (`grantLaunchGiftOnSignup`, `mirrorPublicProfile`) kendiliğinden çalışır.
+- Firebase kipinde hâlâ bellekte (canlıya yazmayan) olanlar: can (`energy_full_time` okunmuyor), mağaza ve ödeme, ders sonucu / sandık / kupa sonucu yazımı, seri gönderimi ve ödülleri (eşitleme bu kipte kapalı), kupa geçmişi (`cupHistory`) ve lider tablosu, profil ayrıntıları (avatar, süre, takip, `publicProfiles`), özelleştirme sahiplikleri, görevler, günlük soru, Sobi, öğretici anketi. Galeri ve sahte kip değişmedi.
+
+**Aşama A:**
 
 - `project.yml`: firebase-ios-sdk **11.15.0** (`exactVersion`, 11.x serisinin son sürümü), yalnızca `FirebaseAuth`, `FirebaseFirestore`, `FirebaseFunctions`; `OTHER_LDFLAGS`'e `-ObjC`. `GoogleService-Info.plist` `iosApp/iosApp/` altında, XcodeGen kaynaklarla pakete kopyalar; derleme adımı `.app` içinde olduğunu günlüğe yazar.
 - İmza: `CODE_SIGNING_ALLOWED=NO` yerine ad hoc yerel imza (`CODE_SIGN_IDENTITY=-`, takım yok); Apple hesabı gerekmez. Amaç Auth'un anahtar zinciri hatasını (-34018) önlemek; yine çıkarsa deneme hatayı yazıp devam eder.
-- Ortam seçimi `Yonetim/UygulamaOrtami.swift`: `-ekran <ad>` → galeri, Firebase hiç yapılandırılmaz; argümansız → sahte (değişmedi); `-ortam firebase` → `FirebaseApp.configure()`. Ekranlar bu kipte de sahte servisleri kullanır.
-- Deneme `Yonetim/YonetimFirebaseDenemesi.swift` (yalnızca DEBUG): `-testEposta <e> -testSifre <s>` varsa giriş → `users/{uid}` okuma (yalnızca alan adları) → `getSeasonInfo` (yalnızca anahtar adları) → çıkış; yoksa oturumsuz `getSeasonInfo` (`unauthenticated` beklenir). **Canlı veriye yazmaz.** E-posta ve şifre günlüğe yazılmaz.
-- Codemagic: açılış gözleminden sonra `-ortam firebase` açılışı; `IOS_TEST_EPOSTA` / `IOS_TEST_SIFRE` gizli değişkenleri tanımlıysa test hesabı eklenir (kullanıcı tanımlar). Çıktılar `build/firebase-deneme.log` (`[sorobit] firebase …` satırları) ve `build/ekran-firebase.png`. xcodebuild süresi günlüğe yazılır ("xcodebuild bitti … sn").
+- Ortam seçimi `Yonetim/UygulamaOrtami.swift`: `-ekran <ad>` → galeri, Firebase hiç yapılandırılmaz; argümansız → sahte (değişmedi); `-ortam firebase` → `FirebaseApp.configure()` (Aşama B'den beri okuyan servisler gerçek, yukarıda).
+- Deneme `Yonetim/YonetimFirebaseDenemesi.swift` (yalnızca DEBUG, Aşama B'den beri yalnızca `-firebaseDeneme` ile): `-testEposta <e> -testSifre <s>` varsa giriş → `users/{uid}` okuma (yalnızca alan adları) → `getSeasonInfo` (yalnızca anahtar adları) → çıkış; yoksa oturumsuz `getSeasonInfo` (`unauthenticated` beklenir). **Canlı veriye yazmaz.** E-posta ve şifre günlüğe yazılmaz.
+- Codemagic: açılış gözleminden sonra `-ortam firebase -dil tr` açılışı; `IOS_TEST_EPOSTA` / `IOS_TEST_SIFRE` gizli değişkenleri tanımlıysa test hesabı eklenir (kullanıcı tanımlar). Aşama B'de 25 sn beklenir; çıktılar `build/firebase-deneme.log` (son 45 sn, `[sorobit] firebase …` satırları) ve `build/ekran-firebase.png` (kabuk/harita). xcodebuild süresi günlüğe yazılır ("xcodebuild bitti … sn").
 
 **Firebase bağlanınca seri için gereken sözleşme** (sunucu zaten var, `functions/` değişmez): Firestore'da `users/{uid}/streak/state` belgesi okunur; yazım Cloud Function'larla yapılır: `submitStreakDay` (günleri gönderir, güncel durumu döndürür), `buyStreakFreeze` (seri dondurma satın alma), `claimStreakReward` (kilometre taşı ya da meydan okuma ödülü). İstek/yanıt alanlarının ayrıntısı `shared/src/commonMain/kotlin/com/sorobit/shared/seri/StreakSync.kt` başlığında. Hatırlatma bildirimi için sunucudaki `sendStreakReminders` FCM kullanıyor; iOS'ta APNs ayrıca kurulmalı.
 

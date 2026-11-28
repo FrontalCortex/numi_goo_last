@@ -190,6 +190,15 @@ final class SahteKimlikServisi: KimlikServisi {
         oturum = nil
     }
 
+    /// YALNIZCA Firebase kipinde (`-ortam firebase`, Firebase/FirebaseOrtam.swift): gerçek oturumu ve okunan
+    /// `users/{uid}` belgesini bu bellek deposuna yansıtır. Profil deposu, seri bağlantısı ve SahteOrtam.hesabaGec
+    /// oturumu ve belgeyi buradan okur. Hiçbir yere yazmaz; sahte ve galeri kiplerinde çağrılmaz.
+    func disOturumuYansit(_ yeni: GirisOturumu, belge: [String: Any]) {
+        hazirla()
+        kayit.anlikYaz(uid: yeni.uid, alanlar: belge)
+        oturum = yeni
+    }
+
     /// Beklemeden oturumu kapatır (Android: AuthManager.logout → auth.signOut). Kayıtlı hesaplar, şifreler
     /// ve belgeler KALIR; aynı hesapla yeniden giriş yapılabilir.
     func oturumuKapat() {

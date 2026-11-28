@@ -573,6 +573,16 @@ Ayrıca:
 
 ### Aşama B: Okuyan servisler ve hesap belgesi
 
+**Durum (29.11.2026): uygulandı (derlenmedi).** Dosyalar `iosApp/Firebase/` (`FirebaseKimlikServisi`,
+`FirebaseKullaniciKayitServisi`, `FirebaseOrtam` + `FirebaseSezonSaati`, `FirebaseVeri`); ayrıntı ve firebase
+kipinde bellekte kalanlar `ios/README.md` "Firebase" bölümünde. Kararlar:
+
+- Okunan belgeler bugünkü bellek modellerine doldurulur (3.5'teki "bellek modeli kalır" yaklaşımı); ekranlar değişmedi.
+- DEBUG'da `-testEposta/-testSifre` giriş ekranını atlayıp kabuğu açar. Aşama A denemesi `-firebaseDeneme` ile ayrı kaldı.
+- Test hesabının belgesi Android registerStudent'ın istemci yazımıyla açılır (`AuthRules.emailStudentUserData`,
+  `verified = false`); tek cihaz yoklaması (60 sn'lik heartbeat) ve başka cihaz dinleyicisi bu aşamada yok.
+- Firebase kipinde seri eşitlemesi kapalı (sahte sunucu canlı seriyi ezmesin; gönderim Aşama C).
+
 **Yapılacaklar:**
 
 - `FirebaseKimlikServisi` (şifreli giriş, çıkış, `epostaKayitliMi`).

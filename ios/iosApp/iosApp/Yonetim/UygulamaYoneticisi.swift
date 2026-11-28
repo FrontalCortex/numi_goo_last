@@ -36,6 +36,8 @@ enum UygulamaAsamasi {
     case giris
     /// Ana kabuk (AnaKabuk): üst çubuk + sekmeler + alt çubuk.
     case kabuk
+    /// Yalnızca Firebase kipinde DEBUG test hesabı girişi sürerken (giriş ekranı atlanır; boş arka plan).
+    case bekleme
 }
 
 /// Kör dersi kimin açtığı; ders bitince ne yapılacağını belirler.
@@ -164,9 +166,10 @@ final class UygulamaYoneticisi: ObservableObject {
     let oturum = OturumDurumu()
     /// Harita modeli burada tutulur: hedefi okumak ve ders bitince listeyi yenilemek için.
     let haritaModeli = HaritaModeli()
-    /// Oturum boyunca tek kimlik servisi (kayıt deposuyla birlikte; Yonetim/SahteOrtam.swift). Çıkışta
-    /// yeniden kurulmaz: yalnızca oturum kapanır, bu oturumda açılan hesaplarla yeniden giriş yapılabilir.
-    let kimlikServisi: SahteKimlikServisi
+    /// Oturum boyunca tek kimlik servisi. Sahte ve galeri kipinde SahteOrtam'ınki (kayıt deposuyla birlikte;
+    /// Yonetim/SahteOrtam.swift): çıkışta yeniden kurulmaz, bu oturumda açılan hesaplarla yeniden giriş yapılabilir.
+    /// Firebase kipinde FirebaseKimlikServisi (Firebase/FirebaseOrtam.swift).
+    let kimlikServisi: KimlikServisi
     /// Ekran galerisi kipi (`girisAtla`): ekranlar sahte ortam yerine kendi örnek verileriyle kurulur
     /// ve hesap değişimi işlenmez.
     let ornekKipi: Bool
@@ -192,16 +195,63 @@ final class UygulamaYoneticisi: ObservableObject {
     /// ekranıyla açılır. `-oturum acik` başlatma argümanı verilirse hazır öğrenci hesabının
     /// oturumu açık sayılır ve giriş akışı kendi tek cihaz denetiminden sonra kabuğa geçer.
     init(girisAtla: Bool = false) {
-        asama = girisAtla ? .kabuk : .giris
         ornekKipi = girisAtla
-        // `-oturum acik` argümanı SahteOrtam'da okunur (hazır öğrenci hesabının oturumu açık başlar).
-        kimlikServisi = SahteOrtam.ortak.kimlik
+        let firebaseKipi: Bool = !girisAtla && UygulamaOrtami.secili == .firebase
+        if firebaseKipi {
+            kimlikServisi = FirebaseOrtam.ortak.kimlik
+        } else {
+            // `-oturum acik` argümanı SahteOrtam'da okunur (hazır öğrenci hesabının oturumu açık başlar).
+            kimlikServisi = SahteOrtam.ortak.kimlik
+        }
+        #if DEBUG
+        let testHesabi: YonetimFirebaseDenemesi.TestHesabi? = firebaseKipi ? YonetimFirebaseDenemesi.argumanlardanHesap() : nil
+        #else
+        let testHesabi: Bool? = nil
+        #endif
+        if girisAtla {
+            asama = .kabuk
+        } else if testHesabi != nil {
+            asama = .bekleme
+        } else {
+            asama = .giris
+        }
         haritaModeli.ilerlemeKaynagi = ilerleme
         haritayiDinle()
         cuzdaniBagla()
         seriyiBagla()
         sobiTestiBagla()
         YonetimGunlugu.yaz("yonetici kuruldu (girisAtla \(girisAtla))")
+        #if DEBUG
+        if let hesap = testHesabi {
+            Task { @MainActor [weak self] in
+                await self?.testHesabiylaGir(hesap)
+            }
+        }
+        #endif
+    }
+
+    // MARK: Firebase kipi
+
+    #if DEBUG
+    /// `-ortam firebase -testEposta … -testSifre …`: giriş ekranı atlanır, test hesabıyla girilip kabuk açılır
+    /// (Firebase/FirebaseOrtam.testHesabiylaGir). Başarısızsa olağan giriş akışı açılır.
+    @MainActor
+    private func testHesabiylaGir(_ hesap: YonetimFirebaseDenemesi.TestHesabi) async {
+        let tamam: Bool = await FirebaseOrtam.ortak.testHesabiylaGir(hesap)
+        if tamam {
+            girisYapildi()
+        } else {
+            YonetimGunlugu.yaz("firebase otomatik giriş başarısız -> giriş akışı")
+            asama = .giris
+        }
+    }
+    #endif
+
+    /// Firebase'den okunan ders ilerlemesi bellek deposuna konur, harita yenilenir.
+    @MainActor
+    func firebaseIlerlemesiniYukle(_ partlar: [Int32: [LessonItem]]) {
+        ilerleme.hesabaGec(partlar: partlar)
+        haritaModeli.yenile()
     }
 
     deinit {
@@ -217,10 +267,15 @@ final class UygulamaYoneticisi: ObservableObject {
     func girisYapildi() {
         YonetimGunlugu.yaz("giris yapildi -> kabuk")
         misafir = false
-        hesabaGec(kimlikServisi.mevcutOturum?.uid)
+        let uid: String? = kimlikServisi.mevcutOturum?.uid
+        hesabaGec(uid)
         ilkOgreticiIlerlemesiBekliyor = false
         asama = .kabuk
         oturumuYenile()
+        // Firebase kipi: cüzdan dinleyicisi ve ilerleme/seri/kupa/rozet okumaları (yalnızca okuma).
+        if !ornekKipi && UygulamaOrtami.secili == .firebase, let kimlik = uid {
+            FirebaseOrtam.ortak.hesabaBaglandi(uid: kimlik, yonetici: self)
+        }
     }
 
     /// Hesap değişti (giriş, misafir, çıkış): hesaba bağlı bellek durumu (cüzdan, can, plan, kupa,
@@ -317,8 +372,12 @@ final class UygulamaYoneticisi: ObservableObject {
         kupaSonucu = nil
         haritaModeli.kisimSeciminDon()
         // Kimlik servisi (ve kayıt deposu) yeniden KURULMAZ; yalnızca oturum kapanır (profil deposu da
-        // aynı servisi kapatır; ikinci çağrı zararsızdır).
-        kimlikServisi.oturumuKapat()
+        // aynı servisi kapatır; ikinci çağrı zararsızdır). Firebase kipinde bu, gerçek oturumun bellekteki
+        // yansısıdır; gerçek oturum ayrıca kapanır, cüzdan dinleyicisi kaldırılır.
+        SahteOrtam.ortak.kimlik.oturumuKapat()
+        if !ornekKipi && UygulamaOrtami.secili == .firebase {
+            FirebaseOrtam.ortak.hesaptanAyril(oturumuKapat: true)
+        }
         // Hesaba bağlı bellek durumu: öğretici bayrağı, seri bağlantısı, cüzdan/ilerleme/rozet kuyruğu.
         ilkOgreticiAkisi = false
         misafir = false

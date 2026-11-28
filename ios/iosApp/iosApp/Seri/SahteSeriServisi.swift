@@ -137,6 +137,12 @@ final class SahteSeriServisi: SeriServisi {
             tamam()
             return
         }
+        // Firebase kipi (Aşama B): gerçek gönderim (`submitStreakDay`) Aşama C'de. Sahte sunucunun boş durumu
+        // canlı `streak/state`'ten okunan seriyi ezmesin diye bu kipte eşitleme yapılmaz.
+        if UygulamaOrtami.secili == .firebase {
+            tamam()
+            return
+        }
         guard let istek: StreakSubmitRequest = StreakSync.shared.buildSubmitRequest(repo: depo, clock: saat) else {
             tamam()
             return

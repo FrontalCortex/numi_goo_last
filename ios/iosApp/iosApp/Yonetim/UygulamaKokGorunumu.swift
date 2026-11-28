@@ -64,6 +64,11 @@ struct UygulamaKokGorunumu: View {
             girisAkisi
         case .kabuk:
             AnaKabuk(yonetici: yonetici)
+        case .bekleme:
+            // Firebase kipi, DEBUG test hesabı girişi sürüyor (UygulamaYoneticisi.testHesabiylaGir).
+            ProgressView()
+                .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
