@@ -31,8 +31,8 @@
     <string name="weekly_card_learned_more">+%1$d more lessons</string>
     <string name="weekly_card_part_progress">%1$s: %2$d/%3$d lessons</string>
 
-    <string name="weekly_card_effort_days_self">You practiced %1$d days</string>
-    <string name="weekly_card_effort_days_other">Practiced %1$d days</string>
+    <string name="weekly_card_effort_days_self">Days practiced: %1$d</string>
+    <string name="weekly_card_effort_days_other">Days practiced: %1$d</string>
     <string name="weekly_card_effort_minutes">%1$d min</string>
     <string name="weekly_card_effort_streak">%1$d-day streak</string>
 
@@ -56,17 +56,17 @@
     <string name="weekly_card_topic_sub_mental">Subtraction without looking at the abacus</string>
     <string name="weekly_card_topic_mul_mental">Multiplication without looking at the abacus</string>
     <string name="weekly_card_example_numbers">example numbers</string>
-    <string name="weekly_card_each_number">%1$s seconds per number</string>
-    <string name="weekly_card_say_faster_self">You now solve the same numbers in %2$s seconds instead of %1$s.</string>
-    <string name="weekly_card_say_faster_other">Now solves the same numbers in %2$s seconds instead of %1$s.</string>
+    <string name="weekly_card_each_number">%1$s sec per number</string>
+    <string name="weekly_card_say_faster_self">You now solve the same numbers in %2$s sec instead of %1$s.</string>
+    <string name="weekly_card_say_faster_other">Now solves the same numbers in %2$s sec instead of %1$s.</string>
     <string name="weekly_card_say_count_self">You now work with %1$d numbers at a time.</string>
     <string name="weekly_card_say_count_other">Now works with %1$d numbers at a time.</string>
     <string name="weekly_card_say_digits_self">You now work with %1$d-digit numbers.</string>
     <string name="weekly_card_say_digits_other">Now works with %1$d-digit numbers.</string>
     <string name="weekly_card_say_mul_self">You now multiply %1$d-digit × %2$d-digit.</string>
     <string name="weekly_card_say_mul_other">Now multiplies %1$d-digit × %2$d-digit.</string>
-    <string name="weekly_card_say_chest_self">You finish the same marathon %1$d seconds faster.</string>
-    <string name="weekly_card_say_chest_other">Finishes the same marathon %1$d seconds faster.</string>
+    <string name="weekly_card_say_chest_self">You finish the same marathon %1$d sec faster.</string>
+    <string name="weekly_card_say_chest_other">Finishes the same marathon %1$d sec faster.</string>
     <string name="weekly_card_show_details">Show details</string>
     <string name="weekly_card_hide_details">Hide details</string>
 

@@ -340,7 +340,7 @@
     <string name="ui_kilitli">Locked</string>
     <string name="ui_1_anahtarla_kilidi_ac">Unlock with 1 key</string>
     <string name="ui_onceki_dersleri_tamamla_ya_da_anahtarla_ac">Complete the previous lessons, or unlock this lesson now with 1 key.</string>
-    <string name="ui_sayi_gosterilme_periyodu_x_saniye">A number every %1$s seconds</string>
+    <string name="ui_sayi_gosterilme_periyodu_x_saniye">A number every %1$s sec</string>
     <string name="ui_baslat">START</string>
 
     <string name="ui_puan_500_den_dusuk">Score is below 500!</string>
@@ -461,7 +461,7 @@
 
     <string name="ui_mufredattaki_x_dersten_x_tanesi_tamamlandi">%2$s of %1$s lessons in the curriculum completed.</string>
     <string name="ui_toplam_calisma_suresi_x">" Total study time: %1$s."</string>
-    <string name="ui_en_cok_denemeyi_gerektiren_ders_x">" Lesson that took the most tries: %1$s (%2$s tries)."</string>
+    <string name="ui_en_cok_denemeyi_gerektiren_ders_x">" Lesson that took the most tries: %1$s (tries: %2$s)."</string>
     <string name="ui_bolum_x">Section %1$s</string>
     <string name="ui_bolum_x_x">Section %1$s - %2$s</string>
     <string name="ui_x_x_ders_bitti">%1$s/%2$s lessons done</string>
