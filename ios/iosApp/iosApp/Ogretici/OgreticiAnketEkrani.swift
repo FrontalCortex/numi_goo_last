@@ -182,32 +182,18 @@ struct OgreticiAnketEkrani: View {
     var body: some View {
         ZStack {
             Color("background_color").ignoresSafeArea()
-            ScrollViewReader { kaydirici in
-                ScrollView(.vertical, showsIndicators: false) {
-                    icerik
-                        // Kesin genişlik (dolgu dahil) ve en az ekran yüksekliği; SwiftUI önerisine kalmaz.
-                        .frame(width: alanBoyutu.width)
-                        .frame(minHeight: alanBoyutu.height, alignment: .top)
-                        // Tanı: içerik gerçekten kuruldu mu, ekranda nerede (galeri günlüğü ogretici-anket.log).
-                        .background(OgreticiAnketTaniCercevesi(yerinde: yerinde))
-                }
-                .frame(width: alanBoyutu.width, height: alanBoyutu.height)
-                .id(yerinde ? "anketKaydirmaYerinde" : "anketKaydirmaKayiyor")
-                .onAppear {
-                    YonetimGunlugu.yaz("anket kaydirma kuruldu (yerinde \(yerinde), kaydirma cercevesi \(Int(alanBoyutu.width))x\(Int(alanBoyutu.height)), secim \(String(describing: model.secim)))")
-                }
+            // ScrollView kaldırıldı: 25–27. derlemelerde ScrollView içeriği yanlış konumladı (27. derleme
+            // günlüğü: içerik çerçevesi -201,-389 402x778, yani yarı boyutu kadar sol üste kaymış; ekran boş
+            // görünüyordu). Anket içeriği ekrana sığar; düz VStack üste hizalı, sabit boyutlu çizilir.
+            icerik
+                .frame(width: alanBoyutu.width, height: alanBoyutu.height, alignment: .top)
+                // Tanı: içerik ekranda nerede (galeri günlüğü ogretici-anket.log).
+                .background(OgreticiAnketTaniCercevesi(yerinde: yerinde))
                 .onChange(of: model.secim) { (yeni: OgreticiAnketSecimi?) in
-                    if yeni == .anlamadim {
-                        DispatchQueue.main.async {
-                            withAnimation(.easeInOut(duration: 0.25)) {
-                                kaydirici.scrollTo("anketNedenKutusu", anchor: .top)
-                            }
-                        }
-                    } else {
+                    if yeni != .anlamadim {
                         yaziOdakta = false
                     }
                 }
-            }
             if model.gonderiliyor {
                 // sendBlockingOverlay: #CC000000 + beyaz dönen gösterge; dokunuşu yutar.
                 Color.black.opacity(0.8)
