@@ -107,18 +107,27 @@ workflows:
           # Ekran galerisi: her ekran -ekran <ad> ile tek tek açılıp görüntülenir
           # (adlar: iosApp/Yonetim/EkranGalerisi.swift içindeki EkranGalerisi.adlar).
           mkdir -p build/ekranlar
-          for AD in giris giris-acilis giris-tanisma giris-eposta kayit kayit-yas kayit-kaynak kayit-abakus kayit-hedef kayit-yol kayit-meydan-okuma kayit-hatirlatma kayit-veli-onayi kayit-kod kabuk harita-kisim harita-ders harita-popover harita-kilitli-popover abakus-ders abakus-sandik kor-ders rehber-ders rehber-kor-ders rehber-maraton sonuc-basarili sonuc-basarisiz sonuc-sandik-basarisiz sonuc-sandik sandik gorevler gorevler-yeni kupa kupa-gecmisi kupa-yolu-odul lider-tablosu rozetler rozet-detay ozellestirme magaza magaza-alt profil profil-duzenle ses-ayarlari avatar avatar-duzenle yer-tutucu ogretici-1 ogretici-2 ogretici-3 ogretici-4 ogretici-5 ogretici-101-20 ogretici-22-34 ogretici-24-6 ogretici-24-14 ogretici-3-5 ogretici-5-10 ogretici-6-6 ogretici-105-4 ogretici-8-43 ogretici-11-1 ogretici-12-1 ogretici-17-1 maskot seri seri-kirik seri-meydan-okuma seri-kutlama seri-yeni seri-yeni-soru seri-hedef seri-hatirlatma kural-kitabi kural-kitabi-2 kural-paneli kural-paneli-carpim plan plan-secim plan-pro rozet-kutlama sobi-analiz sobi-analiz-2 yaris-paneli yaris-paneli-kilitli yaris-ders yaris-paneli-alt yaris-paneli-ileri-sar sobi-test sobi-test-kilitli sobi-test-sonuc sobi-test-oynatici; do
+          for AD in giris giris-acilis giris-tanisma giris-eposta kayit kayit-yas kayit-kaynak kayit-abakus kayit-hedef kayit-yol kayit-meydan-okuma kayit-hatirlatma kayit-veli-onayi kayit-kod kabuk harita-kisim harita-ders harita-popover harita-kilitli-popover abakus-ders abakus-sandik kor-ders rehber-ders rehber-kor-ders rehber-maraton sonuc-basarili sonuc-basarisiz sonuc-sandik-basarisiz sonuc-sandik sandik gorevler gorevler-yeni kupa kupa-gecmisi kupa-yolu-odul lider-tablosu rozetler rozet-detay ozellestirme magaza magaza-alt profil profil-duzenle ses-ayarlari avatar avatar-duzenle yer-tutucu ogretici-1 ogretici-2 ogretici-3 ogretici-4 ogretici-5 ogretici-101-20 ogretici-22-34 ogretici-24-6 ogretici-24-14 ogretici-3-5 ogretici-5-10 ogretici-6-6 ogretici-105-4 ogretici-8-43 ogretici-11-1 ogretici-12-1 ogretici-17-1 ogretici-sobi ogretici-sobi-durtme ogretici-yanlis-sobi ogretici-zorladi ogretici-anket ogretici-anket-zor maskot seri seri-kirik seri-meydan-okuma seri-kutlama seri-yeni seri-yeni-soru seri-hedef seri-hatirlatma kural-kitabi kural-kitabi-2 kural-paneli kural-paneli-carpim plan plan-secim plan-pro rozet-kutlama sobi-analiz sobi-analiz-2 yaris-paneli yaris-paneli-kilitli yaris-ders yaris-paneli-alt yaris-paneli-ileri-sar sobi-test sobi-test-kilitli sobi-test-sonuc sobi-test-oynatici sobi-sohbet sobi-sohbet-bos sobi-sohbet-limit sobi-sohbet-liste; do
             xcrun simctl launch "$UDID" com.sorobit.app -ekran "$AD" -dil tr || true
             sleep 5
             xcrun simctl io "$UDID" screenshot "build/ekranlar/$AD.png" || true
             xcrun simctl terminate "$UDID" com.sorobit.app || true
           done
           # Aynı galeri İngilizce (-dil en: seçim kaydedilmez, Metin/Metin.swift); dosya adı <ad>@en.png.
-          for AD in giris kayit-hedef harita-ders abakus-ders sonuc-basarili magaza plan-secim profil seri ogretici-3 sobi-analiz sobi-analiz-2 rozet-detay rozet-kutlama ozellestirme kupa kupa-gecmisi yaris-paneli sobi-test-sonuc; do
+          for AD in giris kayit-hedef harita-ders abakus-ders sonuc-basarili magaza plan-secim profil seri ogretici-3 sobi-analiz sobi-analiz-2 rozet-detay rozet-kutlama ozellestirme kupa kupa-gecmisi yaris-paneli sobi-test-sonuc sobi-sohbet; do
             xcrun simctl launch "$UDID" com.sorobit.app -ekran "$AD" -dil en || true
             sleep 5
             xcrun simctl io "$UDID" screenshot "build/ekranlar/$AD@en.png" || true
             xcrun simctl terminate "$UDID" com.sorobit.app || true
+          done
+          # Endonezce ve Arapça (sağdan sola) kısa galeri; dosya adı <ad>@id.png / <ad>@ar.png.
+          for DIL in id ar; do
+            for AD in giris harita-ders abakus-ders magaza profil sobi-analiz plan-secim; do
+              xcrun simctl launch "$UDID" com.sorobit.app -ekran "$AD" -dil "$DIL" || true
+              sleep 5
+              xcrun simctl io "$UDID" screenshot "build/ekranlar/$AD@$DIL.png" || true
+              xcrun simctl terminate "$UDID" com.sorobit.app || true
+            done
           done
     # Yollar tam verilir: göreli yollar working_directory nedeniyle bulunamadı.
     artifacts:

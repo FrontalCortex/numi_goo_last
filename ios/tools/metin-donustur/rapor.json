@@ -17,6 +17,17 @@
       ],
       "bosDeger": []
     },
+    "ar": {
+      "kaynak": "app/src/main/res/values-ar",
+      "cikti": "ios/iosApp/iosApp/ar.lproj/Localizable.strings",
+      "metin": 3378,
+      "dizi": 3,
+      "cogul": 19,
+      "toplamAnahtar": 3534,
+      "bicimliAnahtar": 400,
+      "cevrilmezIsaretli": [],
+      "bosDeger": []
+    },
     "en": {
       "kaynak": "app/src/main/res/values-en",
       "cikti": "ios/iosApp/iosApp/en.lproj/Localizable.strings",
@@ -24,6 +35,17 @@
       "dizi": 3,
       "cogul": 19,
       "toplamAnahtar": 3457,
+      "bicimliAnahtar": 324,
+      "cevrilmezIsaretli": [],
+      "bosDeger": []
+    },
+    "id": {
+      "kaynak": "app/src/main/res/values-in",
+      "cikti": "ios/iosApp/iosApp/id.lproj/Localizable.strings",
+      "metin": 3378,
+      "dizi": 3,
+      "cogul": 19,
+      "toplamAnahtar": 3458,
       "bicimliAnahtar": 324,
       "cevrilmezIsaretli": [],
       "bosDeger": []

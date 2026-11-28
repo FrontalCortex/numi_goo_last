@@ -110,7 +110,7 @@ struct SobiAnalizMesajSatiri: View {
         let kose: CGFloat = mesaj.cocuktan ? 8 : 12
         let renk: Color = mesaj.cocuktan ? SobiAnalizRenk.cocukBalonu : SobiAnalizRenk.sobiBalonu
         let hiza: Alignment = mesaj.cocuktan ? Alignment.trailing : Alignment.leading
-        return Text(mesaj.metin)
+        return Text(Metin.denklemleriYalit(mesaj.metin))
             .font(Tema.yazi(16))
             .foregroundColor(SobiAnalizRenk.yazi)
             .lineSpacing(2.4)
@@ -164,7 +164,7 @@ struct SobiAnalizSecenekSatiri: View {
         let kod: Int = balon.id
         if balon.ucretli {
             Button(action: { dokunuldu(kod) }) {
-                Text(balon.etiket)
+                Text(Metin.denklemleriYalit(balon.etiket))
                     .font(Tema.yazi(14))
                     .foregroundColor(Color.white)
                     .lineLimit(1)
@@ -174,7 +174,7 @@ struct SobiAnalizSecenekSatiri: View {
             .buttonStyle(SobiAnalizYesilCipStili())
         } else {
             Button(action: { dokunuldu(kod) }) {
-                Text(balon.etiket)
+                Text(Metin.denklemleriYalit(balon.etiket))
                     .font(Tema.yazi(14))
                     .foregroundColor(SobiAnalizRenk.yazi)
                     .lineLimit(1)

@@ -109,6 +109,9 @@ enum YonetimEkrani {
     /// Sobi'nin günlük testi: panel ve oynatıcı (Android SobiTestSheet + HomeworkPlayerFragment; SobiTest/;
     /// bağlantı YonetimSobiTestAkisi.swift).
     case sobiTest(YonetimSobiTestKatmani)
+    /// Açılışta bir karta kaydırılmış mağaza (Android openShopFragment(focusSobiCredits = true); Sobi sohbetinin
+    /// "Kredi al"ı; bağlantı YonetimSobiSohbetAkisi.swift).
+    case magazaOdakli(MagazaOdak)
 
     /// Altındaki ekran görünür kalır mı (Kupa Yolu alttan açılan paneldir).
     var saydam: Bool {
@@ -119,6 +122,7 @@ enum YonetimEkrani {
 
     var magazaMi: Bool {
         if case .magaza = self { return true }
+        if case .magazaOdakli = self { return true }
         if case .seri(.dondurmaMagazasi) = self { return true }
         return false
     }

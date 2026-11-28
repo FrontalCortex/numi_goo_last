@@ -1,0 +1,60 @@
+/* iOS'a özgü metinler, Endonezce (Android strings.xml'de karşılığı yok). Elle yazılır; metin-donustur
+   aracı bu dosyaya DOKUNMAZ. Anahtarlar tr.lproj/IosOzel.strings ile aynı olmalı. Terimler
+   values-in ile uyumlu (Sempoa, Misi, Ketentuan Penggunaan, Kebijakan Privasi). */
+
+/* Giriş: Apple ile giriş yalnızca iOS'ta. */
+"ios_giris_apple_ile_giris_yap" = "Masuk dengan Apple";
+"ios_giris_apple_ile_kayit_ol" = "Daftar dengan Apple";
+"ios_giris_apple_girisi_basarisiz" = "Gagal masuk dengan Apple";
+"ios_giris_apple_kaydi_basarisiz" = "Gagal daftar dengan Apple";
+
+/* Giriş: Android'de koda gömülü Türkçe. */
+"ios_giris_hedefimi_onayla" = "Konfirmasi targetku";
+"ios_giris_okuldan_sonra" = "Sepulang sekolah";
+"ios_giris_yemekten_sonra" = "Setelah makan malam";
+
+/* Mağaza / plan: App Store kuralları (3.1.1, 3.1.2). */
+"ios_magaza_geri_yukle" = "Pulihkan pembelian";
+"ios_magaza_geri_yuklendi" = "Pembelianmu sudah dipulihkan.";
+"ios_magaza_geri_yuklenecek_yok" = "Tidak ada pembelian untuk dipulihkan.";
+"ios_plan_pro_aktif" = "KEANGGOTAAN PRO-MU AKTIF";
+"ios_plan_aboneligi_yonet" = "Kelola langganan";
+"ios_plan_kullanim_sartlari" = "Ketentuan Penggunaan";
+"ios_plan_gizlilik_politikasi" = "Kebijakan Privasi";
+"ios_plan_zaten_sahip" = "Kamu sudah punya paket ini.";
+"ios_plan_deneme_haftalik" = "%1$d minggu";
+"ios_plan_deneme_gunluk" = "%1$d hari";
+"ios_plan_abonelik_ucreti" = "harga langganan";
+"ios_plan_deneme_sonrasi" = "Setelah uji coba gratis %1$@, langganan dimulai dengan harga %2$@ per bulan.";
+"ios_plan_abonelik_ucreti_ayda" = "Harga langganan: %1$@ per bulan.";
+"ios_plan_otomatik_yenileme" = "Langganan diperpanjang otomatis setiap bulan kecuali dibatalkan paling lambat 24 jam sebelum periode berjalan berakhir. Pembayaran ditagihkan ke akun Apple ID-mu saat pembelian dikonfirmasi; biaya perpanjangan ditagihkan ke akunmu dalam 24 jam sebelum periode berakhir.";
+"ios_plan_iptal" = "Kamu bisa mengelola dan membatalkan langgananmu kapan saja di Pengaturan > Apple ID > Langganan.";
+
+/* Profil: Android "Play Store açılamadı" (ui_play_store_acilamadi) karşılığı. */
+"ios_profil_app_store_acilamadi" = "App Store tidak bisa dibuka";
+
+/* Ders: soru listesi kurulamadı. */
+"ios_abakus_sorular_acilamadi" = "Soal untuk pelajaran ini tidak bisa dimuat.";
+
+/* Kabuk: erişilebilirlik etiketleri ve sekme adları. */
+"ios_erisim_altin" = "Emas: %1$@";
+"ios_erisim_enerji" = "Energi: %1$@";
+"ios_erisim_anahtar" = "Kunci: %1$@";
+"ios_sekme_harita" = "Peta";
+"ios_sekme_profil" = "Profil";
+"ios_sekme_gorevler" = "Misi";
+"ios_sekme_abakus" = "Sempoa";
+"ios_yakinda" = "Segera hadir";
+
+/* Erişilebilirlik etiketleri: Android'de bu düğmelerin contentDescription'ı yok (@null). */
+"ios_erisim_kapat" = "Tutup";
+"ios_erisim_geri" = "Kembali";
+"ios_erisim_sifirla" = "Atur ulang";
+
+/* Abaküs özelleştirme: Android'de koda gömülü Türkçe renk etiketleri. */
+"ios_ozellestirme_kalp_rengi" = "Warna hati";
+"ios_ozellestirme_renk_sirali" = "Warna %1$d";
+
+/* Kupa yolu basamak seçimi: Android'de koda gömülü Türkçe. */
+"ios_kupa_rastgele" = "Acak";
+"ios_kupa_basamak" = "%1$d Digit";

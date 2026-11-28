@@ -136,7 +136,7 @@ class MistakeAnalyzerEnTest {
 
     @Test
     fun diger_diller_turkce_kalir() {
-        SobiAnalizDili.language = "id"
+        SobiAnalizDili.language = "de"  // tanınmayan dil (id ve ar: *IdArTest)
         try {
             assertEquals("birler", MistakeAnalyzer.columnName(0))
             assertEquals("10'luk kural", MistakeAnalyzer.ruleName(AbacusRule.TEN))

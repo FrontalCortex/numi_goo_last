@@ -1,7 +1,7 @@
 import SwiftUI
 
 // Henüz yazılmamış sekmeler için yer tutucu: sekmenin simgesi, adı, Android karşılığı ve
-// "Yakında" yazısı. Şu an: öğrencide Sobi sohbeti (SobiChatFragment), öğretmende Sınıflarım
+// "Yakında" yazısı. Şu an: öğretmende Sınıflarım
 // (TeacherClassesFragment).
 struct YakindaEkrani: View {
     let simgeAdi: String

@@ -9,19 +9,30 @@ import com.sorobit.shared.OrtakDil
  * Sobi hata analizinin metin dili: [MistakeAnalyzer] (teşhis, sütun ve kural adları) ile
  * [SubStepExplainer] (alt adım açıklamaları) buna bakar.
  *
- * Yalnızca İngilizce taşındı; Android'deki Endonezce/Arapça dalları (MistakeAnalyzer `ID`/`AR`,
- * SubStepExplainerId/Ar) ŞİMDİLİK yok: "en" dışındaki her değer Türkçe metin verir.
+ * Dört dil Android'den birebir: Türkçe, İngilizce ([SubStepExplainerEn]), Endonezce
+ * ([SubStepExplainerId]) ve Arapça ([SubStepExplainerAr]). Endonezcenin eski kodu "in" "id" sayılır
+ * (Android: AppLanguage.normalize). Tanınmayan değer Türkçe metin verir (Android'de İngilizce;
+ * iOS'ta Metin.diliAyarla yalnızca açık dillerden birini atadığı için fark doğmaz).
  */
 object SobiAnalizDili {
     const val TURKISH = "tr"
     const val ENGLISH = "en"
+    const val INDONESIAN = "id"
+    const val ARABIC = "ar"
 
-    /** Dil kodu ("tr", "en" …; Android: AppLanguage.textLanguage()). Genel ayar [OrtakDil]'dedir; bu ad ona bağlıdır. */
+    /** Dil kodu ("tr", "en", "id", "ar"; Android: AppLanguage.textLanguage()). Genel ayar [OrtakDil]'dedir; bu ad ona bağlıdır. */
     var language: String
         get() = OrtakDil.language
         set(value) {
             OrtakDil.language = value
         }
 
-    internal fun english(): Boolean = language == ENGLISH
+    /** Metin dalı: [TURKISH], [ENGLISH], [INDONESIAN] ya da [ARABIC]. */
+    internal fun current(): String = when (val l = language) {
+        ENGLISH, INDONESIAN, ARABIC -> l
+        "in" -> INDONESIAN
+        else -> TURKISH
+    }
+
+    internal fun english(): Boolean = current() == ENGLISH
 }

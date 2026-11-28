@@ -41,6 +41,30 @@ enum OgreticiOlcu {
     static let atlaYatay: CGFloat = 10
     /// devamButton: layout_marginHorizontal 5 (geri düğmesinin bitişinden)
     static let devamBaslangic: CGFloat = 5
+    /// applyTutorialViewScaling: kısa ekranda bottomPanelID (geri, Kontrol Et, Eğitimi atla) 0,86;
+    /// devamButton panelin dışındadır, ölçeklenmez.
+    static let kisaAltPanelOlcegi: CGFloat = 0.86
+
+    /// Kısa ekran (Android screenHeightDp 1..699; burada güvenli alan düşülmüş yükseklik).
+    static var kisaEkran: Bool {
+        return OgreticiKuralOlcu.kullanilabilirAlan.height < OgreticiKuralOlcu.kisaEkranEsigi
+    }
+}
+
+/// "Devam Et" görünürken kısa ekranda yalnızca geri düğmesi ölçeklenir (Android: bottomPanelID 0,86,
+/// devamButton panelin dışında). Panel ortasına göre küçüldüğü için düğme ortaya doğru kayar.
+struct OgreticiKisaEkranGeriOlcegi: ViewModifier {
+    let etkin: Bool
+
+    func body(content: Content) -> some View {
+        let olcek: CGFloat = etkin ? OgreticiOlcu.kisaAltPanelOlcegi : 1
+        let panelGenisligi: CGFloat = OgreticiKuralOlcu.kullanilabilirAlan.width - 2 * OgreticiOlcu.altPanelYatay
+        let geriMerkezi: CGFloat = OgreticiOlcu.geriBaslangic + OgreticiOlcu.geriBoyu / 2
+        let kayma: CGFloat = etkin ? (1 - olcek) * (panelGenisligi / 2 - geriMerkezi) : 0
+        return content
+            .scaleEffect(olcek)
+            .offset(x: kayma)
+    }
 }
 
 /// Renkler (drawable XML'lerinden).
@@ -169,10 +193,14 @@ struct OgreticiAltPanel: View {
     @ObservedObject var model: OgreticiGorunumModeli
 
     var body: some View {
-        HStack(spacing: 0) {
+        let kisa: Bool = OgreticiOlcu.kisaEkran
+        let devam: Bool = model.sahne.devamGorunur
+        let panelOlcegi: CGFloat = (kisa && !devam) ? OgreticiOlcu.kisaAltPanelOlcegi : 1
+        return HStack(spacing: 0) {
             geriDugmesi
                 .padding(.leading, OgreticiOlcu.geriBaslangic)
-            if model.sahne.devamGorunur {
+                .modifier(OgreticiKisaEkranGeriOlcegi(etkin: kisa && devam))
+            if devam {
                 devamDugmesi
                     .padding(.leading, OgreticiOlcu.devamBaslangic)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -183,6 +211,9 @@ struct OgreticiAltPanel: View {
             }
         }
         .frame(height: OgreticiOlcu.kontrolYukseklik)
+        // Android scaleX/scaleY (applyTutorialViewScaling): yerleşim değişmez, çizim panelin ortasına
+        // doğru küçülür.
+        .scaleEffect(panelOlcegi)
     }
 
     private var geriDugmesi: some View {

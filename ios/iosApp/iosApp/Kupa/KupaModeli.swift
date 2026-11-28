@@ -57,7 +57,8 @@ enum KupaOdulHesabi {
         if durum.claimable {
             return Metin.al("ui_sandik_hazir")
         }
-        return String(durum.cupScore) + " / " + String(durum.nextMilestone)
+        // Arapçada "120 / 200" ters dizilmesin (Android: RtlSupport.ltr).
+        return Metin.ltr(String(durum.cupScore) + " / " + String(durum.nextMilestone))
     }
 }
 

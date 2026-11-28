@@ -306,7 +306,8 @@ struct GorevlerSatirGorunumu: View {
         switch satir.durum {
         case .alindi: return Metin.al("mission_reward_claimed_label")
         case .bitti: return Metin.al("mission_completed_label")
-        case .suruyor: return Metin.al("mission_progress_format", satir.ilerleme, satir.hedef)
+        // Arapçada "3 / 10" ters dizilmesin (Android: MissionsSection, RtlSupport.ltr).
+        case .suruyor: return Metin.ltr(Metin.al("mission_progress_format", satir.ilerleme, satir.hedef))
         }
     }
 

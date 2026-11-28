@@ -2,8 +2,8 @@ import SwiftUI
 
 // Doğru / yanlış panelleri (fragment_tutorial.xml: correctPanel, incorrectPanel; bottom_sheet_background:
 // #222, üst köşeler 16). Panel açıkken ekranın geri kalanı dokunmaya kapalıdır
-// (Android enableTutorialResultTouchBlock). Kapsam dışı: "Ne zorladı?" anketi (stuckSurveyGroup) ve
-// yanlış panelindeki "Sobi'ye sor" (hesap ister).
+// (Android enableTutorialResultTouchBlock). Doğru panelinde "Ne zorladı?" (stuckSurveyGroup, bindStuckSurvey),
+// yanlış panelinde "Sobi'ye sor" (incorrectSobiButton, bindIncorrectPanelHelp; OgreticiSobi.swift).
 
 enum OgreticiSonucOlcu {
     /// tutorial_result_icon_size
@@ -52,10 +52,14 @@ struct OgreticiSonucKatmani: View {
                     .ignoresSafeArea()
             }
             if model.sonuc == .dogru {
-                OgreticiDogruPaneli(devam: { model.dogruDevam() })
+                OgreticiDogruPaneli(
+                    zorladi: model.zorladi,
+                    zorladiSec: { (neden: OgreticiZorlanmaNedeni) in model.zorladiSecildi(neden) },
+                    devam: { model.dogruDevam() }
+                )
                     .transition(.move(edge: .bottom))
             } else if model.sonuc == .yanlis {
-                OgreticiYanlisPaneli(ipucu: model.adim.ipucu, tekrar: { model.tekrarDene() })
+                OgreticiYanlisPaneli(ipucu: model.adim.ipucu, sobi: model.sobi, tekrar: { model.tekrarDene() })
                     .transition(.move(edge: .bottom))
             }
         }
@@ -96,8 +100,20 @@ struct OgreticiUstKoseliDikdortgen: Shape {
     }
 }
 
-/// correctPanel: simge + "Aferin!", altında "Devam et".
+/// "Ne zorladı?" satırının durumu (Android stuckSurveyGroup).
+enum OgreticiZorladiDurumu: Equatable {
+    /// Satır yok (adım 3. denemeden önce geçildi ya da ölçülmüyor).
+    case gizli
+    /// Başlık ve üç seçenek.
+    case soru
+    /// Seçildi: "Teşekkürler!".
+    case tesekkur
+}
+
+/// correctPanel: simge + "Aferin!", [ne zorladı?], altında "Devam et".
 struct OgreticiDogruPaneli: View {
+    let zorladi: OgreticiZorladiDurumu
+    let zorladiSec: (OgreticiZorlanmaNedeni) -> Void
     let devam: () -> Void
 
     var body: some View {
@@ -110,6 +126,10 @@ struct OgreticiDogruPaneli: View {
                 Text(Metin.al("fragment_tutorial_correct_text"))
                     .font(Tema.yazi(OgreticiSonucOlcu.baslikYazi))
                     .foregroundColor(OgreticiSonucRenk.dogru)
+            }
+            if zorladi != .gizli {
+                OgreticiZorladiSatiri(durum: zorladi, sec: zorladiSec)
+                    .padding(.top, 12)
             }
             Button(action: devam) {
                 Text(Metin.al("fragment_tutorial_continue_button"))
@@ -127,9 +147,56 @@ struct OgreticiDogruPaneli: View {
     }
 }
 
-/// incorrectPanel: simge + "Yanlış", "Talimata uygun işlemi yap", adımın ipucu, "Tekrar Dene".
+/// stuckSurveyGroup: başlık (15 sp kalın, dark_text, altta 8), üç eşit seçenek (TutorialStuckOption: en az
+/// 48 dp, iç boşluk 6/8, 13 sp, aralarında 8) ya da "Teşekkürler!" (15 sp kalın, #8CC63F).
+struct OgreticiZorladiSatiri: View {
+    let durum: OgreticiZorladiDurumu
+    let sec: (OgreticiZorlanmaNedeni) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if durum == .tesekkur {
+                Text(Metin.al("tutorial_stuck_thanks"))
+                    .font(Tema.yazi(15))
+                    .foregroundColor(OgreticiSonucRenk.dogru)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                Text(Metin.al("tutorial_stuck_title"))
+                    .font(Tema.yazi(15))
+                    .foregroundColor(Color("dark_text"))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.bottom, 8)
+                HStack(alignment: .center, spacing: 8) {
+                    ForEach(OgreticiZorlanmaNedeni.allCases, id: \.self) { (neden: OgreticiZorlanmaNedeni) in
+                        secenek(neden)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func secenek(_ neden: OgreticiZorlanmaNedeni) -> some View {
+        Button(action: { sec(neden) }) {
+            Text(Metin.al(neden.metinAnahtari))
+                .font(Tema.yazi(13))
+                .foregroundColor(OgreticiAnketRenk.yazi)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, minHeight: 48, maxHeight: .infinity)
+                .background(OgreticiSecimZemini(secili: false))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// incorrectPanel: simge + "Yanlış", "Talimata uygun işlemi yap", adımın ipucu, "Tekrar Dene";
+/// sağ üstte "Sobi'ye sor" (oturum açıkken).
 struct OgreticiYanlisPaneli: View {
     let ipucu: String?
+    @ObservedObject var sobi: OgreticiSobiDurumu
     let tekrar: () -> Void
 
     var body: some View {
@@ -173,6 +240,12 @@ struct OgreticiYanlisPaneli: View {
             .frame(height: OgreticiSonucOlcu.dugmeYukseklik)
             .padding(.horizontal, OgreticiSonucOlcu.oge)
             .padding(.top, OgreticiSonucOlcu.dugmeUst)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        // incorrectSobiButton: sağ üstte, tutorial_result_item_margin (10) içeride.
+        .overlay(alignment: .topTrailing) {
+            OgreticiYanlisSobiDugmesi(sobi: sobi)
+                .padding(OgreticiSonucOlcu.oge)
         }
         .padding(OgreticiSonucOlcu.yanlisDolgu)
         .frame(maxWidth: .infinity)

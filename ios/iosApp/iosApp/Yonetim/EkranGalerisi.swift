@@ -74,7 +74,8 @@ struct EkranGalerisi: View {
         "maskot-2",
         "maskot-3",
     ] + SeriGaleri.adlar + KuralGaleri.adlar + PlanGaleri.adlar + RozetKutlamaGaleri.adlar
-        + SobiAnalizGaleri.adlar + YarisGaleri.adlar + SobiTestGaleri.adlar
+        + SobiAnalizGaleri.adlar + YarisGaleri.adlar + SobiTestGaleri.adlar + OgreticiGaleri.adlar
+        + SobiSohbetGaleri.adlar
 
     /// `-ekran <ad>` ile istenen ekran; argüman yoksa nil (uygulama olağan akışla açılır).
     nonisolated static var istenenAd: String? {
@@ -108,6 +109,10 @@ struct EkranGalerisi: View {
             dersEkranlari
         } else if EkranGalerisi.sekmeAdlari.contains(ad) {
             sekmeEkranlari
+        } else if OgreticiGaleri.adlar.contains(ad) {
+            // Öğreticinin Sobi düğmesi, "ne zorladı?" ve öğretici sonu anketi ("ogretici-sobi…",
+            // "ogretici-zorladi", "ogretici-anket…"; Ogretici/OgreticiGaleri.swift).
+            OgreticiGaleriEkrani(ad: ad)
         } else if let ogretici = EkranGalerisi.ogreticiOrnegi(ad) {
             OgreticiEkrani(baslangic: ogretici, bitti: { _ in }, kapat: {})
         } else if let ornek = GirisOrnekAdimi(rawValue: ad) {
@@ -135,6 +140,10 @@ struct EkranGalerisi: View {
             // Sobi'nin günlük testi ("sobi-test", "sobi-test-kilitli", "sobi-test-sonuc", "sobi-test-oynatici";
             // SobiTest/SobiTestGaleri.swift).
             SobiTestGaleriEkrani(ad: ad)
+        } else if SobiSohbetGaleri.adlar.contains(ad) {
+            // Sobi sekmesi sohbeti ("sobi-sohbet", "sobi-sohbet-bos", "sobi-sohbet-limit", "sobi-sohbet-liste",
+            // "sobi-sohbet-giris"; SobiSohbet/SobiSohbetGaleri.swift).
+            SobiSohbetGaleriEkrani(ad: ad)
         } else if YarisGaleri.adlar.contains(ad) {
             // Yarış paneli ("yaris-…"; Yaris/YarisGaleri.swift).
             YarisGaleriEkrani(ad: ad)

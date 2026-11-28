@@ -34,6 +34,9 @@ struct OzellestirmeOnizleme: View {
         .padding(.vertical, olculer.cerceveDikeyBosluk)
         .padding(.horizontal, olculer.cerceveYatayBosluk)
         .background(zemin)
+        // Çubuk sırası sağdan sola dillerde de soldan sağa (Android: layout_customization_preview.xml ve
+        // panel_bead_skin_select.xml abaküs kabı layoutDirection="ltr").
+        .environment(\.layoutDirection, .leftToRight)
     }
 
     @ViewBuilder

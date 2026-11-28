@@ -288,7 +288,8 @@ struct SeriMeydanOkumaKarti: View {
         if let anahtar = kart.progressKey {
             return Metin.al(anahtar)
         }
-        return kart.progressText
+        // "3 / 7" Arapçada ters dizilmesin (Android: StreakFragment, RtlSupport.ltr).
+        return Metin.ltr(kart.progressText)
     }
 
     private var ust: some View {

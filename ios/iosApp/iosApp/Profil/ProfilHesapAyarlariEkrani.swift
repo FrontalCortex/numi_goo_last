@@ -169,8 +169,8 @@ struct ProfilHesapAyarlariEkrani: View {
 
 /// Dil seçimi (Android: showLanguagePicker — başlık "Dil", tek seçimli liste, "Vazgeç").
 /// Seçenekler Android'deki sırayla: Telefonun dili, Türkçe, English, Bahasa Indonesia, العربية
-/// (dil adları kendi dillerinde). Etkin olanlar: Telefonun dili ve `Metin.acikDiller` (bu sürümde Türkçe ve
-/// English); açılmamış diller soluk ve dokunulmaz. Seçim `Metin.secimiUygula` ile saklanır ve uygulanır
+/// (dil adları kendi dillerinde). Etkin olanlar: Telefonun dili ve `Metin.acikDiller` (bu sürümde dördü de
+/// açık); açılmamış bir dil olursa soluk ve dokunulmaz. Seçim `Metin.secimiUygula` ile saklanır ve uygulanır
 /// (Android: AppLanguage.apply); aynı seçenek seçilirse yalnızca pencere kapanır.
 struct ProfilDilSecici: View {
     let kapat: () -> Void

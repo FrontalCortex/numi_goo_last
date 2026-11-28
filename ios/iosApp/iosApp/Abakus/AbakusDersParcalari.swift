@@ -16,6 +16,9 @@ struct AbakusSayiKarti: View {
             // flash_card_height
             .frame(height: AbakusDersOlcu.kartYuksekligi)
             .overlay(soru)
+            // İlk sayı solda, ikinci sağda: sağdan sola dillerde de (Android: firstNumberText / operator /
+            // secondNumberText layoutDirection="ltr").
+            .environment(\.layoutDirection, .leftToRight)
     }
 
     /// İki sayı yatayda eşit boşlukla dağılır (ConstraintLayout zinciri), işleç ikisinin ortasında.

@@ -177,6 +177,10 @@ struct AbakusGorunumu: View {
             boncukAyari: boncukAyari
         )
         .frame(width: boyut.width, height: boyut.height)
+        // Abaküs sağdan sola dillerde de dönmez: birler en sağda (Android: abacus_layout.xml ve her
+        // abacusContainer'da layoutDirection="ltr", RtlSupport). Bütün kullanımlar (ders, kör ders, Sobi
+        // testi, Sobi analizi, öğretici, profil, özelleştirme) bu bileşenden geçtiği için tek yerde.
+        .environment(\.layoutDirection, .leftToRight)
     }
 }
 
@@ -193,6 +197,8 @@ private struct AbakusTahtaKoprusu: UIViewRepresentable {
 
     func makeUIView(context: Context) -> AbakusTahtaGorunumu {
         let tahta = AbakusTahtaGorunumu(animasyonSuresiMs: animasyonSuresiMs)
+        // UIKit tarafında da soldan sağa (Android: RtlSupport.keepLtr).
+        tahta.semanticContentAttribute = .forceLeftToRight
         // Önce bağlanır: bekleyen başlangıç değeri, değer bildirimi kurulmadan yerleştirilir.
         denetleyici.bagla(tahta)
         uygula(tahta)

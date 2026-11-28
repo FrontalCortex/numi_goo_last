@@ -14,6 +14,7 @@ import Shared
 //   sahiplikler         hesap başına OzellestirmeSahteSahiplikServisi      `users/{uid}/haveBead`, `haveFrame`
 //   seri                SeriOrtak.servis (cüzdana kendisi yazar)           StreakRepository + StreakSyncService
 //   rozet kazanımı      SahteRozetKazanimServisi.ortak (kupa rozet deposuna yazar)
+//   sobiSohbet          SahteSobiSohbetServisi (sohbetler + günlük hak hesap başına; kredi ana cüzdanda)  `sobiChats/{uid}`
 //
 // Hesap değişimi (giriş / misafir / çıkış; `hesabaGec`): Android'de bu verilerin hepsi uid'ye bağlı
 // belgelerdedir. Sahte ortamda bırakılan hesabın durumu saklanır, gelen hesabınki geri yüklenir:
@@ -111,6 +112,12 @@ final class SahteOrtam {
     let korDersEnerjisi: SahteOrtamKorDersEnerjisi
     /// Sandık ödülü ana cüzdana, kupa yolu sandığı kupa defterine yazılır.
     let sandikOdulServisi: SahteSandikOdulServisi
+    /// Sobi sekmesi sohbeti: sohbet kayıtları ve günlük ücretsiz hak hesap başına bu nesnede, Sobi kredisi ana
+    /// cüzdanda (Android: `sobiChats/{uid}` + `sessions`; SobiSohbet/SobiSohbetServisi.swift).
+    lazy var sobiSohbet: SahteSobiSohbetServisi = SahteSobiSohbetServisi(
+        cuzdan: cuzdan,
+        hesapAnahtari: { [unowned self] in self.aktifAnahtar }
+    )
 
     /// Bağlı hesabın uid'si (misafirde ve henüz bağlanmadan nil).
     private(set) var aktifUid: String? = nil

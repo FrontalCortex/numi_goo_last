@@ -8,7 +8,7 @@ import Shared
 //   Android: getString(R.string.otp_resend_cooldown, 30)  -> Metin.al("otp_resend_cooldown", 30)
 //
 // Kaynak dosyalar `<dil>.lproj/Localizable.strings` içindedir ve elle düzenlenmez; üretici:
-//   node ios/tools/metin-donustur/donustur.js --diller tr,en
+//   node ios/tools/metin-donustur/donustur.js --diller tr,en,id,ar
 // Android'de karşılığı olmayan, iOS'a özgü metinler (`ios_` önekli) elle yazılan
 // `<dil>.lproj/IosOzel.strings` dosyasındadır; araç bu dosyaya dokunmaz. Arama sırası:
 // etkin dilin Localizable'ı, etkin dilin IosOzel'i, sonra aynı ikisi varsayılan dilde (Türkçe).
@@ -31,10 +31,14 @@ enum Metin {
     /// Uygulamanın bütün dilleri, seçicideki sırayla (Android: AppLanguage.CHOICES, "system" hariç).
     static let tumDiller: [String] = ["tr", "en", "id", "ar"]
 
-    /// Bu sürümde açık diller: `.lproj`'u pakette olan ve seçicide etkin görünenler. Endonezce ve
-    /// Arapça açılırken buraya eklenir ve `donustur.js --diller tr,en,id,ar` çalıştırılır
-    /// (Arapça için ayrıca sağdan sola düzen ve yazı tipi gerekir).
-    static let acikDiller: [String] = ["tr", "en"]
+    /// Bu sürümde açık diller: `.lproj`'u pakette olan ve seçicide etkin görünenler
+    /// (`donustur.js --diller tr,en,id,ar`). Arapça sağdan sola: `MetinDilKoku` düzen yönünü ayarlar.
+    static let acikDiller: [String] = ["tr", "en", "id", "ar"]
+
+    /// Seçili dil sağdan sola mı (Android: values-ar + `supportsRtl`).
+    static var sagdanSola: Bool {
+        return dil == "ar"
+    }
 
     /// "Telefonun dili" seçimi (Android: AppLanguage.SYSTEM).
     static let sistemSecimi = "system"
@@ -94,13 +98,14 @@ enum Metin {
         return sonuc
     }
 
-    /// Android `plurals` karşılığı (`getQuantityString`). Basit kural: adet 1 ise ve "one"
-    /// biçimi tanımlıysa o, değilse "other" kullanılır (Türkçe, İngilizce ve Endonezce için yeterli).
-    /// `args` boşsa metin biçimlenmeden döner (Android ile aynı).
+    /// Android `plurals` karşılığı (`getQuantityString`, CLDR çoğul kuralları). Türkçe ve İngilizce:
+    /// adet 1 ise "one", değilse "other". Endonezce: hep "other" (CLDR'de "one" yok; Android values-in'deki
+    /// "one" biçimini kullanmaz). Arapça: 0 "zero", 1 "one", 2 "two", n%100 3–10 "few", 11–99 "many",
+    /// gerisi "other". Seçilen biçim tanımlı değilse "other". `args` boşsa metin biçimlenmeden döner.
     static func cogul(_ ad: String, _ adet: Int, _ args: CVarArg...) -> String {
         var kalip: String? = nil
-        if adet == 1 {
-            kalip = ara(ad + "#one")
+        if let bicim = cogulBicimi(adet) {
+            kalip = ara(ad + "#" + bicim)
         }
         if kalip == nil {
             kalip = ara(ad + "#other")
@@ -112,6 +117,24 @@ enum Metin {
             return bulunan
         }
         return bicimle(bulunan, args)
+    }
+
+    /// Etkin dilde `adet` için CLDR çoğul biçimi; "other" ise `nil` (doğrudan "other" aranır).
+    private static func cogulBicimi(_ adet: Int) -> String? {
+        switch dil {
+        case "id":
+            return nil
+        case "ar":
+            let yuzluk: Int = abs(adet) % 100
+            if adet == 0 { return "zero" }
+            if adet == 1 { return "one" }
+            if adet == 2 { return "two" }
+            if yuzluk >= 3 && yuzluk <= 10 { return "few" }
+            if yuzluk >= 11 && yuzluk <= 99 { return "many" }
+            return nil
+        default:
+            return adet == 1 ? "one" : nil
+        }
     }
 
     /// Anahtar tanımlı mı? (Ortak kodun verdiği adları denemek için.)
@@ -281,6 +304,57 @@ enum Metin {
         return nil
     }
 
+    // MARK: - Sağdan sola metin içi denklem (Android: RtlSupport.ltr / isolateEquations)
+
+    /// U+2066 LEFT-TO-RIGHT ISOLATE ve U+2069 POP DIRECTIONAL ISOLATE (görünmez).
+    private static let soldanSagaBasi: String = "\u{2066}"
+    private static let soldanSagaSonu: String = "\u{2069}"
+
+    /// Denklemi / işaretli sayıyı ("3 + 4 = 7", "-34", "3 / 10") soldan sağa yalıtır; yalnızca Arapçada.
+    /// Sağdan sola paragrafta yön algoritması "3 + 4 = 7"yi "7 = 4 + 3" diye dizebilir. Öbür dillerde
+    /// metne dokunmaz (Android: RtlSupport.ltr).
+    static func ltr(_ metin: String) -> String {
+        if !sagdanSola {
+            return metin
+        }
+        return soldanSagaBasi + metin + soldanSagaSonu
+    }
+
+    /// Android RtlSupport.EQUATION: isteğe bağlı işaret, sayı (ondalıklı olabilir), ardından sıfır ya da
+    /// daha çok "işlem sayı|?".
+    private static let denklemKalibi: NSRegularExpression? = try? NSRegularExpression(
+        pattern: "(?<![\\p{L}\\d])(?:[-−+]\\s?)?\\d+(?:[.,]\\d+)?(?:\\s*[-−+×÷=]\\s*(?:[-−]\\s?)?(?:\\d+(?:[.,]\\d+)?|\\?))*"
+    )
+
+    /// Metnin içindeki sayı + işlem dizilerini tek tek soldan sağa yalıtır (Sobi analizinin mesajları,
+    /// başlık ve balonlar gibi denklemin cümleye gömülü geldiği yerler). İşlemsiz düz sayıya dokunmaz.
+    /// Yalnızca Arapçada (Android: RtlSupport.isolateEquations).
+    static func denklemleriYalit(_ metin: String) -> String {
+        if !sagdanSola || metin.isEmpty {
+            return metin
+        }
+        guard let kalip = denklemKalibi else {
+            return metin
+        }
+        let islecler: String = "+-−×÷="
+        let ns: NSString = metin as NSString
+        var sonuc: String = ""
+        var son: Int = 0
+        for eslesme in kalip.matches(in: metin, range: NSRange(location: 0, length: ns.length)) {
+            let aralik: NSRange = eslesme.range
+            let parca: String = ns.substring(with: aralik)
+            sonuc += ns.substring(with: NSRange(location: son, length: aralik.location - son))
+            if parca.contains(where: { islecler.contains($0) }) {
+                sonuc += soldanSagaBasi + parca + soldanSagaSonu
+            } else {
+                sonuc += parca
+            }
+            son = aralik.location + aralik.length
+        }
+        sonuc += ns.substring(from: son)
+        return sonuc
+    }
+
     // MARK: - Biçimlendirme
 
     /// `kalip` içindeki belirteçleri `args` ile doldurur. Desteklenenler:
@@ -371,8 +445,9 @@ enum Metin {
             return duzMetin(deger)
         case "f", "F", "e", "E", "g", "G":
             if let sayi = ondalik(deger) {
-                // Android varsayılan yerelle biçimler (Türkçe'de ondalık ayırıcı virgül).
-                return String(format: "%" + govde + String(tur), locale: Locale(identifier: dil), sayi)
+                // Android varsayılan yerelle biçimler (Türkçe'de ondalık ayırıcı virgül; Arapçada Batı
+                // rakamlı yerel, düz "ar" ٠–٩ üretirdi).
+                return String(format: "%" + govde + String(tur), locale: yerel, sayi)
             }
             return duzMetin(deger)
         default:

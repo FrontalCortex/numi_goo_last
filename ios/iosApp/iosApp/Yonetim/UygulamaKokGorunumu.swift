@@ -141,6 +141,9 @@ struct YonetimKatmanGorunumu: View {
         case .sobiTest(let tur):
             // Sobi'nin günlük testi (SobiTest/; bağlantı YonetimSobiTestAkisi.swift).
             sobiTestKatmani(tur)
+        case .magazaOdakli(let odak):
+            // Sobi sohbetinin "Kredi al"ı (YonetimSobiSohbetAkisi.swift).
+            odakliMagaza(odak)
         case .yerTutucu(let veri):
             YonetimYerTutucuEkrani(
                 baslik: veri.baslik, aciklama: veri.aciklama, ayrintilar: veri.ayrintilar,
@@ -331,15 +334,25 @@ struct YonetimKatmanGorunumu: View {
     private func ogreticiEkrani(_ hedef: YonetimOgreticiHedefi) -> some View {
         let nesne: UygulamaYoneticisi = yonetici
         let no: Int = katman.id
+        // Sobi: oturum açık ve öğretmen değil (Android isSobiChatAvailable → SobiAccess).
+        let sobiAcik: Bool = !nesne.misafirMi && SobiTestOrtak.servis.sobiAcik
         let baslangic = OgreticiBaslangici(
             ogreticiNo: hedef.ogreticiNo,
             ilkAcilis: hedef.ilkAcilis,
             baslangicAdimi: 0,
-            baslik: hedef.baslik
+            baslik: hedef.baslik,
+            partId: Int(hedef.partId),
+            dersKimligi: OgreticiAnketOlcumu.dersKimligi(haritaSirasi: hedef.sira),
+            sobiAcik: sobiAcik
         )
         return OgreticiEkrani(
             baslangic: baslangic,
             ses: OgreticiGercekSesCalici.ortak,
+            // Sobi ekranı (Android MistakeReviewDialog.forTutorial) henüz yok: yer tutucu açılır.
+            sobiAc: { _, kapandi in
+                nesne.yerTutucuAc("Sobi'ye sor", "Sobi sohbeti henüz yazılmadı.")
+                kapandi()
+            },
             bitti: { _ in nesne.ogreticiGecildi(hedef, katman: no) },
             kapat: { nesne.kapat(no) }
         )

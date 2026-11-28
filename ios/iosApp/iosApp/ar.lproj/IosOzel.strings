@@ -1,0 +1,61 @@
+/* iOS'a özgü metinler, Arapça (Android strings.xml'de karşılığı yok). Elle yazılır; metin-donustur
+   aracı bu dosyaya DOKUNMAZ. Anahtarlar tr.lproj/IosOzel.strings ile aynı olmalı. Terimler
+   values-ar ile uyumlu (المِعداد، المهام، شروط الاستخدام، سياسة الخصوصية). Sayılı ifadelerde
+   Arapça sayı uyumu sorununu önlemek için Android'deki "الأيام: %1$d" kalıbı kullanılır. */
+
+/* Giriş: Apple ile giriş yalnızca iOS'ta. */
+"ios_giris_apple_ile_giris_yap" = "الدخول عبر Apple";
+"ios_giris_apple_ile_kayit_ol" = "التسجيل عبر Apple";
+"ios_giris_apple_girisi_basarisiz" = "فشل الدخول عبر Apple";
+"ios_giris_apple_kaydi_basarisiz" = "فشل التسجيل عبر Apple";
+
+/* Giriş: Android'de koda gömülü Türkçe. */
+"ios_giris_hedefimi_onayla" = "أكّد هدفي";
+"ios_giris_okuldan_sonra" = "بعد المدرسة";
+"ios_giris_yemekten_sonra" = "بعد العشاء";
+
+/* Mağaza / plan: App Store kuralları (3.1.1, 3.1.2). */
+"ios_magaza_geri_yukle" = "استعادة المشتريات";
+"ios_magaza_geri_yuklendi" = "تمت استعادة مشترياتك.";
+"ios_magaza_geri_yuklenecek_yok" = "لا توجد مشتريات لاستعادتها.";
+"ios_plan_pro_aktif" = "عضويتك PRO مفعّلة";
+"ios_plan_aboneligi_yonet" = "إدارة الاشتراك";
+"ios_plan_kullanim_sartlari" = "شروط الاستخدام";
+"ios_plan_gizlilik_politikasi" = "سياسة الخصوصية";
+"ios_plan_zaten_sahip" = "لديك هذه الخطة بالفعل.";
+"ios_plan_deneme_haftalik" = "الأسابيع: %1$d";
+"ios_plan_deneme_gunluk" = "الأيام: %1$d";
+"ios_plan_abonelik_ucreti" = "سعر الاشتراك";
+"ios_plan_deneme_sonrasi" = "بعد انتهاء الفترة التجريبية المجانية (%1$@)، يبدأ الاشتراك بسعر %2$@ شهريًا.";
+"ios_plan_abonelik_ucreti_ayda" = "سعر الاشتراك: %1$@ شهريًا.";
+"ios_plan_otomatik_yenileme" = "يتجدد الاشتراك تلقائيًا كل شهر ما لم يُلغَ قبل 24 ساعة على الأقل من نهاية الفترة الحالية. يُخصم المبلغ من حساب Apple ID عند تأكيد الشراء، وتُخصم رسوم التجديد من حسابك خلال الـ 24 ساعة السابقة لنهاية الفترة.";
+"ios_plan_iptal" = "يمكنك إدارة اشتراكك وإلغاؤه في أي وقت من الإعدادات > Apple ID > الاشتراكات.";
+
+/* Profil: Android "Play Store açılamadı" (ui_play_store_acilamadi) karşılığı. */
+"ios_profil_app_store_acilamadi" = "تعذّر فتح App Store";
+
+/* Ders: soru listesi kurulamadı. */
+"ios_abakus_sorular_acilamadi" = "تعذّر تحميل أسئلة هذا الدرس.";
+
+/* Kabuk: erişilebilirlik etiketleri ve sekme adları. */
+"ios_erisim_altin" = "الذهب: %1$@";
+"ios_erisim_enerji" = "الطاقة: %1$@";
+"ios_erisim_anahtar" = "المفاتيح: %1$@";
+"ios_sekme_harita" = "الخريطة";
+"ios_sekme_profil" = "الملف الشخصي";
+"ios_sekme_gorevler" = "المهام";
+"ios_sekme_abakus" = "المِعداد";
+"ios_yakinda" = "قريبًا";
+
+/* Erişilebilirlik etiketleri: Android'de bu düğmelerin contentDescription'ı yok (@null). */
+"ios_erisim_kapat" = "إغلاق";
+"ios_erisim_geri" = "رجوع";
+"ios_erisim_sifirla" = "إعادة تعيين";
+
+/* Abaküs özelleştirme: Android'de koda gömülü Türkçe renk etiketleri. */
+"ios_ozellestirme_kalp_rengi" = "لون القلب";
+"ios_ozellestirme_renk_sirali" = "اللون %1$d";
+
+/* Kupa yolu basamak seçimi: Android'de koda gömülü Türkçe. */
+"ios_kupa_rastgele" = "عشوائي";
+"ios_kupa_basamak" = "الخانات: %1$d";

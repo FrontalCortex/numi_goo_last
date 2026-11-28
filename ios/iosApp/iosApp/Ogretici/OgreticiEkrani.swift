@@ -16,11 +16,15 @@ import UIKit
 //   abaküs (273 × 290, alt boşluk 10) ve üstünde odak çerçevesi (focusView);
 //   alt panel (alt 16, yatay 5): geri (48), "Kontrol Et" (48 yükseklik, iki yanda 16), "Eğitimi atla" (36);
 //   son adımda "Kontrol Et" ve "Eğitimi atla" yerine "Devam Et";
-//   alttan açılan doğru / yanlış panelleri.
+//   alttan açılan doğru / yanlış panelleri;
+//   sağ üstte, abaküs kabının üstünden 8 aşağıda Sobi düğmesi (OgreticiSobi.swift).
 //
-// Kapsam dışı (Android'de var, burada yok): Sobi'ye sor düğmesi ve dürtmeleri (hesap ister; hesapsız ilk
-// açılışta Android'de de görünmez), öğretmene sor (Android'de gizli), ölçüm, öğretici sonu anketi
-// (TutorialSurveyPolicy), "Ne zorladı?" anketi, kısa ekran ölçeklemesi (applyTutorialViewScaling).
+// Ölçüm (Android AnalyticsLogger öğretici olayları) OgreticiOlcumKoprusu.swift'te, öğretici sonu anketi
+// OgreticiAnketEkrani.swift'te. Kısa ekran (güvenli alan düşülmüş yükseklik < 700): alt panel 0,86,
+// görseller 0,82, kural tabloları 0,58 ölçeklenir (applyTutorialViewScaling).
+//
+// Kapsam dışı (Android'de de kapalı): öğretmene sor (ASK_TEACHER_IN_TUTORIAL = false) ve bilgi düğmesiyle
+// yukarıdan inen ipucu paneli (infoRequest GONE; ipucu yanlış cevap panelinde).
 
 /// Öğreticinin girdisi.
 struct OgreticiBaslangici {
@@ -30,14 +34,29 @@ struct OgreticiBaslangici {
     var ilkAcilis: Bool
     /// Ekran galerisi / ortadan açılış: bu adımdan başlanır, abaküs o adıma gelinceki sayıya kurulur.
     var baslangicAdimi: Int
-    /// Yer tutucuda gösterilen ders başlığı.
+    /// Yer tutucuda gösterilen ders başlığı (Sobi bağlamında dersin başlığı).
     var baslik: String
+    /// Dersin bölümü (Android GlobalLessonData.globalPartId); anket ve ölçüm için.
+    var partId: Int
+    /// Dersin değişmez kimliği (Android lessonItem.stableId); boşsa anket çıkmaz, ölçüme yazılmaz.
+    var dersKimligi: String
+    /// Sobi açılabilir mi (Android isSobiChatAvailable: oturum açık ve öğretmen değil).
+    var sobiAcik: Bool
+    /// Ekran galerisinin hazır durumu; olağan akışta nil.
+    var galeri: OgreticiGaleriDurumu?
 
-    init(ogreticiNo: Int, ilkAcilis: Bool = false, baslangicAdimi: Int = 0, baslik: String = "") {
+    init(
+        ogreticiNo: Int, ilkAcilis: Bool = false, baslangicAdimi: Int = 0, baslik: String = "",
+        partId: Int = 0, dersKimligi: String = "", sobiAcik: Bool = false, galeri: OgreticiGaleriDurumu? = nil
+    ) {
         self.ogreticiNo = ogreticiNo
         self.ilkAcilis = ilkAcilis
         self.baslangicAdimi = baslangicAdimi
         self.baslik = baslik
+        self.partId = partId
+        self.dersKimligi = dersKimligi
+        self.sobiAcik = sobiAcik
+        self.galeri = galeri
     }
 
     /// Bu öğreticinin içeriği taşındı mı. false ise yönetici eski yer tutucuyu açar.
@@ -60,16 +79,25 @@ struct OgreticiEkrani: View {
     /// - Parameters:
     ///   - baslangic: hangi öğretici, hangi adımdan.
     ///   - ses: adım sesleri (şimdilik sahte; ses dosyaları kopyalanmadı).
+    ///   - olcum: ölçüm olayları (Firebase Analytics gelene kadar sahte).
+    ///   - anket: öğretici sonu anketinin metnini sunucuya yazan servis (sahte).
+    ///   - sobiAc: Sobi ekranını açar (Android MistakeReviewDialog.forTutorial); ikinci parametre Sobi ekranı
+    ///     kapanınca çağrılır. nil ise Sobi düğmeleri görünmez.
     ///   - bitti: derse geçilecek (Devam Et ya da Eğitimi atla). Dersi yönetici açar.
     ///   - kapat: çıkış düğmesi (kayma animasyonundan sonra) ya da ilk adımda yanlış → harita.
     init(
         baslangic: OgreticiBaslangici,
         ses: OgreticiSesCalici = SahteOgreticiSesCalici(),
+        olcum: OgreticiOlcumServisi = SahteOgreticiOlcumServisi.ortak,
+        anket: OgreticiAnketServisi = SahteOgreticiAnketServisi.ortak,
+        sobiAc: ((OgreticiSobiBaglami, @escaping () -> Void) -> Void)? = nil,
         bitti: @escaping (OgreticiSonucu) -> Void,
         kapat: @escaping () -> Void
     ) {
         _model = StateObject(
-            wrappedValue: OgreticiGorunumModeli(baslangic: baslangic, ses: ses, bitti: bitti, kapat: kapat)
+            wrappedValue: OgreticiGorunumModeli(
+                baslangic: baslangic, ses: ses, olcum: olcum, anket: anket, sobiAc: sobiAc, bitti: bitti, kapat: kapat
+            )
         )
     }
 
@@ -77,10 +105,24 @@ struct OgreticiEkrani: View {
         GeometryReader { alan in
             ZStack {
                 Color("background_color").ignoresSafeArea()
-                if model.icerikVar {
-                    OgreticiIcerigiGorunumu(model: model)
-                } else {
-                    OgreticiIcerikYokGorunumu(model: model)
+                ZStack {
+                    if model.icerikVar {
+                        OgreticiIcerigiGorunumu(model: model)
+                    } else {
+                        OgreticiIcerikYokGorunumu(model: model)
+                    }
+                }
+                // Anket açılınca öğretici sola itilir (queue_screen_out; Android'de hide()).
+                .offset(x: model.anketAcik ? -alan.size.width : 0)
+                if model.anketAcik, let olcum = model.anketOlcumu {
+                    OgreticiAnketEkrani(
+                        olcum: olcum,
+                        servis: model.anketServisi,
+                        baslangicSecimi: model.anketBaslangicSecimi,
+                        bitti: { model.anketBitti() }
+                    )
+                    // queue_screen_in: sağdan, 400 ms.
+                    .transition(.move(edge: .trailing))
                 }
             }
             // closeFragment: ekran genişliği kadar sola, 400 ms.
@@ -139,6 +181,14 @@ struct OgreticiAnaDuzen: View {
                 .allowsHitTesting(false)
                 .padding(.bottom, OgreticiOlcu.soruAltBosluk)
             OgreticiAbakusAlani(model: model)
+                .frame(maxWidth: .infinity)
+                // Sobi düğmesi: askQuestionButton (GONE) abaküs kabının üstüne bağlı; düğme onun 8 altında,
+                // ekranın sağından 8 içeride (updateSobiFloatingButton).
+                .overlay(alignment: .topTrailing) {
+                    OgreticiSobiDugmesi(sobi: model.sobi)
+                        .padding(.top, 8)
+                        .padding(.trailing, 8)
+                }
                 .padding(.bottom, OgreticiOlcu.abakusAltBosluk)
             OgreticiAltPanel(model: model)
                 .padding(.horizontal, OgreticiOlcu.altPanelYatay)

@@ -119,7 +119,8 @@ boncuğa dokunmayı bekleme" (yok: soru adımları her zaman "sayıyı yaz + Kon
   kayar). İlk adımda yanlış → kapanır.
 - **İlerleme**: öğretici kendisi hiçbir şey yazmaz. `tutorialIsFinish = true`, dersin sonuç ekranında
   "claim" ile yazılır (`LessonResultLogic.onClaim`, ortak kodda). Ölçüm (AnalyticsLogger,
-  TutorialStepAnalytics) ve öğretici sonu anketi (TutorialSurveyPolicy) iOS'ta yok.
+  TutorialStepAnalytics) ve anketler (TutorialSurveyPolicy) `ogretici/OgreticiOlcum.kt` +
+  `iosApp/Ogretici/OgreticiOlcumKoprusu.swift`, `OgreticiAnketEkrani.swift` (28.11.2026).
 - **Hesapsız ilk açılış**: Splash → `SplashRules.route` = GUEST_MAIN → cihazda hiç hesap
   açılmadıysa (`showsFirstTutorial`) `START_DESTINATION_TUTORIAL` → MainActivity.showFirstTutorial:
   kısım 1'in `getLessonItem(1)`'i (öğretici 1), harita tabanda, öğretici üstünde. Bu akışta çıkış
@@ -231,9 +232,9 @@ Yönetim (`Yonetim/`):
   Android'de görünür kalıyordu (`setupBackButton`'daki "abaküs görünmezse görünür yap" yaması).
 - Son adım abaküslü bir soruysa Android `currentStep`'i dizinin dışına çıkarıyor; burada son adımda
   kalınır ("Devam Et" zaten görünür).
-- Gömülü olmayan / kapsam dışı: Sobi düğmesi ve dürtmeleri, öğretmene sor, ölçüm, öğretici sonu anketi,
-  "Ne zorladı?" anketi, ipucu paneli (Android'de de gizli: `infoRequest` GONE), kısa ekran ölçeklemesi,
-  RTL denklem yalıtımı (`RtlSupport.isolateEquations`).
+- Gömülü olmayan / kapsam dışı: Sobi ekranının kendisi (düğmeler ve dürtmeler `OgreticiSobi.swift`'te),
+  öğretmene sor ve ipucu paneli (Android'de de gizli: `ASK_TEACHER_IN_TUTORIAL = false`, `infoRequest`
+  GONE), RTL denklem yalıtımı (`RtlSupport.isolateEquations`).
 - Yanlış paneli simgesi: Android sistem görseli `@android:drawable/ic_delete`; iOS'ta SF Symbol
   `xmark.circle.fill` (#FF4B4B).
 - Metin satır aralığı: Android `lineSpacingMultiplier 0.5 + extra 8dp`; iOS'ta varsayılan aralık.

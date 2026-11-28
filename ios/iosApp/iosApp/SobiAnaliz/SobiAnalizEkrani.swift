@@ -81,7 +81,7 @@ struct SobiAnalizUstCubuk: View {
                 eylem: { model.geriDokunuldu() }
             )
             .padding(.leading, 4)
-            Text(model.baslik)
+            Text(Metin.denklemleriYalit(model.baslik))
                 .font(Tema.yazi(15))
                 .foregroundColor(SobiAnalizRenk.yazi)
                 .lineLimit(1)

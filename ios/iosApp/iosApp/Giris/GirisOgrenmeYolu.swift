@@ -375,7 +375,8 @@ struct GirisOgrenmeYoluKaresi: View {
 /// koddan (SignupStreakRules.daysToMentalMath); tarih uygulamanın dilinde büyük harfle.
 enum GirisYolPlani {
     static func adimlar(hedefDakika: Int, bugun: Date = Date()) -> [GirisYolAdimi] {
-        let yerel = Locale(identifier: Metin.dil)
+        // Arapçada Batı rakamlı yerel (Android: ar-u-nu-latn); düz "ar" ٠–٩ yazardı.
+        let yerel = Metin.yerel
         let takvim = Calendar.current
         let hafta: Int = Int(SignupStreakRules.shared.STREAK_STEP_DAYS)
         let gun: Int = Int(SignupStreakRules.shared.daysToMentalMath(goalMinutes: Int32(hedefDakika)))

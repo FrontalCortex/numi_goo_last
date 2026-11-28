@@ -9,7 +9,10 @@ import SwiftUI
 // Android karşılıkları: TutorialFragment.showStep (adımı göster), showTextWithTypewriter /
 // handleTutorialTapToAdvance (daktilo), isAnyAnimationRunning (`mesgul`), resetAbacus (400 ms
 // dokunma kilidi), showResultPanelForOptions / dismissIncorrectResultPanel (paneller),
-// closeFragment (400 ms sola kayma), skipTutorialButton, devamButton.
+// closeFragment (400 ms sola kayma), skipTutorialButton, devamButton; ölçüm (logTutorialStarted,
+// logTutorialStepReachedIfFirstTime, recordTutorialStepAnswer, bindStuckSurvey), Sobi bağlantı
+// noktaları (onSobiStepShown, openSobi; durum OgreticiSobiDurumu'nda) ve öğretici sonu anketi
+// (devamButton → TutorialSurveyPolicy.takeEndSurveySlot → TutorialQuestionPanelFragment).
 
 /// Açık sonuç paneli.
 enum OgreticiSonucPaneli: Equatable {
@@ -29,16 +32,37 @@ final class OgreticiGorunumModeli: ObservableObject {
     @Published private(set) var kapaniyor: Bool = false
     /// Seçenek panelinde işaretli şıklar (seçenek paneli paketi kullanır).
     @Published var secilenSecenekler: Set<Int> = []
+    /// Doğru panelindeki "Ne zorladı?" satırı (Android bindStuckSurvey).
+    @Published private(set) var zorladi: OgreticiZorladiDurumu = .gizli
+    /// Öğretici sonu anketi açık (Android TutorialQuestionPanelFragment).
+    @Published private(set) var anketAcik: Bool = false
 
     let abakus = AbakusDenetleyici()
     let baslangic: OgreticiBaslangici
     /// false: öğreticinin içeriği taşınmamış; ekran yer tutucuyu gösterir.
     let icerikVar: Bool
+    /// "Sobi'ye sor" düğmeleri ve dürtmeleri.
+    let sobi: OgreticiSobiDurumu
+    /// Anket metnini sunucuya yazan servis.
+    let anketServisi: OgreticiAnketServisi
+    /// Anketin ölçümü (anket açılınca kurulur).
+    private(set) var anketOlcumu: OgreticiAnketOlcumu? = nil
+    /// Galeride anket bu seçimle açılır.
+    private(set) var anketBaslangicSecimi: OgreticiAnketSecimi? = nil
 
     private let kopru: OgreticiKoprusu?
     private let ses: OgreticiSesCalici
     private let bittiBildir: (OgreticiSonucu) -> Void
     private let kapatBildir: () -> Void
+    private let olcumServisi: OgreticiOlcumServisi
+    private let olcumcu: OgreticiOlcumcu?
+    private let galeriKipi: Bool
+    /// "Kontrol Et"e basılınca verilen cevap; sonuç paneli açılınca ölçüme yazılır.
+    private var bekleyenCevap: String? = nil
+    /// Bekleyen cevap abaküslü "Kontrol Et"ten mi geldi (Sobi'nin deneme sayacı yalnızca bunu sayar).
+    private var bekleyenAbakusCevabi: Bool = false
+    /// Son doğru cevabın deneme numarası ("ne zorladı?" olayına gider).
+    private var zorladiDenemesi: Int = 0
 
     private var kuyruk: [OgreticiIs] = []
     /// Kuyruk bir işin bitmesini bekliyor (BEKLE ya da bekleyen SAYI_YAZ).
@@ -59,6 +83,9 @@ final class OgreticiGorunumModeli: ObservableObject {
     init(
         baslangic: OgreticiBaslangici,
         ses: OgreticiSesCalici,
+        olcum: OgreticiOlcumServisi,
+        anket: OgreticiAnketServisi,
+        sobiAc: ((OgreticiSobiBaglami, @escaping () -> Void) -> Void)?,
         bitti: @escaping (OgreticiSonucu) -> Void,
         kapat: @escaping () -> Void
     ) {
@@ -66,6 +93,10 @@ final class OgreticiGorunumModeli: ObservableObject {
         self.ses = ses
         self.bittiBildir = bitti
         self.kapatBildir = kapat
+        self.olcumServisi = olcum
+        self.anketServisi = anket
+        let galeri: Bool = EkranGalerisi.istenenAd != nil
+        self.galeriKipi = galeri
         let kurulan: OgreticiKoprusu? = OgreticiKoprusu(
             numara: baslangic.ogreticiNo,
             ilkAcilis: baslangic.ilkAcilis,
@@ -73,10 +104,18 @@ final class OgreticiGorunumModeli: ObservableObject {
         )
         self.kopru = kurulan
         self.icerikVar = kurulan != nil
+        self.sobi = OgreticiSobiDurumu(kullanilabilir: baslangic.sobiAcik && kurulan != nil, ac: sobiAc, galeriKipi: galeri)
+        if kurulan != nil {
+            let ders: String? = baslangic.dersKimligi.isEmpty ? nil : baslangic.dersKimligi
+            self.olcumcu = OgreticiOlcumcu(numara: baslangic.ogreticiNo, dersKimligi: ders, servis: olcum, kalici: !galeri)
+        } else {
+            self.olcumcu = nil
+        }
         if let k = kurulan {
             adim = k.adimVerisi()
             sahne = k.sahne()
         }
+        sobi.model = self
     }
 
     deinit {
@@ -100,9 +139,17 @@ final class OgreticiGorunumModeli: ObservableObject {
         }
         basladi = true
         YonetimGunlugu.yaz("ogretici gorundu (no \(baslangic.ogreticiNo), ilk acilis \(baslangic.ilkAcilis))")
+        // Android onCreate → logTutorialStarted (ilk adım gösterilmeden önce).
+        olcumcu?.basladi()
         DispatchQueue.main.async { [weak self] in
             guard let self = self, let k = self.kopru else { return }
             self.calistir(k.basla())
+            if let durum = self.baslangic.galeri {
+                // Ortadan açılışta abaküs önce o adımın sayısına kurulur; durum adım gösterildikten sonra.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                    self?.galeriDurumunuKur(durum)
+                }
+            }
         }
     }
 
@@ -149,13 +196,22 @@ final class OgreticiGorunumModeli: ObservableObject {
     /// "Kontrol Et" (abaküslü soru).
     func kontrolEt() {
         guard let k = kopru, !cikildi, !sayiYaziliyor else { return }
-        calistir(k.kontrol(deger: abakus.anlikDeger))
+        // Android showResultPanel: değer karşılaştırmadan önce okunur (ölçümdeki wrong_answer).
+        let deger: Int = abakus.anlikDeger
+        bekleyenCevap = String(deger)
+        bekleyenAbakusCevabi = true
+        calistir(k.kontrol(deger: deger))
     }
 
     /// Seçenek panelindeki "Kontrol Et".
     func secenekleriKontrolEt() {
         guard let k = kopru, !cikildi else { return }
-        calistir(k.secenekKontrol(secilenler: Array(secilenSecenekler)))
+        let secilenler: [Int] = Array(secilenSecenekler)
+        if !secilenler.isEmpty {
+            bekleyenCevap = OgreticiOlcumcu.secimMetni(secilenler: secilenler, secenekler: adim.secenekler)
+            bekleyenAbakusCevabi = false
+        }
+        calistir(k.secenekKontrol(secilenler: secilenler))
     }
 
     /// Doğru panelindeki "Devam et".
@@ -176,15 +232,91 @@ final class OgreticiGorunumModeli: ObservableObject {
         bitir(.atlandi)
     }
 
-    /// Son adımdaki "Devam Et" (Android devametFragment → devamButton).
+    /// Son adımdaki "Devam Et" (Android devametFragment → devamButton). Ünite başıysa ve bu öğreticide
+    /// daha önce çıkmadıysa önce öğretici sonu anketi açılır (TutorialSurveyPolicy.takeEndSurveySlot);
+    /// derse anket bitince geçilir.
     func derseGec() {
+        if cikildi || anketAcik { return }
+        let ders: String = baslangic.dersKimligi
+        if !galeriKipi && OgreticiAnketOlcumu.yerAl(partId: baslangic.partId, dersKimligi: ders) {
+            anketiAc(baslangicSecimi: nil)
+            return
+        }
         bitir(.derseGec)
+    }
+
+    /// Anket bitti (Devam / Atla): derse geçilir.
+    func anketBitti() {
+        bitir(.derseGec)
+    }
+
+    /// Doğru panelindeki "ne zorladı?" seçeneği (Android bindStuckSurvey: bir kez, sonra "Teşekkürler!").
+    func zorladiSecildi(_ neden: OgreticiZorlanmaNedeni) {
+        if zorladi != .soru { return }
+        olcumcu?.zorlanmaNedeni(sira: adim.sira, deneme: zorladiDenemesi, neden: neden)
+        zorladi = .tesekkur
+    }
+
+    /// Sobi ekranına giden bağlam (Android openSobi). `baslangic`: adımın başlangıç değeri (SobiStepTracker.base).
+    func sobiBaglami(baslangic baslangicDegeri: Int?) -> OgreticiSobiBaglami {
+        let deger: Int = abakus.anlikDeger
+        let soru: Bool = sobiSoruAdimi
+        let onceki: [String] = kopru?.oncekiMetinler(adet: OgreticiSobiDurumu.oncekiAdimSiniri) ?? []
+        return OgreticiSobiBaglami(
+            adimMetni: adim.metin,
+            adimKimligi: adim.kimlik,
+            soru: adim.soru,
+            dersBasligi: baslangic.baslik,
+            oncekiAdimlar: onceki,
+            ogreticiNo: baslangic.ogreticiNo,
+            adimSirasi: adim.sira,
+            deger: deger,
+            baslangicDegeri: soru ? (baslangicDegeri ?? deger) : nil,
+            hedef: soru ? kopru?.cevap : nil
+        )
+    }
+
+    /// Android isSobiQuestionStep: abaküslü, cevabı olan, seçeneksiz adım.
+    var sobiSoruAdimi: Bool {
+        return adim.abakusTiklanabilir && kopru?.cevap != nil && adim.secenekler.isEmpty
+    }
+
+    private func anketiAc(baslangicSecimi: OgreticiAnketSecimi?) {
+        anketOlcumu = OgreticiAnketOlcumu(
+            partId: baslangic.partId, dersKimligi: baslangic.dersKimligi, servis: olcumServisi
+        )
+        anketBaslangicSecimi = baslangicSecimi
+        sobi.durdur()
+        withAnimation(.easeInOut(duration: 0.4)) {
+            anketAcik = true
+        }
+    }
+
+    /// Ekran galerisinin hazır durumu (ilk adım gösterildikten sonra).
+    private func galeriDurumunuKur(_ durum: OgreticiGaleriDurumu) {
+        switch durum {
+        case .sobiDurtmesi:
+            sobi.galeriBeklemeBalonu()
+        case .yanlisSobi:
+            sobi.galeriDenemeKur(2)
+            sonuc = OgreticiSonucPaneli.yanlis
+            sobi.yanlisPaneliAcildi(soruAdimi: true)
+        case .zorladi:
+            zorladiDenemesi = 3
+            zorladi = .soru
+            sonuc = OgreticiSonucPaneli.dogru
+        case .anket:
+            anketiAc(baslangicSecimi: nil)
+        case .anketZor:
+            anketiAc(baslangicSecimi: .anlamadim)
+        }
     }
 
     /// Çıkış düğmesi (Android closeFragment: 400 ms sola kayar, sonra kapanır).
     func cik() {
         if cikildi { return }
         cikildi = true
+        sobi.durdur()
         kayboldu()
         withAnimation(.easeInOut(duration: 0.4)) {
             kapaniyor = true
@@ -197,6 +329,7 @@ final class OgreticiGorunumModeli: ObservableObject {
     private func bitir(_ sonuc: OgreticiSonucu) {
         if cikildi { return }
         cikildi = true
+        sobi.durdur()
         kayboldu()
         bittiBildir(sonuc)
     }
@@ -239,11 +372,16 @@ final class OgreticiGorunumModeli: ObservableObject {
                 self.ilerlet()
             }
         case .sonucGoster(let dogru):
+            cevabiOlc(dogru: dogru)
             ses.sonucSesiniCal(dogru: dogru)
             withAnimation(.easeInOut(duration: 0.2)) {
                 sonuc = dogru ? OgreticiSonucPaneli.dogru : OgreticiSonucPaneli.yanlis
             }
+            if !dogru {
+                sobi.yanlisPaneliAcildi(soruAdimi: sobiSoruAdimi)
+            }
         case .sonucGizle:
+            sobi.yanlisPaneliKapandi()
             withAnimation(.easeIn(duration: 0.2)) {
                 sonuc = nil
             }
@@ -252,6 +390,23 @@ final class OgreticiGorunumModeli: ObservableObject {
         case .secimUyarisi:
             uyariGoster(Metin.al("tutorial_options_pick_first"))
         }
+    }
+
+    /// Android showResultPanelForOptions → recordTutorialStepAnswer (+ showResultPanel'deki
+    /// sobiTracker.onAnswerChecked) ve doğruysa bindStuckSurvey.
+    private func cevabiOlc(dogru: Bool) {
+        let verilen: String? = bekleyenCevap
+        let abakustan: Bool = bekleyenAbakusCevabi
+        bekleyenCevap = nil
+        bekleyenAbakusCevabi = false
+        let deneme: Int = olcumcu?.cevapVerildi(sira: adim.sira, dogru: dogru, verilen: verilen) ?? 0
+        if abakustan {
+            sobi.cevapKontrolEdildi()
+        }
+        if !dogru { return }
+        let sor: Bool = olcumcu?.zorladiSorulsunMu(sira: adim.sira, deneme: deneme) ?? false
+        zorladiDenemesi = deneme
+        zorladi = sor ? .soru : .gizli
     }
 
     private func sayiYaz(_ deger: Int, bekle: Bool) {
@@ -275,6 +430,11 @@ final class OgreticiGorunumModeli: ObservableObject {
         let veri: OgreticiAdimVerisi = k.adimVerisi()
         adim = veri
         secilenSecenekler = []
+        bekleyenCevap = nil
+        bekleyenAbakusCevabi = false
+        // Android showStep: önce onSobiStepShown, sonra logTutorialStepReachedIfFirstTime.
+        sobi.adimGosterildi(veri.sira)
+        olcumcu?.adimGosterildi(sira: veri.sira)
         daktiloyuBaslat(veri)
         YonetimGunlugu.yaz("ogretici adimi gosterildi (\(veri.metin.count) harf, daktilo \(veri.daktilo), ses \(veri.sesAnahtari ?? "-"))")
         // Ses çalıcısı beklemeden döner (gerçek çalıcı işi ses kuyruğunda yapar; OgreticiSesCalar.swift).

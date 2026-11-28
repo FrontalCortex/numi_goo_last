@@ -33,5 +33,9 @@ struct MetinDilKoku<Icerik: View>: View {
             .id(durum.surum)
             // Sistem bileşenleri (tarih seçici, erişilebilirlik) de seçili dili kullansın.
             .environment(\.locale, Metin.yerel)
+            // Arapçada sağdan sola (Android: supportsRtl + values-ar); öbür dillerde, telefon Arapça olsa da
+            // soldan sağa (Android yapılandırmayı seçili dille kurar). Abaküs, sayı kartları, flaş sayıları ve
+            // sayı kutuları kendi yerlerinde `.leftToRight`'a sabitlenir (Android: layoutDirection="ltr").
+            .environment(\.layoutDirection, Metin.sagdanSola ? .rightToLeft : .leftToRight)
     }
 }

@@ -10,7 +10,7 @@ import SwiftUI
 //   gorevler  → TasksFragment(MODE_MISSIONS): görev listesi, günlük soru kartı, Abaküs kartı
 //                                                              → GorevlerEkrani (tek giriş görünümü)
 //   magaza    → AbacusCustomizationFragment                    → OzellestirmeEkrani
-//   bildirim  → öğrencide SobiChatFragment, öğretmende TeacherClassesFragment → YakindaEkrani
+//   bildirim  → öğrencide SobiChatFragment → SobiSohbetEkrani; öğretmende TeacherClassesFragment → YakindaEkrani
 //               ("öğretmene sor" / NotificationFragment: TeacherQuestionsFeature.ENABLED = false)
 //   kesfet    → TasksFragment(MODE_CUP): yalnızca Kupa Yolu kartı → KabukKupaYoluSekmesi
 //
@@ -145,7 +145,7 @@ struct AnaKabuk: View {
             // Sahiplik kayıtları ve kimlik oturumdaki hesaptan (misafirde satın alma paneli açılmaz).
             OzellestirmeEkrani(magazaAc: { yonetici.magazaAc() }, servisler: yonetici.ozellestirmeServisleri)
         case .bildirim:
-            KabukSohbetSekmesi(oturum: yonetici.oturum)
+            KabukSohbetSekmesi(oturum: yonetici.oturum, yonetici: yonetici, haritayaGec: { secili = .harita })
         case .kesfet:
             kupaYoluSekmesi
         }
@@ -239,15 +239,24 @@ private struct KabukKarartma: View {
     }
 }
 
-/// Sohbet sekmesi: öğrencide Sobi (SobiChatFragment), öğretmende Sınıflarım
-/// (TeacherClassesFragment; onay bekleyen öğretmende NotificationFragment). Henüz yazılmadı.
+/// Sohbet sekmesi: öğrencide Sobi sohbeti (SobiChatFragment → SobiSohbet/SobiSohbetEkrani; bağlantılar
+/// Yonetim/YonetimSobiSohbetAkisi.swift), öğretmende Sınıflarım (TeacherClassesFragment; onay bekleyen öğretmende
+/// NotificationFragment; henüz yazılmadı, yer tutucu).
 private struct KabukSohbetSekmesi: View {
     @ObservedObject var oturum: OturumDurumu
+    let yonetici: UygulamaYoneticisi
+    /// Sohbetteki ders düğmesi harita sekmesine geçer (Android openLessonPart: menüde R.id.map seçilir).
+    let haritayaGec: () -> Void
 
     var body: some View {
-        let ogretmen: Bool = oturum.ogretmenMi
-        let android: String = ogretmen ? "TeacherClassesFragment" : "SobiChatFragment"
-        return YakindaEkrani(sekme: .bildirim, ogretmen: ogretmen, androidKarsiligi: android)
+        if oturum.ogretmenMi {
+            YakindaEkrani(sekme: .bildirim, ogretmen: true, androidKarsiligi: "TeacherClassesFragment")
+        } else {
+            SobiSohbetEkrani(
+                model: yonetici.sobiSohbetModeli,
+                gecisler: yonetici.sobiSohbetGecisleri(haritayaGec: haritayaGec)
+            )
+        }
     }
 }
 

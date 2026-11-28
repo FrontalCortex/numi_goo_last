@@ -5,7 +5,7 @@ import Shared
 // Öğreticinin ortak Kotlin koduna (ios/shared/.../ogretici/) yaptığı BÜTÜN çağrılar bu dosyadadır;
 // Kotlin → Swift adlandırmasından doğabilecek bir derleme hatası tek dosyada aransın diye
 // Ogretici/ klasörünün başka hiçbir dosyası `Shared` türlerine dokunmaz (abaküs kancaları hariç:
-// onlar Abakus/AbakusTahta.swift'tedir).
+// onlar Abakus/AbakusTahta.swift'tedir; ölçüm ve anket kararı OgreticiOlcumKoprusu.swift'tedir).
 //
 // Kotlin tarafı: OgreticiKatalogu (içerik), OgreticiOynatici (adım geçiş kuralları),
 // OgreticiKurallari.sahne (bir adımın ekranı). Burada yalnızca Swift değerlerine çevrilir.
@@ -170,6 +170,31 @@ final class OgreticiKoprusu {
 
     var adimSayisi: Int {
         return Int(oynatici.adimSayisi)
+    }
+
+    /// Geçerli adımın cevabı (answerNumber); yoksa nil. Sobi'nin soru adımı kararı ve hedefi için.
+    var cevap: Int? {
+        guard let a = icerik.adim(sira: oynatici.adim) else { return nil }
+        let deger: Int32 = a.cevap
+        return deger >= 0 ? Int(deger) : nil
+    }
+
+    /// Geçerli adımdan önceki en çok `adet` adımın metni, boşlar atılmış (Android openSobi: `recent`).
+    func oncekiMetinler(adet: Int) -> [String] {
+        let son: Int = Int(oynatici.adim)
+        let ilk: Int = max(0, son - adet)
+        var sonuc: [String] = []
+        var i: Int = ilk
+        while i < son {
+            if let a = icerik.adim(sira: Int32(i)) {
+                let metin: String = Metin.al(a.metin)
+                if !metin.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    sonuc.append(metin)
+                }
+            }
+            i += 1
+        }
+        return sonuc
     }
 
     // MARK: Olaylar (Android karşılıkları OgreticiOynatici.kt'de)

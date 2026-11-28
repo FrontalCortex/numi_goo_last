@@ -45,7 +45,7 @@ class SubStepExplainerEnTest {
     fun diger_diller_turkce_kalir() {
         val m = move(1953, HomeworkOp.ADD, 70)
         val ten = m.steps.first { it.role == StepExplainer.Role.TEN }
-        SobiAnalizDili.language = "id"
+        SobiAnalizDili.language = "de"  // tanınmayan dil (id ve ar: *IdArTest)
         try {
             assertEquals("“10 gelir” ne demek?", SubStepExplainer.question(ten, m))
         } finally {

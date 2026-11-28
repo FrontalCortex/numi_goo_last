@@ -40,6 +40,9 @@ struct KorDersTahta: View {
                     .padding(.bottom, KorDersStil.tahtaYaziAltBosluk)
             )
             .allowsHitTesting(false)
+            // Flaş sayısı ve çarpım satırı sağdan sola dillerde de soldan sağa (Android: fragment_blinding_lesson
+            // firstNumberText / firstNumberText2 / operator / secondNumberText layoutDirection="ltr").
+            .environment(\.layoutDirection, .leftToRight)
     }
 
     @ViewBuilder
@@ -101,6 +104,8 @@ struct KorDersSayiKutusu: View {
                 .padding(.horizontal, KorDersStil.kutuCerceve + 4)
         }
         .frame(width: KorDersStil.kutuGenislik, height: KorDersStil.kutuYukseklik)
+        // Sayı girişi soldan sağa (Android: numberInput layoutDirection="ltr").
+        .environment(\.layoutDirection, .leftToRight)
         .onChange(of: metin) { yeni in
             // Yalnızca rakam; Int sınırını aşmasın diye en çok 9 hane.
             let rakamlar: String = String(yeni.filter { $0.isASCII && $0.isNumber }.prefix(9))
