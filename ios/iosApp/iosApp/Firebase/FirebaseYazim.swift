@@ -40,14 +40,18 @@ extension FirebaseVeri {
 /// Callable çağrıları (bölge varsayılan us-central1; plan 0, madde 2).
 enum FirebaseCagri {
     /// Gövde Kotlin kutularından arındırılır; yanıt sözlüğü döner. Günlüğe ad, istek/yanıt alan adları, sonuç
-    /// kodu ve süre yazılır.
+    /// kodu ve süre yazılır. `zamanAsimi` (sn) verilmezse SDK varsayılanı (70 sn; Android de varsayılanı kullanır).
     @MainActor
-    static func cagir(_ ad: String, _ govde: [String: Any]) async throws -> [String: Any] {
+    static func cagir(_ ad: String, _ govde: [String: Any], zamanAsimi: TimeInterval? = nil) async throws -> [String: Any] {
         let baslangic: Date = Date()
         let veri: [String: Any] = FirebaseVeri.yazimIcin(govde, zamanAlanlari: [])
         let istekAlanlari: String = FirebaseVeri.yazilanAlanlar(veri)
+        let cagri: HTTPSCallable = Functions.functions().httpsCallable(ad)
+        if let sure = zamanAsimi {
+            cagri.timeoutInterval = sure
+        }
         do {
-            let sonuc: HTTPSCallableResult = try await Functions.functions().httpsCallable(ad).call(veri)
+            let sonuc: HTTPSCallableResult = try await cagri.call(veri)
             let yanit: [String: Any] = (sonuc.data as? [String: Any]) ?? [:]
             FirebaseVeri.yaz("callable \(ad) tamam istek: \(istekAlanlari) yanıt: \(FirebaseVeri.yazilanAlanlar(yanit)) \(FirebaseVeri.ms(baslangic)) ms")
             return yanit

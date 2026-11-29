@@ -264,6 +264,11 @@ final class SobiTestOynaticiModeli: ObservableObject {
             logValues: SobiTestOynaticiModeli.kutula(kayitDegerleri),
             shownAtMs: SobiTestOynaticiModeli.kutula(gorunmeAnlari)
         )
+        // Oturum sayımı ortak depoya yazdı (kalıcı testte); Firebase kipinde recordRuleTally zamanlanır
+        // (Android SobiRuleStats.record* → scheduleFlush). Sahte kipte bir şey yapmaz.
+        if kalici {
+            SahteSobiAnalizKuralDeposu.ortak.sayimDegisti()
+        }
         tahta = oturum.revealText(index: i32)
         dugmeEtkin = false
         let dogruCevap: String = String(oturum.answer(index: i32))

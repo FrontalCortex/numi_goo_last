@@ -1,3 +1,4 @@
+import FirebaseAuth
 import Foundation
 import Shared
 
@@ -19,6 +20,13 @@ import Shared
 // İdempotent: her derlemede yeniden çalışınca Android'de aynı dersi yeniden bitirmenin yaptığını yapar (1. çalışma
 // 1. adımı, 2. çalışma 2. adımı ve dersi bitirir, sonrakiler tekrar oynamadır). Ders ilerlemesi okunamadıysa hiçbir
 // şey yazmadan durur.
+//
+// Aşama D (Sobi), aynı yerden:
+//   `-testSenaryo sobiOku`   yalnızca ücretsiz ve yazmayan okumalar (sobiSessions list, homeworkRuleStats); sobiBalance
+//                            bu açılışta hiç çağrılmaz (yazabilir). Codemagic `-ekranSekme sobi` ile açar.
+//   `-testSenaryo sobiMesaj` TEK Sobi mesajı (kredi/hak harcar, Anthropic maliyeti; `-sobiHazir` ile ücretsiz hazır
+//                            cevap). Yalnızca kullanıcı onayıyla; codemagic.yaml'da YOK.
+// Satırlar "[sorobit] firebase sobi …".
 #if DEBUG
 enum FirebaseTestSenaryosu {
     /// `-testSenaryo <ad>` değeri.
@@ -30,11 +38,36 @@ enum FirebaseTestSenaryosu {
 
     private static var calisti: Bool = false
 
+    /// `-testSenaryo sobiOku`: `sobiBalance` hiçbir yerden çağrılmaz (Sobi sekmesi açılınca da). Sunucu bu çağrıda
+    /// `users/{uid}.sobiCredits` gösterim kopyası asıl bakiyeden farklıysa onu düzeltiyor (functions/sobi/wallet.js:126-128),
+    /// yani yazabilen bir çağrı; senaryo yalnızca yazmayanları dener.
+    static var sobiBakiyesiKapali: Bool {
+        return istenen == "sobioku"
+    }
+
+    /// FirebaseOrtam hesap bağlanınca çağırır: `sobiOku` ders ilerlemesi okumalarını beklemez (Codemagic 25 sn
+    /// bekliyor); cüzdan dinleyicisinin ilk değeri gelsin diye 3 sn sonra bir kez başlar.
+    @MainActor
+    static func hesapBaglandi() {
+        guard istenen == "sobioku", !calisti else { return }
+        calisti = true
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            await sobiOku()
+        }
+    }
+
     /// FirebaseOrtam okumaları bitirince çağırır; senaryo istenmişse bir kez başlatır.
     @MainActor
     static func okumalarBitti(yonetici: UygulamaYoneticisi, ilerlemeOkundu: Bool) {
-        guard let ad = istenen, !calisti else { return }
+        guard let ad = istenen, ad != "sobioku", !calisti else { return }
         calisti = true
+        if ad == "sobimesaj" {
+            Task { @MainActor in
+                await sobiMesaj()
+            }
+            return
+        }
         guard ad == "ders1" else {
             FirebaseVeri.yaz("senaryo bilinmiyor: \(ad)")
             return
@@ -48,6 +81,83 @@ enum FirebaseTestSenaryosu {
             try? await Task.sleep(nanoseconds: 1_500_000_000)
             yonetici?.firebaseDers1Senaryosu()
         }
+    }
+
+    // MARK: Aşama D — Sobi
+
+    /// `-testSenaryo sobiOku` (Codemagic'te `-ekranSekme sobi` ile): yalnızca ÜCRETSİZ ve YAZMAYAN okumalar.
+    ///   - `sobiSessions {action:"list"}` (functions/sobi/sessions.js:39-49: where + select + get; yazım yok, kredi yok)
+    ///   - `homeworkRuleStats/{uid}` Firestore okuması (Sobi testinin kural başarısı; kural: isSelf okuma)
+    ///   - cüzdandaki Sobi kredisi (`users/{uid}.sobiCredits` gösterim kopyası, dinleyiciden) ve plandan günlük sınır
+    /// `sobiBalance` ÇAĞRILMAZ (yukarıda `sobiBalance` notu). Sobi'ye mesaj gönderilmez.
+    @MainActor
+    private static func sobiOku() async {
+        let baslangic: Date = Date()
+        FirebaseVeri.yaz("sobi senaryo sobiOku başladı (yalnızca ücretsiz ve yazmayan çağrılar; sobiBalance ve sobiChat yok)")
+        guard let uid = Auth.auth().currentUser?.uid else {
+            FirebaseVeri.yaz("sobi senaryo sobiOku İPTAL: oturum yok")
+            return
+        }
+        do {
+            let ham: [String: Any] = try await FirebaseSobiSohbetServisi.oturumListesiCagir()
+            let liste: [SobiSohbetOturumu] = SobiSohbetCozucu.shared.sessions(data: ham)
+            let enYeni: Int64 = liste.map { $0.updatedAt }.max() ?? 0
+            let yas: String = enYeni > 0 ? "\((GirisYerelDepo.simdiMs() - enYeni) / 60_000) dk önce" : "-"
+            FirebaseVeri.yaz("sobi senaryo sobiSessions list: \(liste.count) sohbet çözüldü, en yeni \(yas)")
+        } catch {
+            FirebaseVeri.yaz("sobi senaryo sobiSessions list HATA \(FirebaseVeri.hataKodu(error, ayrinti: true))")
+        }
+        do {
+            let belge: [String: Any]? = try await FirebaseSobiTestServisi.kuralBelgesiniOku(uid: uid)
+            let puan: Int = SobiDailyTest.shared.scoresOf(data: belge).count
+            let seviye: Int = SobiDailyTest.shared.levelsOf(data: belge).count
+            FirebaseVeri.yaz("sobi senaryo homeworkRuleStats: \(puan) kural puanı, \(seviye) kural seviyesi")
+        } catch {
+            // Hata satırını kuralBelgesiniOku yazdı.
+        }
+        let cuzdan: MagazaCuzdan = SahteOrtam.ortak.cuzdan.cuzdan
+        let kredi: String = cuzdan.sobiKredisi.map { String($0) } ?? "-"
+        FirebaseVeri.yaz("sobi senaryo kredi (users.sobiCredits kopyası): \(kredi), plan \(cuzdan.plan), günlük ücretsiz sınır \(cuzdan.sobiUcretsizSinir)")
+        FirebaseVeri.yaz("sobi senaryo sobiBalance ÇAĞRILMADI: users.sobiCredits farklıysa yazıyor (functions/sobi/wallet.js:126-128)")
+        FirebaseVeri.yaz("sobi senaryo sobiOku bitti \(FirebaseVeri.ms(baslangic)) ms")
+    }
+
+    /// `-testSenaryo sobiMesaj` — YALNIZCA KULLANICI ONAYIYLA (codemagic.yaml'da yok). Sobi'ye TEK genel mesaj
+    /// gönderir (`sobiChat`, mode "genel", yeni sohbet): model cevabı 1 günlük hak ya da 1 Sobi kredisi harcar ve
+    /// Anthropic maliyeti vardır; sohbet kaydı `sobiChats/{uid}/sessions` altına yazılır. `-sobiHazir` verilirse
+    /// "Krediler nasıl çalışır?" balonu (`suggestion: "krediler"`) gider: sunucu modelsiz hazır cevap döner, hak ve
+    /// kredi düşmez, Anthropic çağrısı yok (sohbet kaydı yine yazılır). Ardından sohbet listesi okunur.
+    /// Günlüğe mesaj/cevap metni yazılmaz: uzunluklar, turnsLeft, bakiye sayıları, source.
+    @MainActor
+    private static func sobiMesaj() async {
+        let baslangic: Date = Date()
+        let hazir: Bool = ProcessInfo.processInfo.arguments.contains("-sobiHazir")
+        FirebaseVeri.yaz("sobi senaryo sobiMesaj başladı (\(hazir ? "hazır cevap, ücretsiz" : "model cevabı, hak/kredi harcar"))")
+        guard Auth.auth().currentUser != nil else {
+            FirebaseVeri.yaz("sobi senaryo sobiMesaj İPTAL: oturum yok")
+            return
+        }
+        let ingilizce: Bool = Metin.dil != "tr"
+        let mesaj: String
+        if hazir {
+            mesaj = ingilizce ? "How do credits work?" : "Krediler nasıl çalışır?"
+        } else {
+            mesaj = ingilizce ? "How do I show 7 on the abacus?" : "Abaküste 7'yi nasıl gösteririm?"
+        }
+        let oneri: String? = hazir ? SobiSohbetKurallari.shared.KEY_CREDITS : nil
+        let govde: [String: Any] = SobiSohbetCozucu.shared.generalPayload(
+            sessionId: nil, message: mesaj, suggestion: oneri, lang: Metin.dil
+        )
+        do {
+            let ham: [String: Any] = try await FirebaseSobiSohbetServisi.sohbetCagir(govde, tur: "genel", mesajUzunlugu: mesaj.count)
+            let cozuldu: Bool = SobiSohbetCozucu.shared.reply(data: ham) != nil
+            FirebaseVeri.yaz("sobi senaryo sobiChat yanıtı çözüldü: \(cozuldu)")
+            FirebaseSobiCagri.cuzdanaYaz(kredi: FirebaseVeri.tamSayi(ham["credits"]), sinir: FirebaseVeri.tamSayi(ham["freeLimit"]))
+        } catch {
+            FirebaseVeri.yaz("sobi senaryo sobiChat HATA \(FirebaseVeri.hataKodu(error, ayrinti: true))")
+        }
+        _ = try? await FirebaseSobiSohbetServisi.oturumListesiCagir()
+        FirebaseVeri.yaz("sobi senaryo sobiMesaj bitti \(FirebaseVeri.ms(baslangic)) ms")
     }
 }
 

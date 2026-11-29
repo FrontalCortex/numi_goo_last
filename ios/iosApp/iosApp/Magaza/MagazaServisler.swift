@@ -232,6 +232,11 @@ final class MagazaSahteCuzdanServisi: MagazaCuzdanServisi {
         DispatchQueue.main.async { tamam(deger) }
     }
 
+    /// Firebase kipi (Aşama D): mağaza açılınca asıl Sobi bakiyesi `sobiBalance`'tan istenir (Android
+    /// ShopFragment.refreshSobiCredits); gelen değer cüzdana yazılır, dinleyiciler haber alır. FirebaseOrtam
+    /// doldurur; sahte kipte ve galeride nil.
+    var sobiBakiyesiIstendi: (() -> Void)? = nil
+
     /// Firebase kipi (Aşama C): doluysa `degistir` gerçek `updateUserWallet` çağrısına gider
     /// (Firebase/FirebaseOyunServisleri.swift → FirebaseCuzdanYazici). Parametreler: altın farkı, anahtar farkı,
     /// gerekçe, geri alma jetonu, sonuç. Sahte kipte ve galeride hep nil.

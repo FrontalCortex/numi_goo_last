@@ -188,7 +188,7 @@ Kısaltmalar: `U` = `users/{uid}`.
 
 | Ad | Android çağıranı | İstek | Yanıt | Kaynak |
 |---|---|---|---|---|
-| `recordRuleTally` | SobiRuleStats:189 | `homework.sanitizeExtraTally` biçimi (`tally`, `questions{c,w}`) | `success, written` (3 sn sıklık sınırı) | :4728 |
+| `recordRuleTally` | SobiRuleStats:189 | `homework.sanitizeExtraTally` biçimi (`tally{kural:{c,w}}`, `q{c,w}`) | `success, written` (3 sn sıklık sınırı) | :4728 |
 | `recordSobiLevels` | SobiDailyTest:247 | `homework.sanitizeSobiLevels` biçimi | `success, levels` (3 sn sınırı) | :4747 |
 | `sobiChat` | ServerSobi:165 | `message, mode` (`'genel'` ya da ders içi)`, lang, context, suggestion, sessionId` | `sessionId, reply, actions, suggestions, fellBack, turnsLeft, messageIndex, source` + bakiye | sobi/callable.js:120 (120 sn zaman aşımı, Anthropic gizli anahtarı) |
 | `sobiSessions` | ServerSobi:113 | `action: list` ya da `get/delete` + `sessionId` | `sessions[{id,title,updatedAt,turns}]` ya da sohbet / silindi | sobi/sessions.js:33 |
@@ -606,7 +606,8 @@ kalanlar `ios/README.md` "Firebase" bölümünde. Kararlar:
 - Yalnızca hatasız okunan kısımlara yazılır; boş okunan kısımda varsayılan liste ilk yüklenişte kaydedilir.
 - Görev belgesi girişte okunamazsa görev yazımı kapalı (ortak kodun engelleyen okuması Swift'te yok).
 - `submitLeaderboardScore` kodu var, `FirebaseAyar.liderTablosuGonder = false` ile kapalı; açmak kullanıcı onayı ister.
-- Akışı hâlâ sahte olan sandıklar (reklam, günlük soru, Sobi testi) ve Sobi ek testinin anahtar bedeli bellekte.
+- Akışı hâlâ sahte olan sandıklar (reklam, günlük soru, Sobi testi) bellekte. (Sobi ek testinin anahtar bedeli
+  Aşama D'de sunucuya geçti: `startSobiExtraTest`.)
 - Codemagic: önce senaryo açılışı (40 sn), sonra senaryosuz açılış (kalıcılık).
 
 **Yapılacaklar:**
@@ -626,6 +627,19 @@ kalanlar `ios/README.md` "Firebase" bölümünde. Kararlar:
 **Canlı veriye yazma:** var, ama yalnızca test hesabında.
 
 ### Aşama D: Sobi
+
+**Durum (29.11.2026): uygulandı (derlenmedi).** Dosya `iosApp/Firebase/FirebaseSobiServisleri.swift`
+(`FirebaseSobiSohbetServisi`, `FirebaseSobiTestServisi`, `FirebaseKuralSayaci`, `FirebaseSobiOrnekOdemesi`); senaryolar
+`FirebaseTestSenaryosu.swift`. Ayrıntı `ios/README.md` "Firebase". Kararlar:
+
+- Plan tablosundaki `recordRuleTally` biçimi düzeltildi: gövde `{tally: {kural: {c, w}}, q: {c, w}}` (Android
+  SobiRuleStats.flush, `homework.sanitizeExtraTally` `d.q` okur; `questions` değil).
+- `sobiBalance` yazabilir (users.sobiCredits kopyası farklıysa düzeltir, wallet.js:126-128). Bu yüzden otomatik deneme
+  `-testSenaryo sobiOku` onu hiç çağırmaz; yalnızca `sobiSessions list` + `homeworkRuleStats` okuması.
+- Aşağıdaki "tek mesaj" doğrulaması `-testSenaryo sobiMesaj` olarak yazıldı ama codemagic.yaml'a eklenmedi (kredi ve
+  Anthropic maliyeti; kullanıcı onayı bekliyor). `-sobiHazir` ile ücretsiz hazır cevap da denenebilir.
+- Sobi kredisi Android üst paneli gibi `users.sobiCredits` dinleyicisinden; mağaza açılınca `sobiBalance`.
+- Zaman aşımı yalnızca `sobiChat`'te 120 sn; Android SDK varsayılanı (70 sn) kullanıyor.
 
 **Yapılacaklar:**
 

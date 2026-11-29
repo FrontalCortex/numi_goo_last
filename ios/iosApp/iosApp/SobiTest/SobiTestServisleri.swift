@@ -124,8 +124,8 @@ final class SahteSobiTestVeriServisi: SobiTestVeriServisi {
                 tamam(.agHatasi)
             }
         }
-        // Firebase kipinde de bellekte (Aşama D): Android bu bedeli `startSobiExtraTest` ile sunucuda düşer,
-        // `updateUserWallet` ile değil; gerçek çağrı bağlanana dek canlı bakiyeye dokunulmaz.
+        // Sahte kip: bedel bellekte düşer. Firebase kipinde bu servis kullanılmaz; bedeli sunucu
+        // `startSobiExtraTest` ile düşer (FirebaseSobiTestServisi, Aşama D).
         if let bellek = cuzdan as? MagazaSahteCuzdanServisi {
             bellek.bellekteDegistir(altinFarki: 0, anahtarFarki: -bedel, tamam: sonuc)
             return
@@ -145,7 +145,10 @@ final class SahteSobiTestVeriServisi: SobiTestVeriServisi {
 enum SobiTestOrtak {
     /// Android: SharedPreferences "sobi_test". Kalıcılık yok (bellek; diğer sahte depolar gibi).
     static let depo: SobiDailyTestStore = SobiDailyTestStore(prefs: InMemoryKeyValueStore())
-    static var servis: SobiTestVeriServisi = SahteSobiTestVeriServisi.ortak
+    /// Firebase kipinde gerçek servis (Firebase/FirebaseSobiServisleri.swift, Aşama D); galeri ve sahte kipte sahte.
+    static var servis: SobiTestVeriServisi = UygulamaOrtami.secili == .firebase
+        ? FirebaseSobiTestServisi.ortak
+        : SahteSobiTestVeriServisi.ortak
     /// Ders ilerlemesi (Part 1'in açılma satırı, Part 3–6'nın görülmüş kuralları). nil ise şablon.
     static weak var ilerlemeKaynagi: HaritaIlerlemeKaynagi? = nil
     /// Haritadaki düğmenin durumu (kısım seçimi ve ders listesi aynı düğmeyi gösterir).

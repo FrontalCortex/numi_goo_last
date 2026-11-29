@@ -106,13 +106,16 @@ protocol SobiAnalizKuralDeposu: AnyObject {
     func anlik() -> [SobiRuleStatEntry]
 }
 
-/// Sahte depo: ortak koddaki sayım kuralları (SobiRuleStatsStore) bellekte çalışır; uygulama kapanınca
-/// gider, sunucuya gönderilmez.
+/// Depo: ortak koddaki sayım kuralları (SobiRuleStatsStore) bellekte çalışır; uygulama kapanınca gider.
+/// Sahte kipte sunucuya gönderilmez. Firebase kipinde (Aşama D) `gonderici` dolu: bekleyen sayım
+/// `recordRuleTally` ile gider (FirebaseKuralSayaci; Android SobiRuleStats.scheduleFlush).
 final class SahteSobiAnalizKuralDeposu: SobiAnalizKuralDeposu {
     /// Uygulama boyunca tek depo (analiz pencereleri arasında sayım birikir).
     static let ortak = SahteSobiAnalizKuralDeposu()
 
     let depo: SobiRuleStatsStore
+    /// Firebase kipinde FirebaseOrtam.yazanlariBagla doldurur; sahte kipte ve galeride nil.
+    var gonderici: ((SobiRuleStatsStore) -> Void)? = nil
 
     init() {
         depo = SobiRuleStatsStore(prefs: InMemoryKeyValueStore())
@@ -120,6 +123,12 @@ final class SahteSobiAnalizKuralDeposu: SobiAnalizKuralDeposu {
 
     func hamleyiKaydet(_ hamle: StepExplainer.ColumnMove, dogru: Bool) {
         depo.recordMove(m: hamle, correct: dogru)
+        sayimDegisti()
+    }
+
+    /// Depoya başka yoldan (Sobi testi oturumu) sayım yazıldı: gönderim zamanlanır.
+    func sayimDegisti() {
+        gonderici?(depo)
     }
 
     func anlik() -> [SobiRuleStatEntry] {
@@ -163,13 +172,17 @@ struct SobiAnalizHizmetleri {
         )
     }
 
-    /// Uygulamanın gerçek akışı: sesler gerçek, gerisi henüz sahte (sesli okuma, istatistik, ödeme).
+    /// Uygulamanın gerçek akışı: sesler gerçek, sesli okuma sahte. Firebase kipinde (Aşama D) örnek ödemesi
+    /// `startSobiExample`, kural sayımı `recordRuleTally` ile sunucuya (depo aynı); sahte kipte ikisi bellekte.
     static func gercek() -> SobiAnalizHizmetleri {
+        let odeme: SobiAnalizOrnekOdemesi = UygulamaOrtami.secili == .firebase
+            ? FirebaseSobiOrnekOdemesi()
+            : SahteSobiAnalizOrnekOdemesi()
         return SobiAnalizHizmetleri(
             seslendirici: SahteSobiAnalizSeslendirici(),
             sesler: GercekSobiAnalizSesEfektleri(),
             kurallar: SahteSobiAnalizKuralDeposu.ortak,
-            odeme: SahteSobiAnalizOrnekOdemesi()
+            odeme: odeme
         )
     }
 }

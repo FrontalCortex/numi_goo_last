@@ -24,6 +24,8 @@ import Shared
 //   cüzdan            updateUserWallet                              UserWalletFirestore.applyDelta
 //   özelleştirme      users/{uid}/haveBead, haveFrame, abacusCustomization/state
 //   lider tablosu     submitLeaderboardScore — KAPALI (FirebaseAyar.liderTablosuGonder)
+// Aşama D (Sobi; Firebase/FirebaseSobiServisleri.swift): sobiChat, sobiSessions, sobiBalance, sobiFeedback,
+//   recordSobiLevels, startSobiExtraTest, recordRuleTally, startSobiExample (ServerSobi, SobiDailyTest, SobiRuleStats).
 //
 // Okunanlar (Android karşılığı, app/src/main/java/com/example/app/):
 //   users/{uid}                          L  cüzdan + plan + rol       UserWalletFirestore.listenToWallet:188-213
@@ -68,6 +70,9 @@ final class FirebaseOrtam {
     let gorevler: FirebaseGorevlerVeriKaynagi = FirebaseGorevlerVeriKaynagi()
     /// `GlobalLessonData.sink` (lessonProgress yazımları).
     let ilerlemeYazici: FirebaseIlerlemeYazici = FirebaseIlerlemeYazici()
+    // Aşama D: Sobi (Firebase/FirebaseSobiServisleri.swift).
+    /// Sobi sekmesi, Sobi analiz penceresi ve öğreticinin Sobi'si (SahteOrtam.sobiSohbetServisi seçer).
+    let sobiSohbet: FirebaseSobiSohbetServisi = FirebaseSobiSohbetServisi()
     /// Okumalar bitti mi ve ders ilerlemesi okunabildi mi (DEBUG senaryosu bekler).
     private(set) var okumalarBitti: Bool = false
     private(set) var ilerlemeOkundu: Bool = false
@@ -112,6 +117,15 @@ final class FirebaseOrtam {
         yonetici.ilerleme.basarisizlikDinleyicisi = { (kayit: LessonResultFalseLogic.FailRecord) in
             FirebaseDersSonuKayitlari.basarisizlik(kayit)
         }
+        // Aşama D: kural sayımı → recordRuleTally (Android SobiRuleStats.scheduleFlush); mağaza açılınca
+        // sobiBalance (Android ShopFragment.refreshSobiCredits).
+        SahteSobiAnalizKuralDeposu.ortak.gonderici = { depo in
+            FirebaseKuralSayaci.ortak.zamanla(depo)
+        }
+        let sohbet: FirebaseSobiSohbetServisi = sobiSohbet
+        ortam.cuzdan.sobiBakiyesiIstendi = {
+            sohbet.bakiye(tamam: { _ in })
+        }
         FirebaseVeri.yaz("yazan servisler bağlandı (lider tablosu \(FirebaseAyar.liderTablosuGonder ? "AÇIK" : "kapalı"))")
     }
 
@@ -127,6 +141,10 @@ final class FirebaseOrtam {
         SeriOrtak.servis.gercekGonderici = nil
         yonetici?.ilerleme.ilerlemeDinleyicisi = nil
         yonetici?.ilerleme.basarisizlikDinleyicisi = nil
+        SahteSobiAnalizKuralDeposu.ortak.gonderici = nil
+        FirebaseKuralSayaci.ortak.birak()
+        ortam.cuzdan.sobiBakiyesiIstendi = nil
+        FirebaseSobiTestServisi.ortak.rolUygula(rol: nil, ogretmenOnayli: false)
         gorevler.birak()
         okumalarBitti = false
         ilerlemeOkundu = false
@@ -175,6 +193,10 @@ final class FirebaseOrtam {
         Task { @MainActor [weak self] in
             await self?.okumalariYap(uid: uid, nesil: bu)
         }
+        #if DEBUG
+        // `-testSenaryo sobiOku` okumaları beklemez (Firebase/FirebaseTestSenaryosu.swift).
+        FirebaseTestSenaryosu.hesapBaglandi()
+        #endif
     }
 
     /// Çıkış: dinleyici kaldırılır, geç gelen yanıtlar yok sayılır; `oturumuKapat` ise Auth oturumu kapanır.
@@ -235,8 +257,10 @@ final class FirebaseOrtam {
     ]
 
     /// Android listenToWallet gövdesi: keys/currency (görünür kip), questionCredits, sobiCredits,
-    /// PlanStatus.effectivePlan(plan, planExpiresAt, giftProUntil). Sobi kredisi ve günlük ücretsiz hak
-    /// Android'de `sobiChats/{uid}`'den (ServerSobi.balance) gelir; burada bellekteki değer korunur.
+    /// PlanStatus.effectivePlan(plan, planExpiresAt, giftProUntil). Aşama D: Sobi kredisi Android'in üst
+    /// paneli gibi `users/{uid}.sobiCredits` gösterim kopyasından (MainActivity.applyWalletToUi:2396; asıl bakiye
+    /// `sobiChats/{uid}.credits`, sunucu kopyayı eşitler), günlük ücretsiz hak sınırı plandan (SobiCuzdanKurallari;
+    /// sobiBalance yanıtı ikisini de ayrıca yazar).
     @MainActor
     private func cuzdaniUygula(uid: String, veri: [String: Any]) {
         let cuzdanKurali = UserWalletFirestore.shared
@@ -269,16 +293,17 @@ final class FirebaseOrtam {
         )
 
         let ortam: SahteOrtam = SahteOrtam.ortak
-        let onceki: MagazaCuzdan = ortam.cuzdan.cuzdan
         let yeni = MagazaCuzdan(
             altin: Int(cuzdan.currency),
             anahtar: Int(cuzdan.keys),
             soruKredisi: Int(cuzdan.questionCredits),
-            sobiKredisi: onceki.sobiKredisi,
-            sobiUcretsizSinir: onceki.sobiUcretsizSinir,
+            sobiKredisi: Int(cuzdan.sobiCredits),
+            sobiUcretsizSinir: Int(SobiCuzdanKurallari.shared.freeLimitOf(plan: cuzdan.plan)),
             plan: cuzdan.plan
         )
         ortam.cuzdan.hesabinCuzdaniniYukle(yeni)
+        // Sobi testinin rol kapısı (SobiAccess) ve onaylı öğretmen (ek test ücretsiz).
+        FirebaseSobiTestServisi.ortak.rolUygula(rol: rol, ogretmenOnayli: onayliSayi?.boolValue ?? false)
         // Can kuralı rol ve plana bağlı (Android: EnergyManager.setUserRoleApproval / setUserPlan).
         ortam.enerji.rolUygula(rol: rol ?? "", ogretmenOnayli: onayliSayi?.boolValue ?? false)
         ortam.enerji.planiUygula(cuzdan.plan)

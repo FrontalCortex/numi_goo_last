@@ -19,7 +19,20 @@ import SwiftUI
 @MainActor
 struct AnaKabuk: View {
     @ObservedObject var yonetici: UygulamaYoneticisi
-    @State private var secili: Sekme = .harita
+    @State private var secili: Sekme = AnaKabuk.baslangicSekmesi
+
+    /// Açılış sekmesi: harita. Yalnızca DEBUG'da `-ekranSekme sobi` kabuğu Sobi sekmesiyle açar (Codemagic'in
+    /// Firebase Sobi açılışı; Firebase/FirebaseTestSenaryosu.swift).
+    nonisolated private static var baslangicSekmesi: Sekme {
+        #if DEBUG
+        let argumanlar: [String] = ProcessInfo.processInfo.arguments
+        if let i = argumanlar.firstIndex(of: "-ekranSekme"), i + 1 < argumanlar.count,
+           argumanlar[i + 1].lowercased() == "sobi" {
+            return .bildirim
+        }
+        #endif
+        return .harita
+    }
 
     /// Enerji servisinde dinleyici yok; üst çubuk yarım dakikada bir yeniden okunur.
     private let saat = Timer.publish(every: 30, on: .main, in: .common).autoconnect()

@@ -23,7 +23,7 @@ extension UygulamaYoneticisi {
             return SobiSohbetGaleri.kabukModeli
         }
         let uid: String? = SahteOrtam.ortak.aktifUid
-        return SobiSohbetModeli.oturumModeli(uid: uid, girisVar: !misafirMi, servis: SahteOrtam.ortak.sobiSohbet)
+        return SobiSohbetModeli.oturumModeli(uid: uid, girisVar: !misafirMi, servis: SahteOrtam.ortak.sobiSohbetServisi)
     }
 
     /// - Parameter haritayaGec: kabuğun harita sekmesini seçer (ders düğmesi).

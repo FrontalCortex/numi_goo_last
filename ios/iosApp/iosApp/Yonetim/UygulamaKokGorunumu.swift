@@ -196,7 +196,7 @@ struct YonetimKatmanGorunumu: View {
         let no: Int = katman.id
         // Yapay zekâ sohbeti (Android: aynı pencerede ServerSobi.send; oturum yoksa not).
         var hizmetler: SobiAnalizHizmetleri = SobiAnalizHizmetleri.gercek()
-        hizmetler.sohbet = SahteOrtam.ortak.sobiSohbet
+        hizmetler.sohbet = SahteOrtam.ortak.sobiSohbetServisi
         hizmetler.girisVar = !nesne.misafirMi
         return SobiAnalizEkrani(
             istek: istek,
@@ -370,13 +370,13 @@ struct YonetimKatmanGorunumu: View {
     }
 
     /// Öğreticinin "Sobi'ye sor"u (Android openSobi → MistakeReviewDialog.forTutorial). Sohbet hesabın sahte
-    /// sohbet servisiyle; oturum yoksa yazma satırı yerine not (Android loggedIn). Kapanınca (kapat ya da
+    /// sohbet servisiyle (Firebase kipinde gerçek); oturum yoksa yazma satırı yerine not (Android loggedIn). Kapanınca (kapat ya da
     /// "Derse dön") öğreticinin Sobi düğmesi yeniden görünür (Android RESULT_CLOSED).
     private func ogreticiSobiKatmani(_ baglam: OgreticiSobiBaglami, _ kapandi: @escaping () -> Void) -> some View {
         let nesne: UygulamaYoneticisi = yonetici
         let no: Int = katman.id
         var hizmetler: SobiAnalizHizmetleri = SobiAnalizHizmetleri.gercek()
-        hizmetler.sohbet = SahteOrtam.ortak.sobiSohbet
+        hizmetler.sohbet = SahteOrtam.ortak.sobiSohbetServisi
         hizmetler.girisVar = !nesne.misafirMi
         return SobiAnalizEkrani(
             ogretici: baglam,

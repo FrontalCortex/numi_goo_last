@@ -141,6 +141,20 @@ workflows:
             xcrun simctl terminate "$UDID" com.sorobit.app || true
             echo "Firebase senaryo günlüğü: $(grep -c '\[sorobit\] firebase' build/firebase-senaryo.log || true) satır"
           fi
+          # Firebase Aşama D (Firebase/FirebaseSobiServisleri.swift): `-testSenaryo sobiOku` yalnızca ücretsiz ve yazmayan
+          # Sobi okumalarını yapar (sobiSessions list, homeworkRuleStats); sobiBalance bu açılışta hiç çağrılmaz (sunucu
+          # users.sobiCredits kopyasını düzeltirken yazabiliyor) ve Sobi'ye mesaj GİTMEZ (kredi/Anthropic maliyeti yok).
+          # `-ekranSekme sobi`: kabuk Sobi sekmesiyle açılır (sohbet listesi canlıdan). Tek mesaj gönderen
+          # `-testSenaryo sobiMesaj` bilerek burada yok: yalnızca kullanıcı onayıyla (ios/README.md "Firebase").
+          if [ -n "${IOS_TEST_EPOSTA:-}" ] && [ -n "${IOS_TEST_SIFRE:-}" ]; then
+            echo "Firebase Sobi açılışı (sobiOku): test hesabıyla"
+            xcrun simctl launch "$UDID" com.sorobit.app -ortam firebase -dil tr -testEposta "$IOS_TEST_EPOSTA" -testSifre "$IOS_TEST_SIFRE" -testSenaryo sobiOku -ekranSekme sobi > /dev/null 2>&1 || true
+            sleep 25
+            xcrun simctl io "$UDID" screenshot build/ekran-firebase-sobi.png || true
+            xcrun simctl spawn "$UDID" log show --last 40s --style compact --predicate 'process == "iosApp"' > build/firebase-sobi.log 2>&1 || true
+            xcrun simctl terminate "$UDID" com.sorobit.app || true
+            echo "Firebase Sobi günlüğü: $(grep -c '\[sorobit\] firebase sobi' build/firebase-sobi.log || true) satır"
+          fi
           if [ -n "${IOS_TEST_EPOSTA:-}" ] && [ -n "${IOS_TEST_SIFRE:-}" ]; then
             echo "Firebase açılışı: test hesabıyla"
             xcrun simctl launch "$UDID" com.sorobit.app -ortam firebase -dil tr -testEposta "$IOS_TEST_EPOSTA" -testSifre "$IOS_TEST_SIFRE" > /dev/null 2>&1 || true
@@ -197,6 +211,7 @@ workflows:
       - $CM_BUILD_DIR/ios/iosApp/build/ilk-acilis-ornek.txt
       - $CM_BUILD_DIR/ios/iosApp/build/firebase-deneme.log
       - $CM_BUILD_DIR/ios/iosApp/build/firebase-senaryo.log
+      - $CM_BUILD_DIR/ios/iosApp/build/firebase-sobi.log
       - $CM_BUILD_DIR/ios/iosApp/build/ekranlar/*.png
       - $CM_BUILD_DIR/ios/iosApp/build/ekranlar/*.log
       - $CM_BUILD_DIR/ios/iosApp/build/xcodebuild.log

@@ -215,6 +215,8 @@ final class MagazaModeli: ObservableObject {
         servisler.cuzdan.yukle { [weak self] cuzdan in
             self?.cuzdaniYaz(cuzdan)
         }
+        // Android refreshSobiCredits: Sobi kredisi sobiBalance'tan (yalnızca Firebase kipinde bağlı).
+        (servisler.cuzdan as? MagazaSahteCuzdanServisi)?.sobiBakiyesiIstendi?()
         // Fiyatlar mağazadan gelene kadar layout'taki yedek değerler görünür (applyStorePrices).
         servisler.odeme.urunleriGetir(kimlikler: MagazaKatalog.urunKimlikleri()) { [weak self] urunler in
             guard let self = self else { return }

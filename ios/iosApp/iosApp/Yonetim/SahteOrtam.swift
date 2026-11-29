@@ -119,6 +119,15 @@ final class SahteOrtam {
         hesapAnahtari: { [unowned self] in self.aktifAnahtar }
     )
 
+    /// Ekranlara verilen Sobi sohbet servisi: Firebase kipinde gerçek (`sobiChat`, `sobiSessions`, `sobiBalance`,
+    /// `sobiFeedback`; Firebase/FirebaseSobiServisleri.swift, Aşama D), sahte kipte `sobiSohbet`.
+    var sobiSohbetServisi: SobiSohbetServisi {
+        if UygulamaOrtami.secili == .firebase {
+            return FirebaseOrtam.ortak.sobiSohbet
+        }
+        return sobiSohbet
+    }
+
     /// Bağlı hesabın uid'si (misafirde ve henüz bağlanmadan nil).
     private(set) var aktifUid: String? = nil
     /// Bağlı hesabın anahtarı (uid ya da `misafirAnahtari`); nil = henüz hiçbir hesaba bağlanmadı.

@@ -5,6 +5,9 @@ import Shared
 // deleteSession / balance / sendFeedback / sendReport) ve Sobi ekranının ders içi sohbeti (ServerSobi.send:
 // "Sobi ile analiz et" ve öğreticinin "Sobi'ye sor"u; SobiAnaliz/SobiAnalizModeli.swift).
 //
+// Gerçek uygulama: FirebaseSobiSohbetServisi (Firebase/FirebaseSobiServisleri.swift; yalnızca `-ortam firebase`,
+// SahteOrtam.sobiSohbetServisi seçer). Sahte kip ve galeri aşağıdaki SahteSobiSohbetServisi'ni kullanır.
+//
 // GERÇEK SÖZLEŞME (Firebase Functions, callable; bölge varsayılan; hepsi oturum ister, yoksa `unauthenticated`)
 //
 //   sobiChat  (functions/sobi/callable.js; index.js `exports.sobiChat`)
