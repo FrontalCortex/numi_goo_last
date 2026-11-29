@@ -673,6 +673,7 @@ Ayrıntı `ios/README.md` "Firebase". Kararlar:
 - `FirebaseAnketServisi` (`questionPanelTutorial`).
 - `FirebaseRemoteConfig` ile iOS sürüm anahtarı. Bölüm 9'daki konsol değişikliği yapılmadan **bağlanmaz**.
 - Argümansız açılış artık `firebase`. Codemagic'in argümansız ilk açılışı giriş ekranında durur, misafir modunda veri yazmaz.
+  **Yapıldı (29.11.2026, kullanıcı onayıyla):** `UygulamaOrtami.hesapla` varsayılanı `.firebase`; sahte ortam yalnızca `-ortam sahte` ile (Codemagic'in `-oturum acik` açılışı buna geçti). Bu aşamanın diğer üç maddesi (ölçüm, anket, sürüm kilidi) **yapılmadı**; üçü de sahte servisle çalışıyor, yani iOS `min_version_code`'u okumuyor ve kilide düşmez.
 
 **Doğrulama:** Analytics DebugView için `-FIRDebugEnabled` başlatma argümanı verilir. Olaylar konsolda DebugView'da görünür; bunu kullanıcı bakar.
 

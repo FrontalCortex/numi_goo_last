@@ -6,8 +6,11 @@ import Foundation
 //
 // Seçim sırası:
 //   1) `-ekran <ad>`      → ekran galerisi; Firebase HİÇ yapılandırılmaz (canlı veriye istek gitmez).
-//   2) `-ortam firebase`  → FirebaseApp.configure() + gerçek okuyan servisler (Firebase/FirebaseOrtam.swift).
-//   3) diğer her durum    → sahte ortam (bugünkü davranış; `-oturum acik` burada geçerli).
+//   2) `-ortam sahte`     → sahte ortam (Yonetim/SahteOrtam.swift; `-oturum acik` yalnızca burada geçerli).
+//   3) diğer her durum    → gerçek Firebase: FirebaseApp.configure() + gerçek servisler (Firebase/FirebaseOrtam.swift).
+//      Argümansız açılış da budur (Aşama E, 29.11.2026); `-ortam firebase` aynı sonucu verir.
+//      Bu kipte hâlâ sahte kalanlar: sürüm kilidi (Remote Config bağlı değil), ölçüm (Analytics), anket,
+//      satın alma ve reklam (ios/README.md "Firebase").
 //
 // Firebase kipi (Aşama B): giriş, `users/{uid}` (yoksa oluşturma), tek cihaz alanları, cüzdan dinleyicisi,
 // ders ilerlemesi, seri, kupa ve rozet belgeleri, `getSeasonInfo` gerçek. Aşama C: can (`spendEnergy`), ders sonu
@@ -30,7 +33,6 @@ import Foundation
 // startSobiExample) ve Sobi bakiyesi bu kipte gerçek (Firebase/FirebaseSobiServisleri.swift).
 //   `-firebaseDeneme`                → ayrıca Aşama A denemesi (giriş → belge okuma → getSeasonInfo → ÇIKIŞ);
 //                                       otomatik girişle birlikte verilmemeli (çıkış oturumu kapatır).
-// Varsayılanın Firebase'e çevrilmesi Aşama E'de (`hesapla` içindeki son satır).
 
 /// Çalışma anı ortamı.
 enum UygulamaOrtami {
@@ -51,11 +53,15 @@ enum UygulamaOrtami {
         let argumanlar: [String] = ProcessInfo.processInfo.arguments
         if let i = argumanlar.firstIndex(of: "-ortam"), i + 1 < argumanlar.count {
             let deger: String = argumanlar[i + 1].trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if deger == "sahte" {
+                return .sahte
+            }
             if deger == "firebase" {
                 return .firebase
             }
         }
-        return .sahte
+        // Aşama E (29.11.2026): argümansız açılış gerçek Firebase. Sahte ortam yalnızca `-ortam sahte` ile.
+        return .firebase
     }
 
     /// `SorobitApp.init()` içinden bir kez çağrılır. Firebase ortamı dışında hiçbir şey yapmaz.

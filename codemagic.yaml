@@ -60,7 +60,8 @@ definitions:
       xcrun simctl boot "$UDID" || true
       xcrun simctl bootstatus "$UDID" -b
       xcrun simctl install "$UDID" build/dd/Build/Products/Debug-iphonesimulator/iosApp.app
-      # Açılış (argümansız, gerçek akış): 3., 8. (ekran.png) ve 15. saniyede kare; 8. saniyede ana
+      # Açılış (argümansız, gerçek akış; Aşama E'den beri gerçek Firebase, oturumsuz: misafir verisi canlıya
+      # yazılmaz): 3., 8. (ekran.png) ve 15. saniyede kare; 8. saniyede ana
       # iş parçacığının yığın örneği (takıldıysa nerede); sonra uygulamanın birleşik günlüğü
       # (YonetimGunlugu satırları "[sorobit]" ile başlar).
       xcrun simctl launch "$UDID" com.sorobit.app
@@ -153,7 +154,8 @@ definitions:
       # Hesaplı açılış: `-oturum acik` hazır öğrenci hesabının oturumunu açık başlatır (Yonetim/SahteOrtam.swift).
       # Simülatörün dili İngilizce: "Telefonun dili" seçimiyle argümansız açılış İngilizce gelir.
       # Hesaplı açılış ve Türkçe galeri bu yüzden -dil tr ile açılır.
-      xcrun simctl launch "$UDID" com.sorobit.app -oturum acik -dil tr || true
+      # `-ortam sahte` şart: argümansız açılış artık gerçek Firebase (Yonetim/UygulamaOrtami.swift).
+      xcrun simctl launch "$UDID" com.sorobit.app -ortam sahte -oturum acik -dil tr || true
       sleep 8
       xcrun simctl io "$UDID" screenshot build/ekran-oturum.png || true
       xcrun simctl terminate "$UDID" com.sorobit.app || true

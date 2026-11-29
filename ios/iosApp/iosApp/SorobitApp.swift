@@ -8,8 +8,8 @@ struct SorobitApp: App {
         Tema.yaziTipleriniKaydet()
         // Uygulama dili: kayıtlı seçim ya da `-dil <kod>` başlatma argümanı (Metin/Metin.swift).
         Metin.baslat()
-        // Çalışma anı ortamı: yalnızca `-ortam firebase` ile Firebase yapılandırılır; galeri ve
-        // argümansız açılış sahte kalır (Yonetim/UygulamaOrtami.swift).
+        // Çalışma anı ortamı: olağan açılışta Firebase yapılandırılır; galeri (`-ekran`) ve
+        // `-ortam sahte` açılışında yapılandırılmaz (Yonetim/UygulamaOrtami.swift).
         UygulamaOrtami.baslat()
     }
 
