@@ -114,6 +114,17 @@ definitions:
         xcrun simctl terminate "$UDID" com.sorobit.app || true
         echo "Firebase Sobi günlüğü: $(grep -c '\[sorobit\] firebase sobi' build/firebase-sobi.log || true) satır"
       fi
+      # GEÇİCİ (29.11.2026, kullanıcı onayıyla, TEK derleme): `-testSenaryo sobiMesaj` Sobi'ye tek genel mesaj gönderir
+      # (model cevabı: 1 günlük hak ya da 1 Sobi kredisi). Bu blok derlemeden sonra kaldırılır.
+      if [ -n "${IOS_TEST_EPOSTA:-}" ] && [ -n "${IOS_TEST_SIFRE:-}" ]; then
+        echo "Firebase Sobi tek mesaj (sobiMesaj): test hesabıyla"
+        xcrun simctl launch "$UDID" com.sorobit.app -ortam firebase -dil tr -testEposta "$IOS_TEST_EPOSTA" -testSifre "$IOS_TEST_SIFRE" -testSenaryo sobiMesaj -ekranSekme sobi > /dev/null 2>&1 || true
+        sleep 75
+        xcrun simctl io "$UDID" screenshot build/ekran-firebase-sobimesaj.png || true
+        xcrun simctl spawn "$UDID" log show --last 90s --style compact --predicate 'process == "iosApp"' > build/firebase-sobimesaj.log 2>&1 || true
+        xcrun simctl terminate "$UDID" com.sorobit.app || true
+        echo "Firebase Sobi mesaj günlüğü: $(grep -c '\[sorobit\] firebase sobi' build/firebase-sobimesaj.log || true) satır"
+      fi
       # Firebase Aşama C2 (Firebase/FirebaseC2Servisleri.swift, FirebaseProfilDeposu.swift): `-testSenaryo oku2` yalnızca
       # OKUYAN yeni yolları dener (kupa geçmişi, lider tablosu, günlük soru durumu, kendi publicProfiles belgesi, avatar);
       # `-ekranSekme profil` ile profil sekmesi açılır (profil deposunun okumaları da günlüğe düşer). Senaryo açılışında
