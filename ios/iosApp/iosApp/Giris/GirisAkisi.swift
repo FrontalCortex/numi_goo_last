@@ -31,7 +31,8 @@ struct GirisAkisi: View {
     ///     (Android: çıkıştan sonra LoginStartActivity doğrudan açılır).
     ///   - ornek: ekran galerisi için hazır durum (yönlendirme yapılmaz, bayrak yazılmaz).
     ///   - bildirimServisi: hatırlatma sorusundaki bildirim izni (şimdilik sahte; izin istemi çağrılmaz).
-    ///   - surumServisi: zorunlu güncelleme denetimi (şimdilik sahte; kilit yok).
+    ///   - surumServisi: zorunlu güncelleme denetimi (varsayılan sahte, kilit yok; uygulama Firebase kipinde
+    ///     FirebaseSurumServisi verir: Remote Config `ios_min_build`).
     ///   - acilisBildirimi: akış açılınca gösterilecek tek bildirim (varsayılan yok; galeri ve sahte kip değişmez).
     @MainActor
     init(

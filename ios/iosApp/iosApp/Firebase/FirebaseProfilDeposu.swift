@@ -11,7 +11,7 @@ import UIKit
 //                                                    (publicProfiles'ı mirrorPublicProfile yazar, functions/index.js:1604-1630;
 //                                                    rules :220-223 okuma imzalı herkese açık, yazma kapalı)
 //   tamamlama yüzdesi  GlobalLessonData.kt:148-178  users/{uid}/lessonProgress/{1…6}/items (R) → ortak kod
-//   toplam süre        TimeTracker                  users/{uid}.totalTimeSpent (R; iOS'ta yazan TimeTracker yok)
+//   toplam süre        TimeTracker                  users/{uid}.totalTimeSpent (R; yazan FirebaseSureSayaci.swift)
 //   rozet / kupa       ProfileFragment.kt:859-867   badgeProgress/state (R; eksik varsayılanlar merge), cupWayProgress/progress (R)
 //   avatar             AvatarConfig.kt:82-89        users/{uid}.avatarConfig update (rules :200-203: dizge, < 400)
 //   boncuk önizleme    AbacusCustomizationFirestore.setPreviewBeadType:259-272  abacusCustomization/state merge
@@ -147,9 +147,9 @@ final class FirebaseProfilDeposu: ProfilDeposu {
         return yuzde
     }
 
-    /// Android TimeTracker.unsyncedTimeFlow: iOS'ta süre sayacı (TimeTracker) yok, bekleyen süre yok.
+    /// Android TimeTracker.unsyncedTimeFlow: süre sayacının henüz yazılmamış saniyeleri (Firebase/FirebaseSureSayaci.swift).
     func senkronlanmamisSureSn() -> Int64 {
-        return 0
+        return FirebaseSureSayaci.ortak.bekleyenSn
     }
 
     func rozetDurumBelgesi(uid: String) async throws -> [String: Any]? {

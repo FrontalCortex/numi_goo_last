@@ -46,6 +46,14 @@ targets:
         product: FirebaseFirestore
       - package: Firebase
         product: FirebaseFunctions
+      # Aşama E: ölçüm (Firebase/FirebaseOlcum.swift). FirebaseAnalyticsCore = reklam kimliği (IDFA/AdSupport) OLMADAN
+      # Analytics (11.15.0 Package.swift; eski adı FirebaseAnalyticsWithoutAdIdSupport, kullanımdan kalkıyor). Kodda
+      # `import FirebaseAnalytics` (ürün FirebaseAnalytics ikili modülünü getirir).
+      - package: Firebase
+        product: FirebaseAnalyticsCore
+      # Aşama E: sürüm kilidi, Remote Config `ios_min_build` (Firebase/FirebaseSurumServisi.swift).
+      - package: Firebase
+        product: FirebaseRemoteConfig
       # Aşama F: Google ile giriş (yalnızca Firebase kipinde çağrılır; Firebase/FirebaseGoogleGirisi.swift).
       - package: GoogleSignIn
         product: GoogleSignIn
@@ -72,6 +80,17 @@ targets:
           - CFBundleTypeRole: Editor
             CFBundleURLSchemes:
               - com.googleusercontent.apps.1056334163260-8g4p3eh3tbf0cbos5ihj8orujnbeockf
+        # Aşama E, Analytics (Firebase/FirebaseOlcum.swift): açılışta toplama KAPALI; karar FirebaseApp.configure()'dan
+        # hemen sonra kodda verilir (Release açık; DEBUG yalnızca -olcumAcik ile, test argümanı yokken). Böylece ilk
+        # olaylar (first_open, session_start) karar verilmeden gitmez.
+        FIREBASE_ANALYTICS_COLLECTION_ENABLED: false
+        # SwiftUI'de otomatik ekran olayları anlamsız sınıf adları üretir; Android ekran olayını kendisi gönderiyor.
+        FirebaseAutomaticScreenReportingEnabled: false
+        # Reklam izinleri hep kapalı (Android manifest google_analytics_default_allow_ad_* = false; iOS'ta reklam yok,
+        # bu yüzden hiçbir zaman açılmaz). Analytics ölçümü (analytics_storage) Android gibi açık bırakılır.
+        GOOGLE_ANALYTICS_DEFAULT_ALLOW_AD_STORAGE: false
+        GOOGLE_ANALYTICS_DEFAULT_ALLOW_AD_USER_DATA: false
+        GOOGLE_ANALYTICS_DEFAULT_ALLOW_AD_PERSONALIZATION_SIGNALS: false
     scheme: {}
     settings:
       base:

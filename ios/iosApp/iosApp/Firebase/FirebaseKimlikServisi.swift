@@ -54,6 +54,8 @@ final class FirebaseKimlikServisi: KimlikServisi {
     func belgeyiAyarla(uid: String, belge yeni: [String: Any]) {
         belge = yeni
         belgeSahibi = uid
+        // Aşama E: Analytics kullanıcı özellikleri (user_role, tester, age_group; Android MainActivity.kt:2726-2737).
+        FirebaseOlcum.kullaniciBelgesi(yeni)
         if let oturum = mevcutOturum {
             FirebaseOrtam.belgeyiYansit(oturum: oturum, belge: yeni)
         }

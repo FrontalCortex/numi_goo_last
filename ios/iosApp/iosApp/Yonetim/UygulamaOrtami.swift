@@ -9,9 +9,11 @@ import Foundation
 //   2) `-ortam sahte`     → sahte ortam (Yonetim/SahteOrtam.swift; `-oturum acik` yalnızca burada geçerli).
 //   3) diğer her durum    → gerçek Firebase: FirebaseApp.configure() + gerçek servisler (Firebase/FirebaseOrtam.swift).
 //      Argümansız açılış da budur (Aşama E, 29.11.2026); `-ortam firebase` aynı sonucu verir.
-//      Bu kipte hâlâ sahte kalanlar: sürüm kilidi (Remote Config bağlı değil), ölçüm (Analytics; anketin seçim
-//      olayları da), satın alma ve reklam (ios/README.md "Firebase"). Öğretici sonu anketinin metni gerçek
-//      (Firebase/FirebaseOgreticiAnketServisi.swift).
+//      Bu kipte hâlâ sahte kalanlar: satın alma ve reklam (ios/README.md "Firebase"). Öğretici sonu anketinin metni
+//      gerçek (Firebase/FirebaseOgreticiAnketServisi.swift). Aşama E: sürüm kilidi Remote Config `ios_min_build`
+//      (Firebase/FirebaseSurumServisi.swift); ölçüm Firebase Analytics (Firebase/FirebaseOlcum.swift; DEBUG'da yalnızca
+//      `-olcumAcik` ile ve test argümanı yokken, Release'de hep); lider tablosu gönderimi açık (DEBUG test açılışlarında
+//      kapalı; Firebase/FirebaseYazim.swift FirebaseAyar).
 //
 // Firebase kipi (Aşama B): giriş, `users/{uid}` (yoksa oluşturma), tek cihaz alanları, cüzdan dinleyicisi,
 // ders ilerlemesi, seri, kupa ve rozet belgeleri, `getSeasonInfo` gerçek. Aşama C: can (`spendEnergy`), ders sonu
@@ -71,9 +73,13 @@ enum UygulamaOrtami {
         guard secili == .firebase else { return }
         let baslangic: Date = Date()
         FirebaseApp.configure()
+        // Aşama E: Analytics toplama kararı configure'dan HEMEN sonra (Info.plist'te varsayılan kapalı; Firebase/FirebaseOlcum.swift).
+        FirebaseOlcum.acilistaAyarla()
         let sure: Int = Int(Date().timeIntervalSince(baslangic) * 1000)
         let proje: String = FirebaseApp.app()?.options.projectID ?? "?"
         YonetimGunlugu.yaz("firebase yapılandırıldı (\(proje)) \(sure) ms")
+        // Lider tablosuna skor gönderimi: Release'de açık, DEBUG test açılışlarında kapalı (Firebase/FirebaseYazim.swift).
+        FirebaseAyar.gunlugeYaz()
         #if DEBUG
         // Aşama F: `-testSenaryo girisOku` oturumsuz çalışır (kalıcı oturum yalnızca yerelde kapatılır).
         FirebaseTestSenaryosu.acilistaHazirla()

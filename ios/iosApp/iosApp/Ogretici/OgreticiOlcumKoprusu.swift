@@ -6,8 +6,8 @@ import Shared
 // çağrılar yalnızca bu dosyadadır (OgreticiKoprusu.swift ile birlikte Ogretici/'nin Shared'a
 // dokunan iki dosyası).
 //
-// Firebase Analytics henüz yok: olaylar `OgreticiOlcumServisi`'ne gider. Sahte servis günlüğe yazar.
-// Firebase bağlanınca gerçek servis tek satırdır:
+// Olaylar `OgreticiOlcumServisi`'ne gider. Sahte servis günlüğe yazar; gerçek servis (Firebase kipinde ve toplama
+// açıkken) Firebase/FirebaseOlcum.swift `FirebaseOgreticiOlcumServisi`:
 //   Analytics.logEvent(ad, parameters: metinler + sayilar)   // sayilar NSNumber (Int64)
 // Cihaz defterleri (ilk ulaşma, deneme sayısı, anketin gösterildiği öğreticiler) UserDefaults'ta,
 // Android SharedPreferences dosya adlarıyla aynı adlı suite'lerde kalıcıdır.

@@ -430,6 +430,15 @@ final class UygulamaYoneticisi: ObservableObject {
         FirebaseOrtam.ortak.sahneDegisti(arkaPlanda: arkaPlanda)
     }
 
+    /// Kullanım süresi sayacı (Firebase/FirebaseSureSayaci.swift; Android TimeTracker): ana kabuk açık ve uygulama öndeyken
+    /// sayar (Android MainActivity onResume/onPause). UygulamaKokGorunumu'nun açılışında, scenePhase ve aşama
+    /// değişiminde çağrılır. Yalnızca Firebase kipinde; sahte ve galeri kiplerinde hiçbir şey yapmaz.
+    @MainActor
+    func sureSayaciniGuncelle(aktif: Bool) {
+        guard !ornekKipi && UygulamaOrtami.secili == .firebase else { return }
+        FirebaseSureSayaci.ortak.guncelle(kabukta: asama == .kabuk, onde: aktif)
+    }
+
     // MARK: Katman yığını
 
     func ac(_ ekran: YonetimEkrani) {

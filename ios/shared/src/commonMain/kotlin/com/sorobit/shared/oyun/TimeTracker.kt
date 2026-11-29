@@ -136,6 +136,12 @@ class TimeTracker(
         syncToFirestore()
     }
 
+    /**
+     * [initialize] ile aynı. Swift tarafı bunu çağırır: `initialize` adı NSObject'in `+initialize` sınıf yöntemiyle
+     * aynı olduğu için Swift'ten çağrısı belirsizlik riski taşır (Swift adı `acilistaHazirla()`).
+     */
+    fun acilistaHazirla() = initialize()
+
     fun startTracking() {
         if (isTracking) {
             return

@@ -51,6 +51,8 @@ definitions:
       /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$UYG/Info.plist" || true
       # Açılış ekranı koyu zeminli olmalı (project.yml UILaunchScreen.UIColorName = background_color).
       /usr/libexec/PlistBuddy -c "Print :UILaunchScreen:UIColorName" "$UYG/Info.plist" || echo "UYARI: UILaunchScreen rengi YOK"
+      # Analytics açılışta KAPALI olmalı (project.yml; karar kodda: Firebase/FirebaseOlcum.swift).
+      /usr/libexec/PlistBuddy -c "Print :FIREBASE_ANALYTICS_COLLECTION_ENABLED" "$UYG/Info.plist" || echo "UYARI: FIREBASE_ANALYTICS_COLLECTION_ENABLED YOK"
   adim_acilis_firebase: &adim_acilis_firebase
     name: Simülatörde aç ve ekran görüntüsü al
     working_directory: ios/iosApp

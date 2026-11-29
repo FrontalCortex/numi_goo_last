@@ -210,6 +210,23 @@ class TimeTrackerTest {
     }
 
     @Test
+    fun acilistaHazirlaInitializeIleAyni() {
+        // iOS kabuğa her girişte çağırır: kurtarma + bekleyen sürenin eşitlenmesi initialize ile birebir.
+        val prefs = InMemoryKeyValueStore().apply {
+            putLong("last_start_time", t0 - 120_000)
+            putLong("unsynced_time_seconds", 15)
+        }
+        val k = Kurulum(simdi = t0, prefs = prefs)
+        k.izleyici.acilistaHazirla()
+        assertEquals(listOf("u1" to 135L), k.platform.artislar)
+        assertFalse(prefs.contains("last_start_time"))
+        assertEquals(0L, k.izleyici.unsyncedTime)
+        // İkinci çağrı (durmuşken, bekleyen yok) yazmaz
+        k.izleyici.acilistaHazirla()
+        assertEquals(1, k.platform.artislar.size)
+    }
+
+    @Test
     fun oturumYokkenSureYereldeBirikir() {
         val k = Kurulum(uid = null, simdi = t0)
         k.izleyici.initialize()

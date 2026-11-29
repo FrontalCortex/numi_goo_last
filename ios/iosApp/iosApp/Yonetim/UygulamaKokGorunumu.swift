@@ -32,7 +32,15 @@ struct UygulamaKokGorunumu: View {
         .onChange(of: yonetici.katmanKimlikleri) { _ in
             yonetici.seriCalismaEkraniniGuncelle(aktif: sahneEvresi == .active)
         }
+        // Kullanım süresi (Android TimeTracker; Firebase kipi): kabuk açık ve öndeyken sayılır (Firebase/FirebaseSureSayaci.swift).
+        .onAppear {
+            yonetici.sureSayaciniGuncelle(aktif: sahneEvresi == .active)
+        }
+        .onChange(of: yonetici.asama) { _ in
+            yonetici.sureSayaciniGuncelle(aktif: sahneEvresi == .active)
+        }
         .onChange(of: sahneEvresi) { evre in
+            yonetici.sureSayaciniGuncelle(aktif: evre == .active)
             yonetici.seriCalismaEkraniniGuncelle(aktif: evre == .active)
             // Firebase kipi (Aşama F): tek cihaz yoklaması arka planda durur, öne dönünce yeniden denetlenir.
             if evre == .background {
@@ -91,6 +99,8 @@ struct UygulamaKokGorunumu: View {
             girisYapildi: { nesne.girisYapildi() },
             misafirOlarakDevam: { hedef in nesne.misafirOlarakDevam(hedef) },
             acilisiAtla: nesne.girisKimligi > 0,
+            // Sürüm kilidi: Firebase kipinde Remote Config `ios_min_build` (Firebase/FirebaseSurumServisi.swift), diğerlerinde sahte.
+            surumServisi: FirebaseSurumServisi.secili(),
             acilisBildirimi: { nesne.girisBildiriminiAl() }
         )
         .id(nesne.girisKimligi)
@@ -377,6 +387,8 @@ struct YonetimKatmanGorunumu: View {
         return OgreticiEkrani(
             baslangic: baslangic,
             ses: OgreticiGercekSesCalici.ortak,
+            // Ölçüm: Firebase kipinde ve toplama açıkken Analytics (Firebase/FirebaseOlcum.swift), diğerlerinde sahte (günlük).
+            olcum: FirebaseOgreticiOlcumServisi.secili(),
             // Anket metni: Firebase kipinde questionPanelTutorial (Firebase/FirebaseOgreticiAnketServisi.swift), diğerlerinde sahte.
             anket: FirebaseOgreticiAnketServisi.secili(),
             // Sobi ekranı (Android MistakeReviewDialog.forTutorial): SobiAnalizEkrani'nın öğretici kipi.

@@ -23,7 +23,9 @@ import Shared
 //   kupa              submitCupResult                               CupScoreService.submitResult
 //   cüzdan            updateUserWallet                              UserWalletFirestore.applyDelta
 //   özelleştirme      users/{uid}/haveBead, haveFrame, abacusCustomization/state
-//   lider tablosu     submitLeaderboardScore — KAPALI (FirebaseAyar.liderTablosuGonder)
+//   lider tablosu     submitLeaderboardScore — AÇIK; DEBUG test açılışlarında kapalı (FirebaseAyar.liderTablosuGonder)
+//   kullanım süresi   users/{uid}.totalTimeSpent + dailyTimeSpent      TimeTracker (Firebase/FirebaseSureSayaci.swift;
+//                                                                     hesaba bağlı değil, kabuk + ön planda sayar)
 // Aşama C2 (Firebase/FirebaseC2Servisleri.swift, FirebaseProfilDeposu.swift): badgeProgress sayaçları ve kupa rozeti,
 //   cupHistory ve lider tablosu OKUMA, günlük soru (dailyQuestion/current + successRate), buyEnergyWithKeys,
 //   buyStreakFreeze, claimStreakReward, öğrenme süresi görevi, tekrar oynanan sandık, lessonMilestones.chest,

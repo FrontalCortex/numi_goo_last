@@ -16,10 +16,38 @@ import Shared
 
 /// Aşama C'nin açma/kapama bayrakları.
 enum FirebaseAyar {
-    /// `submitLeaderboardScore` (Android LessonLeaderboardRepository.submitBestIfNeeded). KAPALI: test hesabının
-    /// skoru gerçek kullanıcıların gördüğü sezon tablosuna satır eklerdi (plan bölüm 6, madde 4). Kod yazıldı;
-    /// kullanıcı onayıyla `true` yapılır (ios/README.md "Firebase").
-    static let liderTablosuGonder: Bool = false
+    /// Bayrağın değeri ve nedeni (günlük satırı için).
+    struct Karar {
+        let acik: Bool
+        let neden: String
+    }
+
+    /// `submitLeaderboardScore` (Android LessonLeaderboardRepository.submitBestIfNeeded). Kullanıcı onayıyla (29.11.2026)
+    /// AÇIK: Release'de hep; DEBUG'da test hesabı argümanıyla (`-testEposta`) ya da herhangi bir `-testSenaryo` ile
+    /// açılışta KAPALI (test hesabının skoru gerçek kullanıcıların gördüğü sezon tablosuna satır eklemesin; plan bölüm 6,
+    /// madde 4). Argüman yalnızca VAR MI diye bakılır (değeri boş olsa da kapalı).
+    static let liderTablosuGonder: Bool = liderTablosuKarari.acik
+
+    static let liderTablosuKarari: Karar = {
+        #if DEBUG
+        let argumanlar: [String] = ProcessInfo.processInfo.arguments
+        if argumanlar.contains("-testEposta") {
+            return Karar(acik: false, neden: "DEBUG test hesabı argümanı (-testEposta)")
+        }
+        if argumanlar.contains("-testSenaryo") {
+            return Karar(acik: false, neden: "DEBUG test senaryosu (-testSenaryo)")
+        }
+        return Karar(acik: true, neden: "DEBUG, test argümanı yok")
+        #else
+        return Karar(acik: true, neden: "Release")
+        #endif
+    }()
+
+    /// UygulamaOrtami.baslat (Firebase kipi) bir kez yazar.
+    static func gunlugeYaz() {
+        let k: Karar = liderTablosuKarari
+        FirebaseVeri.yaz("lider tablosu \(k.acik ? "açık" : "kapalı") (\(k.neden))")
+    }
 }
 
 // MARK: - Yardımcılar
@@ -159,10 +187,12 @@ final class FirebaseIlerlemeYazici: NSObject, LessonProgressSink {
     }
 
     /// Android LessonLeaderboardRepository.submitBestIfNeeded → `submitLeaderboardScore` (functions/index.js:2185).
-    /// `FirebaseAyar.liderTablosuGonder` kapalıyken çağrılmaz, yalnızca günlüğe yazılır.
+    /// `FirebaseAyar.liderTablosuGonder` kapalıyken çağrılmaz, yalnızca günlüğe yazılır. Gövde ortak koddan
+    /// (`buildSubmitData`: partId, lessonKey, recordScore, [titleUnit]; Android LessonLeaderboardRepository.kt:124-132);
+    /// sezonu sunucu belirler, `season` gönderilmez (Android de göndermiyor).
     func submitBestIfNeeded(partId: Int32, lessonKey: String, score: Int32, season: Int32, titleUnit: String?) {
         if !FirebaseAyar.liderTablosuGonder {
-            FirebaseVeri.yaz("submitLeaderboardScore KAPALI (FirebaseAyar.liderTablosuGonder = false); gönderilmedi kısım \(partId) puan \(score)")
+            FirebaseVeri.yaz("submitLeaderboardScore KAPALI (\(FirebaseAyar.liderTablosuKarari.neden)); gönderilmedi kısım \(partId) puan \(score)")
             return
         }
         let oturumVar: Bool = Auth.auth().currentUser != nil

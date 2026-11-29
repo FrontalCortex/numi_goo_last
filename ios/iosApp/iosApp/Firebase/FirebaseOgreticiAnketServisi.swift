@@ -9,8 +9,8 @@ import Foundation
 //
 // Kural: firestore.rules:758-761 (`create, update: if isSelf(uid)`; okuma ve silme kapalı). Yalnızca 😕 seçilip metin
 // yazıldığında ve oturum varken çağrılır (OgreticiAnketModeli.gonderVeGec; misafirde `kullaniciKimligi` nil → yazılmaz,
-// Android `uid == null` dalı). Seçim/atlama ölçüm olayları (lesson_survey_*) Analytics'e gider ve sahte kalır
-// (OgreticiAnketOlcumu). Hiçbir otomatik senaryo bu servisi çağırmaz; DEBUG test senaryosu açılışında yazım yapılmaz.
+// Android `uid == null` dalı). Seçim/atlama ölçüm olayları (lesson_survey_*) Analytics'e gider
+// (OgreticiAnketOlcumu → Firebase/FirebaseOlcum.swift; toplama kapalıyken sahte). Hiçbir otomatik senaryo bu servisi çağırmaz; DEBUG test senaryosu açılışında yazım yapılmaz.
 // Günlüğe metin, uid ve ders kimliği yazılmaz: yalnızca kısım, alan adları, süre, hata kodu.
 final class FirebaseOgreticiAnketServisi: OgreticiAnketServisi {
     static let ortak: FirebaseOgreticiAnketServisi = FirebaseOgreticiAnketServisi()
