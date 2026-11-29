@@ -57,19 +57,35 @@ definitions:
     script: |
       UDID=$(xcrun simctl list devices available | grep -E "iPhone" | head -1 | grep -oE "[0-9A-F-]{36}")
       echo "Simülatör: $UDID"
-      # Bekçili açılış: `simctl launch` bir derlemede (29.11.2026) 5 dakikadan uzun dönmedi ve bütün adımı
-      # kilitledi. 60 sn'de dönmezse komut kesilir, betik sürer (çıktılar yine yayımlanır).
-      ac() {
-        xcrun simctl launch "$@" &
-        AC_PID=$!
-        ( exec > /dev/null 2>&1; sleep 60; kill "$AC_PID" ) &
+      # Bekçili komut: bir simülatör komutu (launch / screenshot / log show / terminate) verilen sürede dönmezse
+      # kesilir, betik sürer ve çıktılar yayımlanır. 29.11.2026'da iki derleme aynı açılışta kilitlenip çıktısız
+      # bitti. Takılmada hangi komut olduğu yazılır (yalnızca ilk üç sözcük; argümanlar yazılmaz) ve uygulamanın
+      # yığın örneği build/takilma-*.txt dosyasına alınır.
+      bk() {
+        BK_SN=$1
+        shift
+        "$@" &
+        BK_PID=$!
+        ( exec > /dev/null 2>&1; sleep "$BK_SN"; kill "$BK_PID" ) &
         BEKCI_PID=$!
-        wait "$AC_PID" 2> /dev/null
-        AC_SONUC=$?
+        wait "$BK_PID" 2> /dev/null
+        BK_SONUC=$?
         kill "$BEKCI_PID" 2> /dev/null || true
-        if [ "$AC_SONUC" -ge 128 ]; then echo "UYARI: simctl launch 60 sn içinde dönmedi, kesildi (çıkış $AC_SONUC)"; fi
-        return $AC_SONUC
+        if [ "$BK_SONUC" -ge 128 ]; then
+          echo "UYARI $(date +%H:%M:%S): $BK_SN sn içinde dönmedi, kesildi: $1 $2 $3 (çıkış $BK_SONUC)" >&3
+          TK_PID=$(pgrep -f "iosApp.app/iosApp" | head -1)
+          if [ -n "$TK_PID" ]; then
+            ( sample "$TK_PID" 1 -file "build/takilma-$(date +%H%M%S).txt" > /dev/null 2>&1 ) &
+            ORNEK_PID=$!
+            ( exec > /dev/null 2>&1; sleep 15; kill "$ORNEK_PID" ) &
+            wait "$ORNEK_PID" 2> /dev/null || true
+          fi
+        fi
+        return $BK_SONUC
       }
+      ac() { bk 60 xcrun simctl launch "$@"; }
+      iz() { echo "iz $(date +%H:%M:%S): $1"; }
+      exec 3>&1
       xcrun simctl boot "$UDID" || true
       xcrun simctl bootstatus "$UDID" -b
       xcrun simctl install "$UDID" build/dd/Build/Products/Debug-iphonesimulator/iosApp.app
@@ -84,18 +100,18 @@ definitions:
       sleep 2
       ac "$UDID" com.sorobit.app || true
       sleep 3
-      xcrun simctl io "$UDID" screenshot build/ekran-03.png || true
+      bk 45 xcrun simctl io "$UDID" screenshot build/ekran-03.png || true
       sleep 5
-      xcrun simctl io "$UDID" screenshot build/ekran.png || true
+      bk 45 xcrun simctl io "$UDID" screenshot build/ekran.png || true
       UYG_PID=$(pgrep -f "iosApp.app/iosApp" | head -1)
       echo "Uygulama süreci: $UYG_PID"
       if [ -n "$UYG_PID" ]; then sample "$UYG_PID" 2 -file build/ilk-acilis-ornek.txt || true; fi
       sleep 5
-      xcrun simctl io "$UDID" screenshot build/ekran-15.png || true
-      xcrun simctl spawn "$UDID" log show --last 1m --style compact --predicate 'process == "iosApp"' > build/ilk-acilis.log 2>&1 || true
+      bk 45 xcrun simctl io "$UDID" screenshot build/ekran-15.png || true
+      bk 90 xcrun simctl spawn "$UDID" log show --last 1m --style compact --predicate 'process == "iosApp"' > build/ilk-acilis.log 2>&1 || true
       kill "$AKIS_PID" 2>/dev/null || true
       echo "İlk açılış günlüğü: $(grep -c '\[sorobit\]' build/ilk-acilis.log || true) satır (log show), $(grep -c '\[sorobit\]' build/ilk-acilis-akis.log || true) satır (akış)"
-      xcrun simctl terminate "$UDID" com.sorobit.app || true
+      bk 45 xcrun simctl terminate "$UDID" com.sorobit.app || true
       # Firebase Aşama B (Yonetim/UygulamaOrtami.swift, Firebase/FirebaseOrtam.swift): test hesabıyla
       # otomatik giriş (giriş ekranı atlanır) → users/{uid} (yoksa kayıt alanlarıyla oluşturulur) → tek cihaz
       # alanları → kabuk; cüzdan dinleyicisi, ders ilerlemesi, seri, kupa, rozet ve getSeasonInfo okunur.
@@ -112,13 +128,13 @@ definitions:
       # sıradaki adımı ya da Android'deki "tekrar oynama" dalı işlenir. Ardından senaryosuz açılış: harita
       # yazılan ilerlemeyi buluttan okuyup göstermeli (kalıcılık).
       if [ -n "${IOS_TEST_EPOSTA:-}" ] && [ -n "${IOS_TEST_SIFRE:-}" ]; then
-        echo "Firebase senaryo açılışı (ders1): test hesabıyla"
+        iz "Firebase senaryo açılışı (ders1): test hesabıyla"
         ac "$UDID" com.sorobit.app -ortam firebase -dil tr -testEposta "$IOS_TEST_EPOSTA" -testSifre "$IOS_TEST_SIFRE" -testSenaryo ders1 > /dev/null 2>&1 || true
         sleep 40
-        xcrun simctl io "$UDID" screenshot build/ekran-firebase-senaryo.png || true
-        xcrun simctl spawn "$UDID" log show --last 60s --style compact --predicate 'process == "iosApp"' > build/firebase-senaryo.log 2>&1 || true
-        xcrun simctl terminate "$UDID" com.sorobit.app || true
-        echo "Firebase senaryo günlüğü: $(grep -c '\[sorobit\] firebase' build/firebase-senaryo.log || true) satır"
+        bk 45 xcrun simctl io "$UDID" screenshot build/ekran-firebase-senaryo.png || true
+        bk 90 xcrun simctl spawn "$UDID" log show --last 60s --style compact --predicate 'process == "iosApp"' > build/firebase-senaryo.log 2>&1 || true
+        bk 45 xcrun simctl terminate "$UDID" com.sorobit.app || true
+        iz "Firebase senaryo günlüğü: $(grep -c '\[sorobit\] firebase' build/firebase-senaryo.log || true) satır"
       fi
       # Firebase Aşama D (Firebase/FirebaseSobiServisleri.swift): `-testSenaryo sobiOku` yalnızca ücretsiz ve yazmayan
       # Sobi okumalarını yapar (sobiSessions list, homeworkRuleStats); sobiBalance bu açılışta hiç çağrılmaz (sunucu
@@ -126,62 +142,62 @@ definitions:
       # `-ekranSekme sobi`: kabuk Sobi sekmesiyle açılır (sohbet listesi canlıdan). Tek mesaj gönderen
       # `-testSenaryo sobiMesaj` bilerek burada yok: yalnızca kullanıcı onayıyla (ios/README.md "Firebase").
       if [ -n "${IOS_TEST_EPOSTA:-}" ] && [ -n "${IOS_TEST_SIFRE:-}" ]; then
-        echo "Firebase Sobi açılışı (sobiOku): test hesabıyla"
+        iz "Firebase Sobi açılışı (sobiOku): test hesabıyla"
         ac "$UDID" com.sorobit.app -ortam firebase -dil tr -testEposta "$IOS_TEST_EPOSTA" -testSifre "$IOS_TEST_SIFRE" -testSenaryo sobiOku -ekranSekme sobi > /dev/null 2>&1 || true
         sleep 25
-        xcrun simctl io "$UDID" screenshot build/ekran-firebase-sobi.png || true
-        xcrun simctl spawn "$UDID" log show --last 40s --style compact --predicate 'process == "iosApp"' > build/firebase-sobi.log 2>&1 || true
-        xcrun simctl terminate "$UDID" com.sorobit.app || true
-        echo "Firebase Sobi günlüğü: $(grep -c '\[sorobit\] firebase sobi' build/firebase-sobi.log || true) satır"
+        bk 45 xcrun simctl io "$UDID" screenshot build/ekran-firebase-sobi.png || true
+        bk 90 xcrun simctl spawn "$UDID" log show --last 40s --style compact --predicate 'process == "iosApp"' > build/firebase-sobi.log 2>&1 || true
+        bk 45 xcrun simctl terminate "$UDID" com.sorobit.app || true
+        iz "Firebase Sobi günlüğü: $(grep -c '\[sorobit\] firebase sobi' build/firebase-sobi.log || true) satır"
       fi
       # Firebase Aşama C2 (Firebase/FirebaseC2Servisleri.swift, FirebaseProfilDeposu.swift): `-testSenaryo oku2` yalnızca
       # OKUYAN yeni yolları dener (kupa geçmişi, lider tablosu, günlük soru durumu, kendi publicProfiles belgesi, avatar);
       # `-ekranSekme profil` ile profil sekmesi açılır (profil deposunun okumaları da günlüğe düşer). Senaryo açılışında
       # C2'nin yazan yollarının hepsi kapalı (rozet varsayılanları, günlük soru oluşturma dahil); hesap silme asla çalışmaz.
       if [ -n "${IOS_TEST_EPOSTA:-}" ] && [ -n "${IOS_TEST_SIFRE:-}" ]; then
-        echo "Firebase oku2 açılışı: test hesabıyla"
+        iz "Firebase oku2 açılışı: test hesabıyla"
         ac "$UDID" com.sorobit.app -ortam firebase -dil tr -testEposta "$IOS_TEST_EPOSTA" -testSifre "$IOS_TEST_SIFRE" -testSenaryo oku2 -ekranSekme profil > /dev/null 2>&1 || true
         sleep 25
-        xcrun simctl io "$UDID" screenshot build/ekran-firebase-profil.png || true
-        xcrun simctl spawn "$UDID" log show --last 40s --style compact --predicate 'process == "iosApp"' > build/firebase-oku2.log 2>&1 || true
-        xcrun simctl terminate "$UDID" com.sorobit.app || true
-        echo "Firebase oku2 günlüğü: $(grep -c '\[sorobit\] firebase' build/firebase-oku2.log || true) satır"
+        bk 45 xcrun simctl io "$UDID" screenshot build/ekran-firebase-profil.png || true
+        bk 90 xcrun simctl spawn "$UDID" log show --last 40s --style compact --predicate 'process == "iosApp"' > build/firebase-oku2.log 2>&1 || true
+        bk 45 xcrun simctl terminate "$UDID" com.sorobit.app || true
+        iz "Firebase oku2 günlüğü: $(grep -c '\[sorobit\] firebase' build/firebase-oku2.log || true) satır"
       fi
       # Firebase Aşama C2 yazan yollar (Firebase/FirebaseTestSenaryosu.swift, `-testSenaryo yaz2`): yalnızca test hesabında
       # günlük soru oluşturma, anahtarla can (1 anahtar), seri dondurma/ödül talepleri (koşul yoksa sunucu reddeder),
       # avatar (değiştir + geri al), rozet varsayılanları ve rozet sayacı. Başka kullanıcıyı etkileyen işlem yok.
       if [ -n "${IOS_TEST_EPOSTA:-}" ] && [ -n "${IOS_TEST_SIFRE:-}" ]; then
-        echo "Firebase yaz2 açılışı: test hesabıyla"
+        iz "Firebase yaz2 açılışı: test hesabıyla"
         ac "$UDID" com.sorobit.app -ortam firebase -dil tr -testEposta "$IOS_TEST_EPOSTA" -testSifre "$IOS_TEST_SIFRE" -testSenaryo yaz2 > /dev/null 2>&1 || true
         sleep 80
-        xcrun simctl io "$UDID" screenshot build/ekran-firebase-yaz2.png || true
-        xcrun simctl spawn "$UDID" log show --last 95s --style compact --predicate 'process == "iosApp"' > build/firebase-yaz2.log 2>&1 || true
-        xcrun simctl terminate "$UDID" com.sorobit.app || true
-        echo "Firebase yaz2 günlüğü: $(grep -c '\[sorobit\] firebase yaz2' build/firebase-yaz2.log || true) satır"
+        bk 45 xcrun simctl io "$UDID" screenshot build/ekran-firebase-yaz2.png || true
+        bk 90 xcrun simctl spawn "$UDID" log show --last 95s --style compact --predicate 'process == "iosApp"' > build/firebase-yaz2.log 2>&1 || true
+        bk 45 xcrun simctl terminate "$UDID" com.sorobit.app || true
+        iz "Firebase yaz2 günlüğü: $(grep -c '\[sorobit\] firebase yaz2' build/firebase-yaz2.log || true) satır"
       fi
       if [ -n "${IOS_TEST_EPOSTA:-}" ] && [ -n "${IOS_TEST_SIFRE:-}" ]; then
-        echo "Firebase açılışı: test hesabıyla"
+        iz "Firebase açılışı: test hesabıyla"
         ac "$UDID" com.sorobit.app -ortam firebase -dil tr -testEposta "$IOS_TEST_EPOSTA" -testSifre "$IOS_TEST_SIFRE" > /dev/null 2>&1 || true
       else
-        echo "Firebase açılışı: test hesabı tanımlı değil"
+        iz "Firebase açılışı: test hesabı tanımlı değil"
         ac "$UDID" com.sorobit.app -ortam firebase -dil tr || true
       fi
       sleep 25
       # Kabuk (harita) görüntüsü; günlük tüm açılışı kapsar.
-      xcrun simctl io "$UDID" screenshot build/ekran-firebase.png || true
-      xcrun simctl spawn "$UDID" log show --last 45s --style compact --predicate 'process == "iosApp"' > build/firebase-deneme.log 2>&1 || true
-      xcrun simctl terminate "$UDID" com.sorobit.app || true
+      bk 45 xcrun simctl io "$UDID" screenshot build/ekran-firebase.png || true
+      bk 90 xcrun simctl spawn "$UDID" log show --last 45s --style compact --predicate 'process == "iosApp"' > build/firebase-deneme.log 2>&1 || true
+      bk 45 xcrun simctl terminate "$UDID" com.sorobit.app || true
       echo "Firebase günlüğü: $(grep -c '\[sorobit\] firebase' build/firebase-deneme.log || true) satır"
       # Firebase Aşama F (Firebase/FirebaseTestSenaryosu.swift): test hesabı argümanları OLMADAN `-testSenaryo girisOku`.
       # Kalıcı oturum yalnızca yerelde kapatılır (sunucuya yazım yok), öğrenci giriş ekranında durulur; günlüğe Google
       # yapılandırması (istemci kimliği, URL şeması) ve tek bir yazmayan checkEmailRegistered çağrısı düşer.
       # sendStudentVerificationCode (gerçek e-posta) ve Google girişi bu açılışta ÇAĞRILMAZ.
-      echo "Firebase giriş ekranı açılışı (girisOku): oturumsuz"
+      iz "Firebase giriş ekranı açılışı (girisOku): oturumsuz"
       ac "$UDID" com.sorobit.app -ortam firebase -dil tr -testSenaryo girisOku || true
       sleep 15
-      xcrun simctl io "$UDID" screenshot build/ekran-firebase-giris.png || true
-      xcrun simctl spawn "$UDID" log show --last 30s --style compact --predicate 'process == "iosApp"' > build/firebase-giris.log 2>&1 || true
-      xcrun simctl terminate "$UDID" com.sorobit.app || true
+      bk 45 xcrun simctl io "$UDID" screenshot build/ekran-firebase-giris.png || true
+      bk 90 xcrun simctl spawn "$UDID" log show --last 30s --style compact --predicate 'process == "iosApp"' > build/firebase-giris.log 2>&1 || true
+      bk 45 xcrun simctl terminate "$UDID" com.sorobit.app || true
       echo "Firebase giriş günlüğü: $(grep -c '\[sorobit\] firebase giris' build/firebase-giris.log || true) satır"
       # Hesaplı açılış: `-oturum acik` hazır öğrenci hesabının oturumunu açık başlatır (Yonetim/SahteOrtam.swift).
       # Simülatörün dili İngilizce: "Telefonun dili" seçimiyle argümansız açılış İngilizce gelir.
@@ -190,12 +206,12 @@ definitions:
       # Hızlı iş akışında galeri yok: Arapça deneme düğmesi metni tek kareyle görülsün (ekran-plan-secim-ar.png).
       ac "$UDID" com.sorobit.app -ekran plan-secim -dil ar || true
       sleep 6
-      xcrun simctl io "$UDID" screenshot build/ekran-plan-secim-ar.png || true
-      xcrun simctl terminate "$UDID" com.sorobit.app || true
+      bk 45 xcrun simctl io "$UDID" screenshot build/ekran-plan-secim-ar.png || true
+      bk 45 xcrun simctl terminate "$UDID" com.sorobit.app || true
       ac "$UDID" com.sorobit.app -ortam sahte -oturum acik -dil tr || true
       sleep 8
-      xcrun simctl io "$UDID" screenshot build/ekran-oturum.png || true
-      xcrun simctl terminate "$UDID" com.sorobit.app || true
+      bk 45 xcrun simctl io "$UDID" screenshot build/ekran-oturum.png || true
+      bk 45 xcrun simctl terminate "$UDID" com.sorobit.app || true
   adim_galeri: &adim_galeri
     name: Ekran galerisi (tüm diller)
     working_directory: ios/iosApp
@@ -205,19 +221,35 @@ definitions:
     script: |
       UDID=$(xcrun simctl list devices available | grep -E "iPhone" | head -1 | grep -oE "[0-9A-F-]{36}")
       echo "Simülatör: $UDID"
-      # Bekçili açılış: `simctl launch` bir derlemede (29.11.2026) 5 dakikadan uzun dönmedi ve bütün adımı
-      # kilitledi. 60 sn'de dönmezse komut kesilir, betik sürer (çıktılar yine yayımlanır).
-      ac() {
-        xcrun simctl launch "$@" &
-        AC_PID=$!
-        ( exec > /dev/null 2>&1; sleep 60; kill "$AC_PID" ) &
+      # Bekçili komut: bir simülatör komutu (launch / screenshot / log show / terminate) verilen sürede dönmezse
+      # kesilir, betik sürer ve çıktılar yayımlanır. 29.11.2026'da iki derleme aynı açılışta kilitlenip çıktısız
+      # bitti. Takılmada hangi komut olduğu yazılır (yalnızca ilk üç sözcük; argümanlar yazılmaz) ve uygulamanın
+      # yığın örneği build/takilma-*.txt dosyasına alınır.
+      bk() {
+        BK_SN=$1
+        shift
+        "$@" &
+        BK_PID=$!
+        ( exec > /dev/null 2>&1; sleep "$BK_SN"; kill "$BK_PID" ) &
         BEKCI_PID=$!
-        wait "$AC_PID" 2> /dev/null
-        AC_SONUC=$?
+        wait "$BK_PID" 2> /dev/null
+        BK_SONUC=$?
         kill "$BEKCI_PID" 2> /dev/null || true
-        if [ "$AC_SONUC" -ge 128 ]; then echo "UYARI: simctl launch 60 sn içinde dönmedi, kesildi (çıkış $AC_SONUC)"; fi
-        return $AC_SONUC
+        if [ "$BK_SONUC" -ge 128 ]; then
+          echo "UYARI $(date +%H:%M:%S): $BK_SN sn içinde dönmedi, kesildi: $1 $2 $3 (çıkış $BK_SONUC)" >&3
+          TK_PID=$(pgrep -f "iosApp.app/iosApp" | head -1)
+          if [ -n "$TK_PID" ]; then
+            ( sample "$TK_PID" 1 -file "build/takilma-$(date +%H%M%S).txt" > /dev/null 2>&1 ) &
+            ORNEK_PID=$!
+            ( exec > /dev/null 2>&1; sleep 15; kill "$ORNEK_PID" ) &
+            wait "$ORNEK_PID" 2> /dev/null || true
+          fi
+        fi
+        return $BK_SONUC
       }
+      ac() { bk 60 xcrun simctl launch "$@"; }
+      iz() { echo "iz $(date +%H:%M:%S): $1"; }
+      exec 3>&1
       xcrun simctl boot "$UDID" || true
       xcrun simctl bootstatus "$UDID" -b || true
       xcrun simctl install "$UDID" build/dd/Build/Products/Debug-iphonesimulator/iosApp.app || true
@@ -227,33 +259,33 @@ definitions:
       for AD in giris giris-acilis giris-tanisma giris-eposta kayit kayit-yas kayit-kaynak kayit-abakus kayit-hedef kayit-yol kayit-meydan-okuma kayit-hatirlatma kayit-veli-onayi kayit-kod kabuk harita-kisim harita-ders harita-popover harita-kilitli-popover abakus-ders abakus-sandik kor-ders rehber-ders rehber-kor-ders rehber-maraton sonuc-basarili sonuc-basarisiz sonuc-sandik-basarisiz sonuc-sandik sandik gorevler gorevler-yeni kupa kupa-gecmisi kupa-yolu-odul lider-tablosu rozetler rozet-detay ozellestirme magaza magaza-alt profil profil-duzenle ses-ayarlari avatar avatar-duzenle yer-tutucu ogretici-1 ogretici-2 ogretici-3 ogretici-4 ogretici-5 ogretici-101-20 ogretici-22-34 ogretici-24-6 ogretici-24-14 ogretici-3-5 ogretici-5-10 ogretici-6-6 ogretici-105-4 ogretici-8-43 ogretici-11-1 ogretici-12-1 ogretici-17-1 ogretici-sobi ogretici-sobi-durtme ogretici-yanlis-sobi ogretici-zorladi ogretici-anket ogretici-anket-zor maskot seri seri-kirik seri-meydan-okuma seri-kutlama seri-yeni seri-yeni-soru seri-hedef seri-hatirlatma kural-kitabi kural-kitabi-2 kural-paneli kural-paneli-carpim plan plan-secim plan-pro rozet-kutlama sobi-analiz sobi-analiz-2 yaris-paneli yaris-paneli-kilitli yaris-ders yaris-paneli-alt yaris-paneli-ileri-sar sobi-test sobi-test-kilitli sobi-test-sonuc sobi-test-oynatici sobi-sohbet sobi-sohbet-bos sobi-sohbet-limit sobi-sohbet-liste ogretici-sobi-sohbet; do
         ac "$UDID" com.sorobit.app -ekran "$AD" -dil tr || true
         sleep 5
-        xcrun simctl io "$UDID" screenshot "build/ekranlar/$AD.png" || true
+        bk 45 xcrun simctl io "$UDID" screenshot "build/ekranlar/$AD.png" || true
         # Öğretici sonu anketi boş görünüyordu: anketin YonetimGunlugu satırları ("[sorobit] anket …").
         if [ "$AD" = "ogretici-anket" ]; then
-          xcrun simctl spawn "$UDID" log show --last 15s --style compact --predicate 'process == "iosApp"' > "build/ekranlar/$AD.log" 2>&1 || true
+          bk 90 xcrun simctl spawn "$UDID" log show --last 15s --style compact --predicate 'process == "iosApp"' > "build/ekranlar/$AD.log" 2>&1 || true
         fi
-        xcrun simctl terminate "$UDID" com.sorobit.app || true
+        bk 45 xcrun simctl terminate "$UDID" com.sorobit.app || true
       done
       # Aynı galeri İngilizce (-dil en: seçim kaydedilmez, Metin/Metin.swift); dosya adı <ad>@en.png.
       for AD in giris kayit-hedef harita-ders abakus-ders sonuc-basarili magaza plan-secim profil seri ogretici-3 sobi-analiz sobi-analiz-2 rozet-detay rozet-kutlama ozellestirme kupa kupa-gecmisi yaris-paneli sobi-test-sonuc sobi-sohbet; do
         ac "$UDID" com.sorobit.app -ekran "$AD" -dil en || true
         sleep 5
-        xcrun simctl io "$UDID" screenshot "build/ekranlar/$AD@en.png" || true
+        bk 45 xcrun simctl io "$UDID" screenshot "build/ekranlar/$AD@en.png" || true
         # profil@en bir derlemede bembeyaz çıktı (29.11.2026): bu ekranın günlüğü ve 3 sn sonraki ikinci karesi.
         if [ "$AD" = "profil" ]; then
-          xcrun simctl spawn "$UDID" log show --last 15s --style compact --predicate 'process == "iosApp"' > "build/ekranlar/profil@en.log" 2>&1 || true
+          bk 90 xcrun simctl spawn "$UDID" log show --last 15s --style compact --predicate 'process == "iosApp"' > "build/ekranlar/profil@en.log" 2>&1 || true
           sleep 3
-          xcrun simctl io "$UDID" screenshot "build/ekranlar/profil-2@en.png" || true
+          bk 45 xcrun simctl io "$UDID" screenshot "build/ekranlar/profil-2@en.png" || true
         fi
-        xcrun simctl terminate "$UDID" com.sorobit.app || true
+        bk 45 xcrun simctl terminate "$UDID" com.sorobit.app || true
       done
       # Endonezce ve Arapça (sağdan sola) kısa galeri; dosya adı <ad>@id.png / <ad>@ar.png.
       for DIL in id ar; do
         for AD in giris harita-ders abakus-ders magaza profil sobi-analiz plan-secim; do
           ac "$UDID" com.sorobit.app -ekran "$AD" -dil "$DIL" || true
           sleep 5
-          xcrun simctl io "$UDID" screenshot "build/ekranlar/$AD@$DIL.png" || true
-          xcrun simctl terminate "$UDID" com.sorobit.app || true
+          bk 45 xcrun simctl io "$UDID" screenshot "build/ekranlar/$AD@$DIL.png" || true
+          bk 45 xcrun simctl terminate "$UDID" com.sorobit.app || true
         done
       done
   ortam_ios: &ortam_ios
@@ -317,13 +349,14 @@ workflows:
       - $CM_BUILD_DIR/ios/iosApp/build/ekranlar/*.png
       - $CM_BUILD_DIR/ios/iosApp/build/ekranlar/*.log
       - $CM_BUILD_DIR/ios/iosApp/build/xcodebuild.log
+      - $CM_BUILD_DIR/ios/iosApp/build/takilma-*.txt
       # Ortak Kotlin kodunun Swift'e görünen adları (derleme hatası ayıklamak için).
       - $CM_BUILD_DIR/ios/shared/build/xcode-frameworks/**/Shared.framework/Headers/Shared.h
 
   ios-app-hizli:
     name: iOS hızlı derleme (galerisiz)
     instance_type: mac_mini_m2
-    max_build_duration: 30
+    max_build_duration: 45
     working_directory: ios
     environment: *ortam_ios
     # Önbellek bilerek yok; tetikleyici yok (yalnızca elle). Ekran galerisi adımı yok: derleme + açılış gözlemi + Firebase denemeleri.
@@ -337,4 +370,5 @@ workflows:
       - $CM_BUILD_DIR/ios/iosApp/build/*.log
       - $CM_BUILD_DIR/ios/iosApp/build/ilk-acilis-ornek.txt
       - $CM_BUILD_DIR/ios/iosApp/build/xcodebuild.log
+      - $CM_BUILD_DIR/ios/iosApp/build/takilma-*.txt
       - $CM_BUILD_DIR/ios/shared/build/xcode-frameworks/**/Shared.framework/Headers/Shared.h
