@@ -136,8 +136,8 @@
 
     <string name="plan_price_monthly">%1$s شهريًا</string>
     <string name="plan_price_yearly">%1$s/سنة</string>
-    <string name="sub_cta_trial_days">جرّب مجانًا · الأيام: %1$d</string>
-    <string name="sub_cta_trial_weeks">جرّب مجانًا · الأسابيع: %1$d</string>
+    <string name="sub_cta_trial_days">جرّب مجانًا · عدد الأيام: %1$d</string>
+    <string name="sub_cta_trial_weeks">جرّب مجانًا · عدد الأسابيع: %1$d</string>
     <string name="sub_cta_no_trial_pro">انتقل إلى PRO</string>
     <string name="sub_cta_no_trial_lite">انتقل إلى LITE</string>
 

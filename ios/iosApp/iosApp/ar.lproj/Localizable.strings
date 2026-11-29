@@ -125,8 +125,8 @@
 "ask_question_alert_ok" = "حسنًا";
 "plan_price_monthly" = "%1$@ شهريًا";
 "plan_price_yearly" = "%1$@/سنة";
-"sub_cta_trial_days" = "جرّب مجانًا · الأيام: %1$d";
-"sub_cta_trial_weeks" = "جرّب مجانًا · الأسابيع: %1$d";
+"sub_cta_trial_days" = "جرّب مجانًا · عدد الأيام: %1$d";
+"sub_cta_trial_weeks" = "جرّب مجانًا · عدد الأسابيع: %1$d";
 "sub_cta_no_trial_pro" = "انتقل إلى PRO";
 "sub_cta_no_trial_lite" = "انتقل إلى LITE";
 "ask_promo_cta_buy_credits" = "اشترِ رصيدًا";
