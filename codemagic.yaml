@@ -92,6 +92,9 @@ workflows:
             echo "UYARI: GoogleService-Info.plist paket içinde YOK"
           fi
           codesign -dv "$UYG" 2>&1 | grep -E "Signature|TeamIdentifier" || echo "imza bilgisi okunamadı"
+          # Aşama F: Google girişinin URL şeması (project.yml `info:`) ve sürüm anahtarları birleşik Info.plist'te mi.
+          /usr/libexec/PlistBuddy -c "Print :CFBundleURLTypes:0:CFBundleURLSchemes:0" "$UYG/Info.plist" || echo "UYARI: CFBundleURLTypes YOK"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$UYG/Info.plist" || true
       - name: Simülatörde aç ve ekran görüntüsü al
         working_directory: ios/iosApp
         # Mac olmadan ekranı görebilmenin yolu; başarısız olsa da derleme sonucu etkilenmez.
@@ -181,6 +184,17 @@ workflows:
           xcrun simctl spawn "$UDID" log show --last 45s --style compact --predicate 'process == "iosApp"' > build/firebase-deneme.log 2>&1 || true
           xcrun simctl terminate "$UDID" com.sorobit.app || true
           echo "Firebase günlüğü: $(grep -c '\[sorobit\] firebase' build/firebase-deneme.log || true) satır"
+          # Firebase Aşama F (Firebase/FirebaseTestSenaryosu.swift): test hesabı argümanları OLMADAN `-testSenaryo girisOku`.
+          # Kalıcı oturum yalnızca yerelde kapatılır (sunucuya yazım yok), öğrenci giriş ekranında durulur; günlüğe Google
+          # yapılandırması (istemci kimliği, URL şeması) ve tek bir yazmayan checkEmailRegistered çağrısı düşer.
+          # sendStudentVerificationCode (gerçek e-posta) ve Google girişi bu açılışta ÇAĞRILMAZ.
+          echo "Firebase giriş ekranı açılışı (girisOku): oturumsuz"
+          xcrun simctl launch "$UDID" com.sorobit.app -ortam firebase -dil tr -testSenaryo girisOku || true
+          sleep 15
+          xcrun simctl io "$UDID" screenshot build/ekran-firebase-giris.png || true
+          xcrun simctl spawn "$UDID" log show --last 30s --style compact --predicate 'process == "iosApp"' > build/firebase-giris.log 2>&1 || true
+          xcrun simctl terminate "$UDID" com.sorobit.app || true
+          echo "Firebase giriş günlüğü: $(grep -c '\[sorobit\] firebase giris' build/firebase-giris.log || true) satır"
           # Hesaplı açılış: `-oturum acik` hazır öğrenci hesabının oturumunu açık başlatır (Yonetim/SahteOrtam.swift).
           # Simülatörün dili İngilizce: "Telefonun dili" seçimiyle argümansız açılış İngilizce gelir.
           # Hesaplı açılış ve Türkçe galeri bu yüzden -dil tr ile açılır.
@@ -226,6 +240,7 @@ workflows:
       - $CM_BUILD_DIR/ios/iosApp/build/firebase-senaryo.log
       - $CM_BUILD_DIR/ios/iosApp/build/firebase-sobi.log
       - $CM_BUILD_DIR/ios/iosApp/build/firebase-oku2.log
+      - $CM_BUILD_DIR/ios/iosApp/build/firebase-giris.log
       - $CM_BUILD_DIR/ios/iosApp/build/ekranlar/*.png
       - $CM_BUILD_DIR/ios/iosApp/build/ekranlar/*.log
       - $CM_BUILD_DIR/ios/iosApp/build/xcodebuild.log

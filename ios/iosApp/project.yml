@@ -24,6 +24,11 @@ packages:
   Firebase:
     url: https://github.com/firebase/firebase-ios-sdk
     exactVersion: 11.15.0
+  # Google ile giriş (plan 4.5, Aşama F). 8.0.0: bağımlılık aralıkları Firebase 11.15 ile kesişiyor
+  # (GTMSessionFetcher 3.x, AppCheckCore 11.x); AppAuth ve GTMAppAuth kaynaktan derlenir (küçük).
+  GoogleSignIn:
+    url: https://github.com/google/GoogleSignIn-iOS
+    exactVersion: 8.0.0
 targets:
   iosApp:
     type: application
@@ -41,6 +46,26 @@ targets:
         product: FirebaseFirestore
       - package: Firebase
         product: FirebaseFunctions
+      # Aşama F: Google ile giriş (yalnızca Firebase kipinde çağrılır; Firebase/FirebaseGoogleGirisi.swift).
+      - package: GoogleSignIn
+        product: GoogleSignIn
+    # Aşama F: Google girişinin geri dönüş URL şeması (GoogleService-Info.plist'teki REVERSED_CLIENT_ID; gizli
+    # değil). GENERATE_INFOPLIST_FILE açık kaldığı için Xcode INFOPLIST_KEY_* değerlerini bu dosyayla birleştirir;
+    # CFBundleURLTypes INFOPLIST_KEY_ ile verilemiyor (plan 4.5). XcodeGen dosyayı `xcodegen generate` sırasında
+    # yazar ve kaynak paketine kopyalamaz; sürüm anahtarları XcodeGen'in sabit varsayılanları (1.0 / 1) yerine
+    # derleme ayarlarına bağlanır. İstemci kimliği (GIDClientID) kodda FirebaseApp seçeneklerinden verilir.
+    info:
+      path: iosApp/Info.plist
+      properties:
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        # XcodeGen'in bazı sürümleri iOS uygulamasına varsayılan olarak "armv7" yazıyor; iOS 16 hedefi yalnızca arm64.
+        UIRequiredDeviceCapabilities:
+          - arm64
+        CFBundleURLTypes:
+          - CFBundleTypeRole: Editor
+            CFBundleURLSchemes:
+              - com.googleusercontent.apps.1056334163260-8g4p3eh3tbf0cbos5ihj8orujnbeockf
     scheme: {}
     settings:
       base:

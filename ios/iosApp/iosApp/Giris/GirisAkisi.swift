@@ -19,6 +19,8 @@ struct GirisAkisi: View {
     @StateObject private var model: GirisModeli
 
     private let saat = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+    /// Açılışta bir kez gösterilecek bildirimi verir (Firebase kipi: oturum başka cihazda açıldı); yoksa nil.
+    private let acilisBildirimi: () -> String?
 
     /// - Parameters:
     ///   - servis: kimlik servisi (şimdilik SahteKimlikServisi).
@@ -30,6 +32,7 @@ struct GirisAkisi: View {
     ///   - ornek: ekran galerisi için hazır durum (yönlendirme yapılmaz, bayrak yazılmaz).
     ///   - bildirimServisi: hatırlatma sorusundaki bildirim izni (şimdilik sahte; izin istemi çağrılmaz).
     ///   - surumServisi: zorunlu güncelleme denetimi (şimdilik sahte; kilit yok).
+    ///   - acilisBildirimi: akış açılınca gösterilecek tek bildirim (varsayılan yok; galeri ve sahte kip değişmez).
     @MainActor
     init(
         servis: KimlikServisi,
@@ -38,8 +41,10 @@ struct GirisAkisi: View {
         acilisiAtla: Bool = false,
         ornek: GirisOrnekAdimi? = nil,
         bildirimServisi: GirisBildirimServisi = SahteGirisBildirimServisi(),
-        surumServisi: GirisSurumServisi = SahteGirisSurumServisi()
+        surumServisi: GirisSurumServisi = SahteGirisSurumServisi(),
+        acilisBildirimi: @escaping () -> String? = { nil }
     ) {
+        self.acilisBildirimi = acilisBildirimi
         let ilk: GirisEkran = acilisiAtla ? GirisEkran.baslangic : GirisEkran.acilis
         let nesne = GirisModeli(
             servis: servis,
@@ -72,6 +77,11 @@ struct GirisAkisi: View {
         .animation(.easeInOut(duration: 0.2), value: model.bildirim)
         .onReceive(saat) { _ in
             model.saatVurdu()
+        }
+        .onAppear {
+            if let metin = acilisBildirimi() {
+                model.bildir(metin)
+            }
         }
         .preferredColorScheme(.dark)
     }

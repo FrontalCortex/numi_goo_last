@@ -7,4 +7,6 @@ local.properties
 xcuserdata/
 # Xcode projesi XcodeGen ile üretilir (iosApp/project.yml), depoda tutulmaz.
 *.xcodeproj/
+# Info.plist de XcodeGen'in `info:` alanından üretilir (Aşama F, URL şeması).
+iosApp/iosApp/Info.plist
 DerivedData/

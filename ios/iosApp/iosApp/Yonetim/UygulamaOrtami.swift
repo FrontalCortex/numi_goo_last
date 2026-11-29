@@ -22,6 +22,10 @@ import Foundation
 //   `-testSenaryo oku2`               → Aşama C2: yalnızca okuyan yeni yollar (kupa geçmişi, lider tablosu, günlük soru,
 //                                       publicProfiles, avatar); C2'nin yazan yolları her senaryo açılışında kapalı.
 //   `-ekranSekme sobi` / `profil`     → kabuk Sobi / profil sekmesiyle açılır (Kabuk/AnaKabuk.swift).
+//   `-testSenaryo girisOku`           → Aşama F: test hesabı OLMADAN; oturumsuz öğrenci giriş ekranı + yazmayan
+//                                       checkEmailRegistered (e-posta kodu ve Google girişi otomatik çağrılmaz).
+// Aşama F: e-posta kodu (OTP) ile giriş/kayıt, veli onayı, öğretmen şifre sıfırlama, Google ile giriş ve tek cihaz
+// yoklaması bu kipte gerçek (Firebase/FirebaseKimlikServisi.swift, FirebaseGoogleGirisi.swift, FirebaseTekCihaz.swift).
 // Aşama D: Sobi sohbeti, Sobi testi (recordSobiLevels, startSobiExtraTest), Sobi analizi (recordRuleTally,
 // startSobiExample) ve Sobi bakiyesi bu kipte gerçek (Firebase/FirebaseSobiServisleri.swift).
 //   `-firebaseDeneme`                → ayrıca Aşama A denemesi (giriş → belge okuma → getSeasonInfo → ÇIKIŞ);
@@ -63,6 +67,8 @@ enum UygulamaOrtami {
         let proje: String = FirebaseApp.app()?.options.projectID ?? "?"
         YonetimGunlugu.yaz("firebase yapılandırıldı (\(proje)) \(sure) ms")
         #if DEBUG
+        // Aşama F: `-testSenaryo girisOku` oturumsuz çalışır (kalıcı oturum yalnızca yerelde kapatılır).
+        FirebaseTestSenaryosu.acilistaHazirla()
         // Aşama A denemesi yalnızca `-firebaseDeneme` ile (giriş → users belgesi okuma → getSeasonInfo → çıkış).
         if ProcessInfo.processInfo.arguments.contains("-firebaseDeneme") {
             let hesap: YonetimFirebaseDenemesi.TestHesabi? = YonetimFirebaseDenemesi.argumanlardanHesap()

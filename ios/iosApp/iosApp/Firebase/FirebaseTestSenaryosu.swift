@@ -32,6 +32,12 @@ import Shared
 // Aşama C2: `-testSenaryo oku2` (Codemagic `-ekranSekme profil` ile) yalnızca OKUYAN yeni yollar (kupa geçmişi, lider tablosu,
 // günlük soru durumu, kendi publicProfiles belgesi, avatar); satırlar "[sorobit] firebase oku2 …". Her senaryo açılışında
 // C2'nin yazan yolları kapalıdır (FirebaseC2.senaryodaKapali; ders1'in rozet sayaçları da) ve hesap silme hiç çalışmaz.
+//
+// Aşama F: `-testSenaryo girisOku` (test hesabı argümanları OLMADAN) OTURUMSUZ açılır: kalıcı Auth oturumu yalnızca
+// yerelde kapatılır (sunucuya yazım yok), öğrenci giriş ekranı açılır, Google yapılandırması (istemci kimliği, URL şeması)
+// ve tek bir YAZMAYAN çağrı (`checkEmailRegistered`, var olmayan bir .test adresiyle; functions/index.js:99-119 yalnızca
+// `users where email ==` okur) günlüğe yazılır. sendStudentVerificationCode ve Google girişi otomatik ÇAĞRILMAZ.
+// Satırlar "[sorobit] firebase giris …".
 #if DEBUG
 enum FirebaseTestSenaryosu {
     /// `-testSenaryo <ad>` değeri.
@@ -65,7 +71,7 @@ enum FirebaseTestSenaryosu {
     /// FirebaseOrtam okumaları bitirince çağırır; senaryo istenmişse bir kez başlatır.
     @MainActor
     static func okumalarBitti(yonetici: UygulamaYoneticisi, ilerlemeOkundu: Bool) {
-        guard let ad = istenen, ad != "sobioku", !calisti else { return }
+        guard let ad = istenen, ad != "sobioku", ad != "girisoku", !calisti else { return }
         calisti = true
         if ad == "sobimesaj" {
             Task { @MainActor in
@@ -355,6 +361,49 @@ extension UygulamaYoneticisi {
             FirebaseVeri.yaz("senaryo adım 3 seri: güncel seri \(gun) gün")
             FirebaseVeri.yaz("senaryo ders1 bitti \(FirebaseVeri.ms(baslangic)) ms")
         }
+    }
+}
+
+// MARK: - Aşama F — giriş ekranı (oturumsuz)
+
+extension FirebaseTestSenaryosu {
+    /// `checkEmailRegistered` için kullanılan adres: .test alan adı ayrılmış (RFC 2606), hiçbir hesapta olamaz.
+    /// Günlüğe yazılmaz.
+    private static let denemeEpostasi: String = "ios.giris.oku@sorobit.test"
+
+    /// Firebase kipinde `-testSenaryo girisOku` istendi mi (GirisModeli açılış yönlendirmesi bunu sorar).
+    static var girisEkraniZorlanir: Bool {
+        return UygulamaOrtami.secili == .firebase && istenen == "girisoku"
+    }
+
+    /// UygulamaOrtami.baslat (FirebaseApp.configure sonrası): önceki açılışlardan kalan kalıcı oturum yalnızca YEREL
+    /// olarak kapatılır (Auth.signOut sunucuya yazmaz); senaryo oturumsuz çalışsın.
+    static func acilistaHazirla() {
+        guard girisEkraniZorlanir else { return }
+        let vardi: Bool = Auth.auth().currentUser != nil
+        do {
+            try Auth.auth().signOut()
+        } catch {
+            FirebaseVeri.yaz("giris senaryo girisOku: yerel çıkış HATA \(FirebaseVeri.hataKodu(error, ayrinti: false))")
+        }
+        FirebaseVeri.yaz("giris senaryo girisOku başladı (kalıcı oturum \(vardi ? "vardı, yerelde kapatıldı" : "yoktu"))")
+    }
+
+    /// Öğrenci giriş ekranı açıldıktan sonra bir kez: durum satırları + yazmayan tek çağrı.
+    @MainActor
+    static func girisEkraniAcildi(servis: KimlikServisi) async {
+        guard !calisti else { return }
+        calisti = true
+        let baslangic: Date = Date()
+        let oturumYok: Bool = Auth.auth().currentUser == nil && servis.mevcutOturum == nil
+        let firebaseServisi: Bool = servis is FirebaseKimlikServisi
+        FirebaseVeri.yaz("giris senaryo: öğrenci giriş ekranı açıldı (firebase kimlik servisi \(firebaseServisi), oturum yok \(oturumYok))")
+        let istemci: Bool = FirebaseGoogleGirisi.istemciKimligi != nil
+        let sema: Bool = FirebaseGoogleGirisi.urlSemasiKayitli
+        FirebaseVeri.yaz("giris senaryo: Google istemci kimliği \(istemci ? "var" : "YOK"), REVERSED_CLIENT_ID URL şeması \(sema ? "kayıtlı" : "KAYITLI DEĞİL")")
+        let kayit: GirisEpostaKaydi = await servis.epostaKayitliMi(eposta: denemeEpostasi)
+        FirebaseVeri.yaz("giris senaryo: checkEmailRegistered (deneme adresi) kayıtlı \(kayit.kayitli), uid \(kayit.uid == nil ? "yok" : "VAR"), rol \(kayit.rol ?? "yok")")
+        FirebaseVeri.yaz("giris senaryo girisOku bitti \(FirebaseVeri.ms(baslangic)) ms (sendStudentVerificationCode ve Google girişi çağrılmadı)")
     }
 }
 #endif

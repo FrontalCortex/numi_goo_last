@@ -678,6 +678,19 @@ Ayrıntı `ios/README.md` "Firebase". Kararlar:
 
 ### Aşama F: OTP ve Google girişi, veli onayı
 
+**Durum (29.11.2026): uygulandı (derlenmedi; OTP ve Google girişi elle denenmedi).** Dosyalar `iosApp/Firebase/FirebaseKimlikServisi.swift`
+(OTP, veli onayı, yarım kayıt, şifre sıfırlama, Google'ın belge mantığı), `FirebaseGoogleGirisi.swift` (hesap seçimi, URL),
+`FirebaseTekCihaz.swift` (60 sn yoklama + başka cihaz dinleyicisi); ayrıntı `ios/README.md` "Firebase". Kararlar:
+
+- GoogleSignIn-iOS **8.0.0** (`exactVersion`; Firebase 11.15 ile GTMSessionFetcher 3.x ve AppCheckCore 11.x aralıkları kesişiyor).
+  URL şeması 4.5'teki yöntemle (`info:` → `iosApp/iosApp/Info.plist`, `.gitignore`'da); `GIDClientID` yerine kodda
+  `GIDConfiguration(clientID: FirebaseApp.app()!.options.clientID)`. Sürüm anahtarları `info:` içinde derleme ayarlarına bağlandı.
+- Tek cihaz yoklaması B'de yoktu, bu aşamada eklendi (Android `SessionDeviceManager`; arka planda bırakma, öne dönüşte karar).
+- Apple düğmesi firebase kipinde eskisi gibi hata metni verir (Apple hesabı yok).
+- Otomatik doğrulama planlanandan dar: `emailed: true` denemesi YAPILMADI (gerçek e-posta göndermesin diye). Yerine
+  `-testSenaryo girisOku` (oturumsuz giriş ekranı, Google yapılandırması, yazmayan `checkEmailRegistered`).
+- Yan bulgu: `sendVerificationCodePayload` ortak kodda `lang` içermiyor; Android ekliyor, iOS da ekler.
+
 **Yapılacaklar:**
 
 - `sendStudentVerificationCode`, `verifyLoginCode` / `verifyRegistrationCode` → özel jeton.

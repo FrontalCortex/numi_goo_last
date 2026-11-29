@@ -34,6 +34,16 @@ struct UygulamaKokGorunumu: View {
         }
         .onChange(of: sahneEvresi) { evre in
             yonetici.seriCalismaEkraniniGuncelle(aktif: evre == .active)
+            // Firebase kipi (Aşama F): tek cihaz yoklaması arka planda durur, öne dönünce yeniden denetlenir.
+            if evre == .background {
+                yonetici.firebaseSahnesi(arkaPlanda: true)
+            } else if evre == .active {
+                yonetici.firebaseSahnesi(arkaPlanda: false)
+            }
+        }
+        // Google ile girişin geri dönüş URL'si (Firebase/FirebaseGoogleGirisi.swift; Firebase kipi dışında dokunulmaz).
+        .onOpenURL { url in
+            _ = FirebaseGoogleGirisi.urlIsle(url)
         }
     }
 
@@ -80,7 +90,8 @@ struct UygulamaKokGorunumu: View {
             servis: nesne.kimlikServisi,
             girisYapildi: { nesne.girisYapildi() },
             misafirOlarakDevam: { hedef in nesne.misafirOlarakDevam(hedef) },
-            acilisiAtla: nesne.girisKimligi > 0
+            acilisiAtla: nesne.girisKimligi > 0,
+            acilisBildirimi: { nesne.girisBildiriminiAl() }
         )
         .id(nesne.girisKimligi)
     }

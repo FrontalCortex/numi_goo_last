@@ -46,7 +46,10 @@ import Shared
 // Aşama B'den kalan yazımlar (FirebaseKullaniciKayitServisi üzerinden):
 //   - DEBUG test hesabı girişinde `users/{uid}` yoksa: AuthRules.emailStudentUserData alanları (testHesabiylaGir).
 //   - Tek cihaz kararı "claimAndAllow" ise: SessionDeviceRules.claimUpdate alanları (FirebaseKimlikServisi).
-// Dinleyici çıkışta kaldırılır (hesaptanAyril).
+// Aşama F: tek cihaz yoklaması (60 sn) ve başka cihaz dinleyicisi hesap bağlıyken çalışır (Firebase/FirebaseTekCihaz.swift;
+//   Android SessionDeviceManager.startSessionHeartbeat); arka planda durur ve alan bu cihazdaysa bırakılır, öne dönünce
+//   tek cihaz kararı yeniden verilir (`sahneDegisti`). Giriş/kayıt yolları FirebaseKimlikServisi'nde.
+// Dinleyiciler çıkışta kaldırılır (hesaptanAyril).
 final class FirebaseOrtam {
     static let ortak: FirebaseOrtam = FirebaseOrtam()
 
@@ -82,6 +85,10 @@ final class FirebaseOrtam {
     /// Okumalar bitti mi ve ders ilerlemesi okunabildi mi (DEBUG senaryosu bekler).
     private(set) var okumalarBitti: Bool = false
     private(set) var ilerlemeOkundu: Bool = false
+    /// Aşama F: tek cihaz yoklaması ve başka cihaz dinleyicisi.
+    let tekCihaz: FirebaseTekCihazNobetcisi = FirebaseTekCihazNobetcisi()
+    /// Uygulama arka planda mı (scenePhase .background; öne dönüşte tek cihaz kararı yeniden verilir).
+    private var arkaPlanda: Bool = false
 
     private init() {
         let kayitServisi = FirebaseKullaniciKayitServisi()
@@ -236,6 +243,12 @@ final class FirebaseOrtam {
         FirebaseVeri.yaz("hesap bağlandı uid=\(FirebaseVeri.kisaUid(uid)); okumalar başlıyor")
         yazanlariBagla(uid: uid, yonetici: yonetici)
         cuzdaniDinle(uid: uid, nesil: bu)
+        // Aşama F: tek cihaz yoklaması + başka cihaz dinleyicisi (Android MainActivity.onResume → startSessionHeartbeat).
+        arkaPlanda = false
+        tekCihaz.baskaCihazdaAcildi = { [weak yonetici] in
+            yonetici?.baskaCihazdaOturumAcildi()
+        }
+        tekCihaz.baslat(uid: uid)
         sezonSaati.sunucuSaatiniYenile(tamam: {})
         Task { @MainActor [weak self] in
             await self?.okumalariYap(uid: uid, nesil: bu)
@@ -251,6 +264,7 @@ final class FirebaseOrtam {
     func hesaptanAyril(oturumuKapat: Bool) {
         cuzdanDinleyicisi?.remove()
         cuzdanDinleyicisi = nil
+        tekCihaz.hesaptanAyril()
         if bagliUid != nil {
             FirebaseVeri.yaz("hesaptan ayrıldı; dinleyici kaldırıldı")
         }
@@ -267,6 +281,65 @@ final class FirebaseOrtam {
     @MainActor
     private func gecerli(_ uid: String, _ yakalanan: Int) -> Bool {
         return bagliUid == uid && nesil == yakalanan
+    }
+
+    // MARK: Ön plan / arka plan (Aşama F, tek cihaz)
+
+    /// UygulamaKokGorunumu scenePhase: `.background` → true, `.active` → false (`.inactive` iletilmez).
+    /// Android MainActivity: onPause → stopSessionHeartbeat, onStop → releaseActiveSessionIfOwned,
+    /// onResume → requireLoggedInAndSingleDevice → startSessionHeartbeat.
+    @MainActor
+    func sahneDegisti(arkaPlanda yeni: Bool) {
+        guard let uid = bagliUid else { return }
+        if yeni {
+            guard !arkaPlanda else { return }
+            arkaPlanda = true
+            tekCihaz.durdur()
+            tekCihaz.birak()
+            return
+        }
+        guard arkaPlanda else { return }
+        arkaPlanda = false
+        let bu: Int = nesil
+        Task { @MainActor [weak self] in
+            await self?.oneDonunceDenetle(uid: uid, nesil: bu)
+        }
+    }
+
+    /// Öne dönüş: GirisModeli.tekCihazDenetimi ile aynı karar (SessionDeviceRules.decide). Başka cihaz canlıysa çıkış +
+    /// mesaj, belge yoksa çıkış. Bilinçli fark: belge okunamazsa (ör. çevrimdışı) Android giriş ekranına döner; burada
+    /// kabuk kalır ve yoklama yeniden başlar (dinleyici başka cihazı yine yakalar).
+    @MainActor
+    private func oneDonunceDenetle(uid: String, nesil yakalanan: Int) async {
+        let cihaz: String = GirisYerelDepo().cihazKimligi()
+        let veri: GirisTekCihazVerisi
+        do {
+            veri = try await kimlik.tekCihazVerisi()
+        } catch {
+            guard gecerli(uid, yakalanan), !arkaPlanda else { return }
+            FirebaseVeri.yaz("öne dönüş: tek cihaz okunamadı; yoklama yeniden başlıyor")
+            tekCihaz.baslat(uid: uid)
+            return
+        }
+        guard gecerli(uid, yakalanan), !arkaPlanda else { return }
+        let kutuluZaman: KotlinLong? = veri.sonGuncellemeMs.map { KotlinLong(longLong: $0) }
+        let karar = SessionDeviceRules.shared.decide(
+            isLoggedIn: kimlik.mevcutOturum != nil,
+            userDocExists: veri.belgeVar,
+            activeDeviceId: veri.aktifCihazKimligi,
+            lastUpdatedMs: kutuluZaman,
+            deviceId: cihaz,
+            nowMs: GirisYerelDepo.simdiMs()
+        )
+        FirebaseVeri.yaz("öne dönüş tek cihaz kararı: \(karar.name)")
+        if karar == SessionDeviceRules.Decision.allow || karar == SessionDeviceRules.Decision.claimAndAllow {
+            // baslat hemen sahiplenir (claimAndAllow'un yazımı).
+            tekCihaz.baslat(uid: uid)
+        } else if karar == SessionDeviceRules.Decision.rejectOtherDevice {
+            yonetici?.baskaCihazdaOturumAcildi()
+        } else {
+            yonetici?.cikisYapildi()
+        }
     }
 
     // MARK: Cüzdan (users/{uid} dinleyicisi)
@@ -600,7 +673,8 @@ final class FirebaseOrtam {
         FirebaseVeri.yaz("users belgesi yok; kayıt alanlarıyla oluşturulacak")
         let kurallar = AuthRules.shared
         let kullanici: User? = Auth.auth().currentUser
-        let kullaniciKimligi: String = await benzersizKullaniciKimligi()
+        // Android generateUniqueUserId (Aşama F'den beri kimlik servisinde; Google kaydı da kullanır).
+        let kullaniciKimligi: String = await kimlik.benzersizKullaniciKimligi()
         let eposta: String = kurallar.normalizeEmail(email: kullanici?.email ?? "")
         // Sunucunun kodla kayıttaki kuralı: ad boşsa userId (KullaniciKayitServisi.swift, 1. yol).
         let gorunenAd: String = (kullanici?.displayName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -620,29 +694,6 @@ final class FirebaseOrtam {
             return yeni
         }
         return alanlar
-    }
-
-    /// Android generateUniqueUserId: en çok USER_ID_MAX_ATTEMPTS aday; sorgu hata verirse (öğrencide
-    /// kurallar `userId ==` sorgusunu reddeder) zaman damgalı yedek.
-    @MainActor
-    private func benzersizKullaniciKimligi() async -> String {
-        let azami: Int = Int(AuthRules.shared.USER_ID_MAX_ATTEMPTS)
-        var deneme: Int = 0
-        while deneme < azami {
-            deneme += 1
-            let aday: String = UserIdRules.shared.generateCandidate()
-            do {
-                let kullaniliyor: Bool = try await kayit.kullaniciKimligiKullaniliyorMu(aday)
-                if !kullaniliyor {
-                    FirebaseVeri.yaz("userId benzersiz (deneme \(deneme))")
-                    return aday
-                }
-            } catch {
-                FirebaseVeri.yaz("userId sorgusu HATA \(FirebaseVeri.hataKodu(error, ayrinti: false)); yedek kimlik")
-                break
-            }
-        }
-        return UserIdRules.shared.generateFallback(nowMs: GirisYerelDepo.simdiMs())
     }
     #endif
 }

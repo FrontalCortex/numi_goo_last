@@ -268,6 +268,16 @@ final class GirisModeli: ObservableObject {
 
     /// SplashActivity.checkLoginStatus.
     private func acilisiYonlendir() async {
+        #if DEBUG
+        // Firebase kipi `-testSenaryo girisOku` (Firebase/FirebaseTestSenaryosu.swift): misafir/öğretici dalına
+        // girmeden öğrenci giriş ekranı açılır; senaryo yalnızca yazmayan bir çağrı yapar. Başka kipte etkisiz.
+        if FirebaseTestSenaryosu.girisEkraniZorlanir {
+            baslangicaDon()
+            ac(.ogrenciGiris)
+            await FirebaseTestSenaryosu.girisEkraniAcildi(servis: servis)
+            return
+        }
+        #endif
         let oturumVar: Bool = servis.mevcutOturum != nil
         // Android burada ağ durumuna da bakar (isOnline → OFFLINE_MAIN: ana ekran çevrimdışı
         // ekranını gösterir); ağ izleme iOS'ta henüz yok, çevrimiçi sayılır.

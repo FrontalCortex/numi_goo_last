@@ -402,6 +402,34 @@ final class UygulamaYoneticisi: ObservableObject {
         asama = .giris
     }
 
+    // MARK: Tek cihaz (Firebase kipi, Aşama F)
+
+    /// Giriş akışı açılınca bir kez gösterilecek bildirim (başka cihazda oturum açıldı).
+    private var bekleyenGirisBildirimi: String? = nil
+
+    /// Firebase/FirebaseTekCihaz.swift: oturum başka cihazda açıldı. Android SessionDeviceManager dinleyicisi:
+    /// yoklama durur, signOut, "Bir kaç dakika sonra tekrar dene." ve giriş ekranı (LoginStartActivity).
+    @MainActor
+    func baskaCihazdaOturumAcildi() {
+        YonetimGunlugu.yaz("oturum baska cihazda acildi -> cikis")
+        bekleyenGirisBildirimi = SessionDeviceRules.shared.MESSAGE_TRY_AGAIN_LATER
+        cikisYapildi()
+    }
+
+    /// GirisAkisi açılışta okur; bildirim bir kez gösterilir.
+    func girisBildiriminiAl() -> String? {
+        let metin: String? = bekleyenGirisBildirimi
+        bekleyenGirisBildirimi = nil
+        return metin
+    }
+
+    /// UygulamaKokGorunumu scenePhase: yalnızca Firebase kipinde iletilir (sahte ve galeri kiplerinde hiçbir şey yapmaz).
+    @MainActor
+    func firebaseSahnesi(arkaPlanda: Bool) {
+        guard !ornekKipi && UygulamaOrtami.secili == .firebase else { return }
+        FirebaseOrtam.ortak.sahneDegisti(arkaPlanda: arkaPlanda)
+    }
+
     // MARK: Katman yığını
 
     func ac(_ ekran: YonetimEkrani) {
