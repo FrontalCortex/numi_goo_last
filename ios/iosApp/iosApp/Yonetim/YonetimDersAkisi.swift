@@ -217,6 +217,11 @@ extension UygulamaYoneticisi {
             girdi.ikiYildizEsigi = max(1, ilerleme.ikiYildizEsigi(sira: baglam.sira, puanTavani: girdi.puanTavani))
             ilerleme.sandikRekorunuIsle(sira: baglam.sira, toplamPuan: baglam.toplamPuan)
         }
+        if girdi.tur == .sandikSonucu || girdi.tur == .dersBasarili {
+            // Android LessonMilestones.recordChestRun: ChestResult.record (sandık sonucu) ve Part 4–5 kör sandığın geçiş
+            // dalı (LessonResult). Yalnızca Firebase kipinde yazar (dinleyici); sandık öğesi değilse hiçbir şey yapmaz.
+            ilerleme.sandikKosusunuBildir(sira: baglam.sira, basariOrani: baglam.basariOrani, sure: girdi.sure)
+        }
         if girdi.tur == .dersBasarisiz || girdi.tur == .sandikBasarisiz {
             // Android LessonResultFalse.onViewCreated → LessonSuccessRateRepository.recordFail (yalnızca Firebase kipinde yazar).
             ilerleme.basarisizligiKaydet(sira: baglam.sira, basariOrani: baglam.basariOrani)

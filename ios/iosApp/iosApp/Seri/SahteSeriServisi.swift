@@ -129,7 +129,27 @@ final class SahteSeriServisi: SeriServisi {
         if onceki != nil && acikDersEkrani == nil && ayarlar.dersSonuEkSaniye > 0 && !firebaseKipi {
             izleyici.addSecondsForDebug(seconds: Int32(ayarlar.dersSonuEkSaniye))
         }
+        // Firebase kipi (Aşama C2): öğrenme süresi görevi (Android AbacusFragment / BlindingLessonFragment / TutorialFragment
+        // onResume → startLearningSessionTracking, onPause → MissionsProgressStore.recordLearningDurationMs).
+        if let dinleyici = ogrenmeSuresiDinleyicisi {
+            let simdi: Date = Date()
+            if onceki == nil && acikDersEkrani != nil {
+                ogrenmeBaslangici = simdi
+            } else if onceki != nil && acikDersEkrani == nil, let baslangic = ogrenmeBaslangici {
+                ogrenmeBaslangici = nil
+                let gecen: Int64 = Int64(simdi.timeIntervalSince(baslangic) * 1000.0)
+                if gecen > 0 {
+                    dinleyici(gecen)
+                }
+            }
+        } else {
+            ogrenmeBaslangici = nil
+        }
     }
+
+    /// Firebase kipi (Aşama C2): ders ekranı kapanınca geçen süre (ms) görev deposuna (FirebaseOrtam bağlar). Sahte kipte nil.
+    var ogrenmeSuresiDinleyicisi: ((Int64) -> Void)? = nil
+    private var ogrenmeBaslangici: Date? = nil
 
     // MARK: Eşitleme
 
@@ -266,6 +286,11 @@ final class SahteSeriServisi: SeriServisi {
             tamam(SeriIslemSonucu(basarili: false, mesaj: Metin.al("ui_odulu_almak_icin_giris_yapman_gerekiyor")))
             return
         }
+        // Firebase kipi (Aşama C2): gerçek `claimStreakReward {milestone}` (Android StreakSyncService.claimReward).
+        if UygulamaOrtami.secili == .firebase {
+            firebaseOduluTopla(govde: StreakSync.shared.milestonePayload(milestone: Int32(tas)), kilometreTasi: tas, tamam: tamam)
+            return
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + ayarlar.gecikmeSaniye) { [weak self] in
             guard let self = self else { return }
             let sonuc: StreakClaimResult = self.sunucu.claimMilestone(milestone: Int32(tas))
@@ -283,6 +308,11 @@ final class SahteSeriServisi: SeriServisi {
     func meydanOkumaOdulunuTopla(tamam: @escaping (SeriIslemSonucu) -> Void) {
         if bagliUid == nil {
             tamam(SeriIslemSonucu(basarili: false, mesaj: Metin.al("ui_odulu_almak_icin_giris_yapman_gerekiyor")))
+            return
+        }
+        // Firebase kipi (Aşama C2): gerçek `claimStreakReward {kind: "challenge"}` (Android claimChallengeReward).
+        if UygulamaOrtami.secili == .firebase {
+            firebaseOduluTopla(govde: StreakSync.shared.challengePayload(), kilometreTasi: nil, tamam: tamam)
             return
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + ayarlar.gecikmeSaniye) { [weak self] in
@@ -339,6 +369,11 @@ final class SahteSeriServisi: SeriServisi {
             tamam(false, Metin.al("ui_seri_dondurma_almak_icin_giris_yapman"), nil)
             return
         }
+        // Firebase kipi (Aşama C2): gerçek `buyStreakFreeze {today}` (Android StreakSyncService.buyFreeze).
+        if UygulamaOrtami.secili == .firebase {
+            firebaseDondurmaAl(tamam: tamam)
+            return
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + ayarlar.gecikmeSaniye) { [weak self] in
             guard let self = self else { return }
             let bugun: String = StreakDays.shared.dayId(clock: self.saat, offsetDays: 0)
@@ -354,6 +389,96 @@ final class SahteSeriServisi: SeriServisi {
             tamam(true, nil, self.cuzdan.cuzdan.altin)
             self.bildir()
         }
+    }
+
+    // MARK: Firebase kipi: ödül ve dondurma (Aşama C2)
+
+    /// Gerçek callable çağrısı (Firebase/FirebaseC2Servisleri.swift → FirebaseSeriCagrisi). Parametreler: ad, gövde,
+    /// sonuç (yanıt; hata olursa nil + Functions hata kodu adı + sunucu iletisi). Sahte kipte ve galeride hep nil.
+    var gercekCagirici: ((String, [String: Any], @escaping ([String: Any]?, String?, String?) -> Void) -> Void)? = nil
+
+    /// Android StreakSyncService.claim (:388-420): yanıttaki sayılar (yoksa 0) okunur; kilometre taşında
+    /// markMilestoneClaimed, meydan okumada markChallengeClaimed (sunucunun `challengeDays`'i). Ödülü sunucu
+    /// bakiyeye yazar; yanıttaki `keys` / `currency` cüzdana konur (dinleyici de aynı değeri getirir).
+    private func firebaseOduluTopla(govde: [String: Any], kilometreTasi: Int?, tamam: @escaping (SeriIslemSonucu) -> Void) {
+        guard let cagir = gercekCagirici else {
+            tamam(SeriIslemSonucu(basarili: false, mesaj: SahteSeriServisi.cagriHataMetni(nil, nil, "ui_odul_alinamadi")))
+            return
+        }
+        cagir("claimStreakReward", govde) { [weak self] (yanit: [String: Any]?, kod: String?, ileti: String?) in
+            guard let self = self else { return }
+            guard let veri = yanit else {
+                tamam(SeriIslemSonucu(basarili: false, mesaj: SahteSeriServisi.cagriHataMetni(kod, ileti, "ui_odul_alinamadi")))
+                return
+            }
+            let sonuc = StreakClaimResult(
+                error: nil,
+                milestone: SahteSeriServisi.sayi(veri["milestone"]),
+                challengeDays: SahteSeriServisi.sayi(veri["challengeDays"]),
+                rewardKeys: SahteSeriServisi.sayi(veri["rewardKeys"]),
+                rewardGold: SahteSeriServisi.sayi(veri["rewardGold"])
+            )
+            if let tas = kilometreTasi {
+                StreakSync.shared.onMilestoneClaimed(repo: self.depo, milestone: Int32(tas))
+            } else {
+                StreakSync.shared.onChallengeClaimed(repo: self.depo, serverChallengeDays: sonuc.challengeDays)
+            }
+            self.sunucuBakiyesiniYaz(veri)
+            tamam(SeriIslemSonucu(basarili: true, mesaj: SahteSeriServisi.kazanildiMetni(sonuc)))
+            self.bildir()
+        }
+    }
+
+    /// Android StreakSyncService.buyFreeze (:272-315): `currency` ve `freezes` sayı değilse "satın alınamadı";
+    /// başarıda markFreezePurchased(freezes, freezeDay) ve altın önbelleği (cacheCurrency).
+    private func firebaseDondurmaAl(tamam: @escaping (_ basarili: Bool, _ mesaj: String?, _ yeniAltin: Int?) -> Void) {
+        guard let cagir = gercekCagirici else {
+            tamam(false, SahteSeriServisi.cagriHataMetni(nil, nil, "ui_satin_alinamadi"), nil)
+            return
+        }
+        cagir("buyStreakFreeze", StreakSync.shared.freezePayload(clock: saat)) { [weak self] (yanit: [String: Any]?, kod: String?, ileti: String?) in
+            guard let self = self else { return }
+            guard let veri = yanit else {
+                tamam(false, SahteSeriServisi.cagriHataMetni(kod, ileti, "ui_satin_alinamadi"), nil)
+                return
+            }
+            guard let altin = veri["currency"] as? NSNumber, let dondurma = veri["freezes"] as? NSNumber else {
+                tamam(false, SahteSeriServisi.cagriHataMetni("internal", nil, "ui_satin_alinamadi"), nil)
+                return
+            }
+            let gun: String = (veri["freezeDay"] as? String) ?? ""
+            StreakSync.shared.onFreezeBought(repo: self.depo, freezes: dondurma.int32Value, freezeDay: gun)
+            self.sunucuBakiyesiniYaz(veri)
+            tamam(true, nil, altin.intValue)
+            self.bildir()
+        }
+    }
+
+    private static func sayi(_ deger: Any?) -> Int32 {
+        return Int32((deger as? NSNumber)?.intValue ?? 0)
+    }
+
+    /// Yanıttaki `currency` / `keys` (varsa) bellekteki cüzdana.
+    private func sunucuBakiyesiniYaz(_ veri: [String: Any]) {
+        var yeni: MagazaCuzdan = cuzdan.cuzdan
+        if let altin = veri["currency"] as? NSNumber {
+            yeni.altin = altin.intValue
+        }
+        if let anahtar = veri["keys"] as? NSNumber {
+            yeni.anahtar = anahtar.intValue
+        }
+        cuzdan.hesabinCuzdaniniYukle(yeni)
+    }
+
+    /// Android callErrorMessage (:355-373): Functions hata kodu adı (nil = Functions dışı hata) → metin.
+    private static func cagriHataMetni(_ kod: String?, _ ileti: String?, _ olmadiAnahtari: String) -> String {
+        let metin: StreakErrorText = StreakScreenLogic.shared.errorText(
+            code: kod,
+            serverMessage: ileti,
+            failedKey: olmadiAnahtari,
+            turkish: Metin.dil == "tr"
+        )
+        return SeriMetin.hata(metin)
     }
 
     // MARK: Dinleyiciler

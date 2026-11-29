@@ -55,11 +55,21 @@ final class SahteRozetKazanimServisi: RozetKazanimServisi {
 
     private let kopru: KupaEkranKoprusu = KupaEkranKoprusu.shared
 
+    /// Firebase kipi (Aşama C2): doluysa sayaçlar `users/{uid}/badgeProgress/state` transaction'ıyla artar
+    /// (Firebase/FirebaseC2Servisleri.swift → FirebaseRozetYazici; Android BadgeProgressFirestore). Sahte kipte nil.
+    var gercekArtirici: ((RozetKazanimGirdisi, @escaping ([String]) -> Void) -> Void)? = nil
+    /// Firebase kipi (Aşama C2): kupa rozeti eşitlemesi (Android sync{Dino,…}ProgressAndDetectLevelUp). Sahte kipte nil.
+    var gercekKupaEsitleyici: ((BadgeAnimMode, Int, @escaping ([String]) -> Void) -> Void)? = nil
+
     func sayaclariArtir(_ girdi: RozetKazanimGirdisi, tamam: @escaping ([String]) -> Void) {
         if girdi.bosMu {
             DispatchQueue.main.async {
                 tamam([])
             }
+            return
+        }
+        if let gercek = gercekArtirici {
+            gercek(girdi, tamam)
             return
         }
         let depo: SahteKupaRozetDeposu? = KupaOrtami.sahte.rozetDeposu as? SahteKupaRozetDeposu
@@ -119,6 +129,10 @@ final class SahteRozetKazanimServisi: RozetKazanimServisi {
             DispatchQueue.main.async {
                 tamam([])
             }
+            return
+        }
+        if let gercek = gercekKupaEsitleyici {
+            gercek(mod, yeniSkor, tamam)
             return
         }
         let depo: SahteKupaRozetDeposu? = KupaOrtami.sahte.rozetDeposu as? SahteKupaRozetDeposu

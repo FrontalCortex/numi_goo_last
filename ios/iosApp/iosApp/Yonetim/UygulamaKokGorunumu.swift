@@ -130,7 +130,11 @@ struct YonetimKatmanGorunumu: View {
         case .rozetDetay(let modAdi):
             RozetDetayEkrani(modAdi: modAdi, kapat: { kapat() })
         case .liderTablosu(let partId, let dersAnahtari, let baslik):
-            KupaLiderTablosuEkrani(partId: partId, dersAnahtari: dersAnahtari, dersBasligi: baslik, kapat: { kapat() })
+            // Kupa depoları uygulamanın ortamından (Firebase kipinde lider tablosu canlıdan okunur; sahte kipte aynı örnek depo).
+            KupaLiderTablosuEkrani(
+                partId: partId, dersAnahtari: dersAnahtari, dersBasligi: baslik, kapat: { kapat() },
+                ortam: SahteOrtam.ortak.kupa
+            )
         case .ogretici(let hedef):
             ogretici(hedef)
         case .seri(let tur):
@@ -317,7 +321,9 @@ struct YonetimKatmanGorunumu: View {
             alan: secim.alan,
             baslik: secim.baslik,
             animasyonDosyasi: secim.animasyonDosyasi,
-            kapat: { nesne.kapat(no) }
+            kapat: { nesne.kapat(no) },
+            // Firebase kipinde geçmiş `users/{uid}/cupHistory`'den (sahte kipte aynı örnek depo).
+            ortam: SahteOrtam.ortak.kupa
         )
     }
 

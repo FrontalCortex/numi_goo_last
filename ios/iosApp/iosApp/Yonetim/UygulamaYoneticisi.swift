@@ -534,8 +534,9 @@ final class UygulamaYoneticisi: ObservableObject {
     /// NewChestFragment.newInstance(RARE)).
     func gunlukSoruOdulunuAc(_ istek: GunlukSoruOdulIstegi) {
         let kapandi: () -> Void = istek.kapandi
-        // Günlük soru Firebase kipinde hâlâ sahte (Aşama C dışında): ödül sandığı da bellekte açılır.
-        let girdi = SandikGirdisi(baslangicNadirligi: istek.nadirlik, bellekte: true)
+        // Aşama C2: günlük soru Firebase kipinde gerçek; ödül sandığı `openChest {startRarity: RARE}` (Android
+        // TasksFragment.startDailyQuestionRewardFlow → NewChestFragment). Sahte kipte `bellekte` etkisizdir.
+        let girdi = SandikGirdisi(baslangicNadirligi: istek.nadirlik, bellekte: false)
         ac(.sandik(girdi, kapandi: { _ in kapandi() }))
     }
 

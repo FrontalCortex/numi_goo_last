@@ -35,6 +35,17 @@ final class YonetimIlerlemeDeposu: HaritaIlerlemeKaynagi {
     /// Firebase kipi: başarısız ders sonucu (Android LessonResultFalse.onViewCreated → recordFail).
     var basarisizlikDinleyicisi: ((LessonResultFalseLogic.FailRecord) -> Void)? = nil
 
+    /// Firebase kipi (Aşama C2): bitmiş sandık tekrar oynandı (Android ChestResult continue, `shouldSkipChest` dalı).
+    /// Parametreler: kısım, rekor kırıldı mı (ChestResult.record), ortak kodun tekrar sonucu (yıldız kazancı, karate).
+    var tekrarSandikDinleyicisi: ((Int32, Bool, ChestResultLogic.ReplayResult) -> Void)? = nil
+
+    /// Firebase kipi (Aşama C2): sandık dersinin bir geçen koşusu (Android LessonMilestones.recordChestRun).
+    /// Parametreler: kısım, kalıcı kimlik, başarı yüzdesi, süre metni ("0:52").
+    var sandikKosusuDinleyicisi: ((Int32, String, Float, String) -> Void)? = nil
+
+    /// ChestResult.record() rekor kırma bayrağı, devam düğmesine kadar (Android shouldIncrementChestRecordBreakMission).
+    private var bekleyenRekorKirma: Bool = false
+
     init() {}
 
     // MARK: HaritaIlerlemeKaynagi
@@ -179,8 +190,16 @@ final class YonetimIlerlemeDeposu: HaritaIlerlemeKaynagi {
     /// Android: ChestResult.record() — ekran açılırken rekor alanları yerinde güncellenir.
     func sandikRekorunuIsle(sira: Int32, toplamPuan: Int) {
         guard let oge = dersOgesi(sira: sira) else { return }
-        _ = ChestResultLogic.shared.record(lessonItem: oge, toplamPuan: Int32(toplamPuan), season: sezon)
+        bekleyenRekorKirma = ChestResultLogic.shared.record(lessonItem: oge, toplamPuan: Int32(toplamPuan), season: sezon)
         bellektenAl()
+    }
+
+    /// Android ChestResult.record → LessonMilestones.recordChestRun (Part 1–3, 6) ve BlindingLessonFragment'ın geçiş dalı
+    /// (Part 4–5): yalnızca sandık öğesinde ve dinleyici varsa (Firebase kipi). Kısım/eşik kuralı dinleyicide.
+    func sandikKosusunuBildir(sira: Int32, basariOrani: Float, sure: String) {
+        guard let dinleyici = sandikKosusuDinleyicisi, let oge = dersOgesi(sira: sira),
+              oge.type == LessonItem.companion.TYPE_CHEST else { return }
+        dinleyici(aktifPart, oge.stableId, basariOrani, sure)
     }
 
     /// Android: ChestResult "Devam et" — zaten bitmiş sandık tekrar oynandıysa ödül ekranı atlanır.
@@ -191,8 +210,11 @@ final class YonetimIlerlemeDeposu: HaritaIlerlemeKaynagi {
 
     /// Android: ChestResult.continueFragment'ın tekrar oynama dalı (rekor ve yıldız görseli).
     func tekrarSandiginiIsle(sira: Int32, toplamPuan: Int) {
-        _ = ChestResultLogic.shared.replayFinishedChest(idx: sira, toplamPuan: Int32(toplamPuan), season: sezon)
+        let sonuc = ChestResultLogic.shared.replayFinishedChest(idx: sira, toplamPuan: Int32(toplamPuan), season: sezon)
         bellektenAl()
+        let rekor: Bool = bekleyenRekorKirma
+        bekleyenRekorKirma = false
+        tekrarSandikDinleyicisi?(aktifPart, rekor, sonuc)
     }
 
     // MARK: Ders sonucu (LessonResult) ve ödül (ChestFragment)

@@ -57,8 +57,9 @@ extension UygulamaYoneticisi {
     func sobiTestBitti(_ bitis: SobiTestBitis, katman: Int) {
         switch bitis {
         case .sandik:
-            // Sobi testi Firebase kipinde hâlâ sahte (Aşama D): sandık bellekte açılır.
-            let girdi = SandikGirdisi(baslangicNadirligi: "COMMON", bellekte: true)
+            // Aşama C2: Firebase kipinde Sobi testi sandığı `openChest {startRarity: COMMON}` (Android
+            // HomeworkPlayerFragment.openSobiChest → NewChestFragment, varsayılan COMMON). Sahte kipte `bellekte` etkisizdir.
+            let girdi = SandikGirdisi(baslangicNadirligi: "COMMON", bellekte: false)
             degistir(katman, .sandik(girdi, kapandi: { _ in
                 SobiTestOrtak.dugme.yenile(balonla: false)
             }))

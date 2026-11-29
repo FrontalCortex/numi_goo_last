@@ -57,3 +57,6 @@
 /* Cup path digit choice: hard-coded Turkish on Android (TasksFragment, "Rastgele" / "$it Basamak"). */
 "ios_kupa_rastgele" = "Random";
 "ios_kupa_basamak" = "%1$d-digit";
+
+/* Firebase mode: StoreKit is not connected; purchase buttons show this without writing anything. */
+"ios_firebase_satin_alma_hazir_degil" = "Purchases are not ready yet.";

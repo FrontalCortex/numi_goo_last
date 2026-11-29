@@ -19,7 +19,9 @@ import Foundation
 //                                       (Firebase/FirebaseTestSenaryosu.swift).
 //   `-testSenaryo sobiOku`            → Aşama D: yalnızca ücretsiz, yazmayan Sobi okumaları (sobiBalance kapalı).
 //   `-testSenaryo sobiMesaj`          → Aşama D: tek Sobi mesajı (kredi harcar; yalnızca kullanıcı onayıyla).
-//   `-ekranSekme sobi`                → kabuk Sobi sekmesiyle açılır (Kabuk/AnaKabuk.swift).
+//   `-testSenaryo oku2`               → Aşama C2: yalnızca okuyan yeni yollar (kupa geçmişi, lider tablosu, günlük soru,
+//                                       publicProfiles, avatar); C2'nin yazan yolları her senaryo açılışında kapalı.
+//   `-ekranSekme sobi` / `profil`     → kabuk Sobi / profil sekmesiyle açılır (Kabuk/AnaKabuk.swift).
 // Aşama D: Sobi sohbeti, Sobi testi (recordSobiLevels, startSobiExtraTest), Sobi analizi (recordRuleTally,
 // startSobiExample) ve Sobi bakiyesi bu kipte gerçek (Firebase/FirebaseSobiServisleri.swift).
 //   `-firebaseDeneme`                → ayrıca Aşama A denemesi (giriş → belge okuma → getSeasonInfo → ÇIKIŞ);

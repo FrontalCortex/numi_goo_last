@@ -92,15 +92,27 @@ Android'de var, iOS'ta yok:
 
 - **Firebase:** argümansız açılışta (sahte kip) hepsi; `-ortam firebase` kipinde yalnızca "Firebase" bölümünde sayılanlar gerçek. Bildirimler (APNs), Analytics (öğretici ölçümü `OgreticiOlcumServisi`'nde: gerçek servis `Analytics.logEvent(ad, parameters:)` tek satır; öğretici sonu anketinin metni `OgreticiAnketServisi`: `questionPanelTutorial/{part}/{ders}/question3/text/{uid}`).
 - **Sobi sohbeti sunucusu** (`sobiChat`, `sobiSessions`, `sobiBalance`, `sobiFeedback`): sahte kipte `SahteSobiSohbetServisi`; `-ortam firebase` kipinde gerçek (Aşama D, derlenmedi). Ölçüm (Analytics) iki kipte de sahte, olaylar günlüğe yazılıyor.
-- **StoreKit** (satın almalar; plan ekranındaki App Store öğeleri yalnızca arayüz).
-- **Reklam.**
+- **StoreKit** (satın almalar; plan ekranındaki App Store öğeleri yalnızca arayüz). `-ortam firebase` kipinde satın alma ve geri yükleme düğmeleri "Satın alma henüz hazır değil" der, hiçbir şey vermez.
+- **Reklam.** `-ortam firebase` kipinde ödüllü reklam "Yakında" der (reklamla can / reklam sandığı başlamaz).
 - **Sesli okuma.**
 
 Hepsi protokol + `Sahte…` uygulaması olarak duruyor; gerçek bağlantı için bkz. "Verilen kararlar".
 
-### Firebase (Aşama A ve B doğrulandı; Aşama C ve D uygulandı, derlenmedi)
+### Firebase (Aşama A–D doğrulandı; Aşama C2 uygulandı, derlenmedi)
 
-Plan: `docs/FIREBASE_BAGLANTI_PLANI.md`, bölüm 7. Aşama A ve B 31–32. derlemelerde doğrulandı. Aşama C ve D 29.11.2026'da yazıldı, henüz Codemagic'te derlenmedi.
+Plan: `docs/FIREBASE_BAGLANTI_PLANI.md`, bölüm 7. Aşama A–C 31–33. derlemelerde doğrulandı, Aşama D derlendi. Aşama C2 29.11.2026'da yazıldı, henüz Codemagic'te derlenmedi.
+
+**Aşama C2 (Aşama C'den sonra bellekte kalanlar), `iosApp/Firebase/FirebaseC2Servisleri.swift`, `FirebaseProfilDeposu.swift`:** yalnızca `-ortam firebase` kipinde; galeri ve sahte kip değişmedi (gerçek çağrılar yine girişte sahte servislere takılır, çıkışta sökülür). Android'e birebir:
+
+- **Rozet sayaçları:** `users/{uid}/badgeProgress/state` istemci transaction'ı (sunucu değil; kurallar :275-378 sahibine açık, sayaç başına en çok +10, kupa sayaçları `max_*` tepesini aşamaz): ders/sandık ödülü, tekrar oynanan sandık ve günlük soru ödülü `computeIncrementBadgeProgressTransaction` → `set(merge)`; kupa dersi sonrası `computeCupBadgeProgressSync` (yeni puan tepeden büyükse). Kutlama kuyruğu ortak koddan; Rozetler ekranının bellek belgesi yazılanla güncellenir.
+- **Kupa geçmişi ve lider tablosu (yalnızca okuma):** `users/{uid}/cupHistory` (`documentId() >= …`), güncel skor `cupWayProgress/progress`; ders lider tablosu `lessonLeaderboards/part_{p}_lesson_{id}_season_{s}/entries` `orderBy(recordScore, DESC).limit(100)` canlı dinleme + avatarlar `publicProfiles` `whereIn` (30'luk). `submitLeaderboardScore` KAPALI kaldı.
+- **Günlük soru:** `users/{uid}/dailyQuestion/current` (dönem geçerliyse okunur, değilse kısım 1–3'ün bulut ilerlemesinden kurulup `set` edilir), `rewardClaimed` merge, `pendingContinueSlotIndex` merge/silme, `solvedCount` transaction, küresel başarı oranı `successRate/dailyQuestionSuccessRate/generatorForPart{N}Chest/{ünite}` (okuma + transaction). Anahtarla devam `updateUserWallet {keys: -1, reason: spend}`; ödül: olta rozeti + `openChest {startRarity: RARE}`.
+- **Can:** anahtarla can `buyEnergyWithKeys` (gövde boş; `energyFullTime` → `adoptServerFullTime`, `keys` cüzdana; `resource-exhausted` → günlük sınır).
+- **Seri:** `buyStreakFreeze {today}` ve `claimStreakReward` (`{milestone}` ya da `{kind: "challenge"}`; plan tablosundaki "`kind, milestone`" birlikte değil). Hata metni Android `callErrorMessage` (StreakScreenLogic.errorText).
+- **Ders sonu:** öğrenme süresi görevi (ders/kör ders/öğretici ekranı önde kaldığı süre → `recordLearningDurationMs`; sandıkta `applyPendingLearningMinutes`), tekrar oynanan sandık (rekor kırma ve yıldız kazancı görevleri, karate/kasırga(kısım 4)/yanardağ(8) rozeti), sandık süresi `lessonMilestones/{p}_{id}.chest {firstSec, firstAtMs, bestSec, bestAtMs}` (kural yeni ortak `ders/LessonMilestoneRules.kt`, Android LessonMilestones kopyası; %80 eşiği, kısım 1–6). Sobi testi sandığı `openChest {startRarity: COMMON}`.
+- **Profil** (`FirebaseProfilDeposu`): kendi profili `users/{uid}`, başkası `publicProfiles/{uid}`; toplam süre `totalTimeSpent`, en uzun seri, takipçi/takip sayıları belgeden; tamamlama yüzdesi `lessonProgress/{1…6}/items` + `calculateGlobalCompletionPercentage`; rozet/kupa belgeleri canlıdan (eksik rozet varsayılanları merge); boncuk önizlemesi `abacusCustomization/state.previewBeadType`; avatar `users/{uid}.avatarConfig` update; takip/bırakma tek batch (`followers` + `following`, `userId, name, followedAt`); arkadaş arama `publicProfiles` `name`/`userId` önek sorguları + `startAfter`; ad Auth `displayName` + `users.name`; parola `updatePassword`. **Hesap silme:** Android'de callable YOK; `AccountDeletionHelper` sırası istemcide (karşı taraf takip kayıtları, alt koleksiyonlar, `users/{uid}`, Auth kaydı), sunucu `cleanupUserOnDelete`. DEBUG test senaryosunda hiçbir zaman çalışmaz.
+- **Bilerek kapatılanlar:** mağaza satın almaları ve geri yükleme (StoreKit yok: "Satın alma henüz hazır değil", canlıya da belleğe de bir şey verilmez; ücretsiz deneme gösterilmez), ödüllü reklam ("Yakında"; reklamla can `claimAdEnergy` ve reklam sandığı hiç başlamaz).
+- **Otomatik doğrulama (DEBUG):** `-testSenaryo oku2 -ekranSekme profil` — okumalardan sonra yalnızca okuyan yeni yollar (kupa geçmişi, lider tablosu, günlük soru durumu oluşturmasız, kendi publicProfiles belgesi, avatar); satırlar `[sorobit] firebase oku2 …`. Herhangi bir `-testSenaryo` açılışında C2'nin YAZAN yollarının hepsi kapalı (günlüğe "atlandı"; `ders1`'in rozet sayaçları dahil). Codemagic `build/firebase-oku2.log`, `build/ekran-firebase-profil.png` (25 sn).
 
 **Aşama D (Sobi), `iosApp/Firebase/FirebaseSobiServisleri.swift`:** yalnızca `-ortam firebase` kipinde; galeri ve sahte kip değişmedi. İstek/yanıt alanları `functions/` ve Android ile birebir (dosya başında satır dayanaklarıyla).
 
@@ -125,7 +137,7 @@ Plan: `docs/FIREBASE_BAGLANTI_PLANI.md`, bölüm 7. Aşama A ve B 31–32. derle
 - **Özelleştirme:** `FirebaseSahiplikServisi` — `users/{uid}/haveBead/{tip}` (`count`, `purchasedAt`; `colorFeatureActive`), `haveFrame/{tip}` (`purchasedAt`; `colorFeatureActive`), `abacusCustomization/state` (ortak `customizationData` + `updatedAt`); hepsi merge, zaman alanları `Timestamp`.
 - **Lider tablosu: KAPALI.** `submitLeaderboardScore` kodu yazıldı (`FirebaseIlerlemeYazici.submitBestIfNeeded`) ama `FirebaseAyar.liderTablosuGonder = false`: test hesabının skoru gerçek kullanıcıların tablosuna satır eklemesin. **Açmak kullanıcı onayı ister** (tek satır, `Firebase/FirebaseYazim.swift`).
 - **Otomatik doğrulama (DEBUG):** `-testSenaryo ders1` — okumalardan sonra kısım 1'in ilk dersinin sonuç akışı arayüze dokunmadan gerçek kod yolundan geçer (can → `abakusDersiBitti` → `sonucDevam` → yazımlar → sandık ekranı/openChest → `submitStreakDay`); her adım `[sorobit] firebase senaryo …`. Tekrar çalışınca Android'deki gibi sıradaki adım/tekrar oynama işlenir. Codemagic önce senaryo açılışını (40 sn, `build/firebase-senaryo.log`, `build/ekran-firebase-senaryo.png`), sonra senaryosuz açılışı (`build/firebase-deneme.log`, `build/ekran-firebase.png`; harita yazılan ilerlemeyi göstermeli) yapar.
-- **Firebase kipinde hâlâ bellekte:** rozet sayaçları (`badgeProgress/state` yazımı ve kupa rozeti eşitlemesi), kupa geçmişi okuma ve lider tablosu okuma, günlük soru, öğrenme süresi görev sayacı, sandık süresi (`lessonMilestones.chest`), sandık rekor/yıldız görevleri tekrar oynamada (ChestResult), mağaza ödemeleri ve anahtarla can (`buyEnergyWithKeys`), reklamla can, seri dondurma ve seri ödülleri (`buyStreakFreeze`, `claimStreakReward`), profil ayrıntıları, Sobi testi sandığı, Sobi'nin sesli okuması, kural motoru mesajlarının oyu (`sobiFeedback` `local`; iOS'ta zaten yok), öğretici anketi, Analytics. (Sobi sohbeti, bakiye, test ve analiz çağrıları Aşama D'de gerçek oldu.)
+- **Firebase kipinde hâlâ bellekte / yazılmayan (Aşama C2 sonrası):** mağaza ödemeleri (StoreKit; kapalı), ödüllü reklam (kapalı), toplam süre YAZIMI (`totalTimeSpent` / `dailyTimeSpent`; iOS'ta TimeTracker yok, profil yalnızca okur, bekleyen süre 0), geri bildirim (`feedback` add; kapsam dışı, yazılmaz), lider tablosu skor gönderimi (KAPALI), `lessonMilestones.sampleOp` (iOS ders ekranları örnek işlem tutmuyor), kırık kalp ve kart animasyonu durumu (Android'de de cihazda; burada bellekte), Sobi'nin sesli okuması, kural motoru mesajlarının oyu (`sobiFeedback` `local`; iOS'ta yok), öğretici anketi, Analytics. (Rozet, kupa geçmişi, lider tablosu okuma, günlük soru, anahtarla can, seri ödülü/dondurma, öğrenme süresi, sandık süresi, tekrar sandığı, Sobi testi sandığı ve profil Aşama C2'de gerçek oldu.)
 
 **Aşama B (okuyan servisler ve hesap belgesi), `iosApp/Firebase/`:**
 
@@ -194,7 +206,7 @@ Doğrulama: özgün Android dosyası JVM'de referans olarak derlenip 231 durum �
 
 Paket başlıklarındaki test sayıları JVM'de, 27.11.2026 eşitlemesinden sonraki değerlerdir (o günkü toplam 926; `baglanti` 44, `dersadim` 34, `matematik` 66, kök 1 ile birlikte). `seri/` ve `sobianaliz/` paketlerinin testleri bu başlıklarda sayılmadı; güncel toplam yukarıdaki "Ortak kod" bölümündedir.
 
-### `ders` — ders kataloğu ve ilerleme (190 test)
+### `ders` — ders kataloğu ve ilerleme (195 test)
 
 | Ortak dosya | Android kaynağı |
 |---|---|
@@ -209,6 +221,7 @@ Paket başlıklarındaki test sayıları JVM'de, 27.11.2026 eşitlemesinden sonr
 | `LessonResultLogic.kt` | `LessonResult.kt`, `LessonResultFalse.kt`, `ChestResult.kt` hesapları |
 | `LessonAdapterLogic.kt` | `LessonAdapter.kt`, `RaceAdapter.kt` — alt panel durumu, enerji kararı, açılacak ekran |
 | `MapFragmentLogic.kt` | `MapFragment.kt` (sabit başlık, `resolveLessonOperationsId`), `MarathonGuideStore.kt` uygunluk kuralı |
+| `LessonMilestoneRules.kt` | `LessonMilestones.kt` → `LessonMilestoneRules` sandık süresi kısmı (`ChestTimes`, `chestUpdate`, %80 eşiği; `sampleOp` yok) |
 
 Katalog, Android dosyasını bağımsız bir ayrıştırıcıyla okuyan betikten üretilmiş sabit beklentilerle doğrulanıyor (part başına adet, tür dağılımı, 23 alanın parmak izi).
 

@@ -263,6 +263,19 @@ final class SahteGunlukSoruCuzdani: GunlukSoruCuzdani {
             if ana.cuzdan.anahtar < adet {
                 return false
             }
+            if ana.gercekDegistirici != nil {
+                // Firebase kipi (Aşama C2): Android MainActivity.spendKeys → UserWalletFirestore.applyKeyDelta(-n, SPEND)
+                // → `updateUserWallet`. Karar önbellekteki bakiyeyle hemen verilir (Android iyimser); yanıt cüzdanı günceller.
+                ana.degistir(
+                    altinFarki: 0,
+                    anahtarFarki: -adet,
+                    gerekce: WalletReason.shared.SPEND,
+                    urunKimligi: nil,
+                    geriAlmaJetonu: nil,
+                    tamam: { _ in }
+                )
+                return true
+            }
             ana.sunucuDegistirdi(altinFarki: 0, anahtarFarki: -adet, sobiFarki: 0)
             return true
         }

@@ -496,7 +496,23 @@ final class MagazaSahteEnerjiServisi: MagazaEnerjiServisi {
         return MagazaSahteEnerjiKaydi(tamDolumMs: MagazaSahteEnerjiServisi.simdiMs(), gunlukAnahtarCani: 0)
     }
 
+    /// Firebase kipi (Aşama C2): doluysa anahtarla can gerçek `buyEnergyWithKeys` çağrısına gider
+    /// (Firebase/FirebaseC2Servisleri.swift → FirebaseCanSatinAlma). Sahte kipte ve galeride hep nil.
+    var gercekAnahtarlaCan: ((@escaping (MagazaAnahtarCanSonucu) -> Void) -> Void)? = nil
+
+    /// Sunucunun bildirdiği dolum anı benimsenir (Android EnergyManager.adoptServerFullTime; `buyEnergyWithKeys` yanıtı).
+    func sunucuDolumunuBenimse(_ dolumMs: Int64) {
+        yonetici.adoptServerFullTime(fullTime: dolumMs)
+    }
+
     func reklamlaCanAl(reklamNonce: String, tamam: @escaping (Bool) -> Void) {
+        if UygulamaOrtami.secili == .firebase {
+            // Firebase kipi: gerçek reklam (AdMob) yok; `claimAdEnergy` çağrılmaz, can da verilmez (canlıda bedava ödül olmasın).
+            DispatchQueue.main.async {
+                tamam(false)
+            }
+            return
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
             self.canEkle()
             tamam(true)
@@ -504,6 +520,10 @@ final class MagazaSahteEnerjiServisi: MagazaEnerjiServisi {
     }
 
     func anahtarlaCanAl(tamam: @escaping (MagazaAnahtarCanSonucu) -> Void) {
+        if let gercek = gercekAnahtarlaCan {
+            gercek(tamam)
+            return
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
             if self.gunlukAnahtarCani >= MagazaStil.gunlukAnahtarCanSiniri {
                 tamam(.gunlukSinir)
@@ -590,6 +610,15 @@ final class MagazaSahteOdemeServisi: MagazaOdemeServisi {
     }
 
     func satinAl(urunKimligi: String, tamam: @escaping (MagazaSatinAlmaSonucu) -> Void) {
+        if UygulamaOrtami.secili == .firebase {
+            // Firebase kipi: StoreKit ve App Store doğrulaması yok (plan bölüm 8). Canlı hesaba altın/anahtar/kredi/plan
+            // YAZILMAZ ve bellekte de verilmez; kullanıcıya "henüz hazır değil" denir.
+            YonetimGunlugu.yaz("firebase satın alma kapalı (StoreKit yok): \(urunKimligi)")
+            DispatchQueue.main.async {
+                tamam(.hata(Metin.al("ios_firebase_satin_alma_hazir_degil")))
+            }
+            return
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             guard self.fiyatlar[urunKimligi] != nil else {
                 tamam(.hata(Metin.cevir(ShopFragmentLogic.shared.MESSAGE_PRODUCT_UNAVAILABLE)))
@@ -607,12 +636,22 @@ final class MagazaSahteOdemeServisi: MagazaOdemeServisi {
     }
 
     func geriYukle(tamam: @escaping (Bool) -> Void) {
+        if UygulamaOrtami.secili == .firebase {
+            // Firebase kipi: geri yüklenecek App Store işlemi yok (StoreKit bağlı değil).
+            DispatchQueue.main.async {
+                tamam(false)
+            }
+            return
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             tamam(self.enerji.sonsuz)
         }
     }
 
     func ucretsizDenemeGunu(urunKimligi: String) -> Int? {
+        if UygulamaOrtami.secili == .firebase {
+            return nil
+        }
         // Pro olan kullanıcı denemeye uygun değildir.
         if urunKimligi == BillingCatalog.shared.SUB_PRO && !enerji.sonsuz {
             return 7
@@ -624,6 +663,14 @@ final class MagazaSahteOdemeServisi: MagazaOdemeServisi {
 /// Reklam göstermeden kısa bir beklemeyle ödül nonce'u döndürür.
 final class MagazaSahteReklamServisi: MagazaReklamServisi {
     func odulluReklamGoster(tamam: @escaping (_ nonce: String?, _ hataMetni: String?) -> Void) {
+        if UygulamaOrtami.secili == .firebase {
+            // Firebase kipi: gerçek reklam yok. Sahte nonce verilmez: reklamla can (`claimAdEnergy`) ve reklam sandığı
+            // hiç başlamaz, canlıda ya da bellekte bedava ödül çıkmaz ("Yakında").
+            DispatchQueue.main.async {
+                tamam(nil, Metin.al("ios_yakinda"))
+            }
+            return
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
             tamam(UUID().uuidString, nil)
         }

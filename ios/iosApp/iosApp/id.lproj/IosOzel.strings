@@ -58,3 +58,6 @@
 /* Kupa yolu basamak seçimi: Android'de koda gömülü Türkçe. */
 "ios_kupa_rastgele" = "Acak";
 "ios_kupa_basamak" = "%1$d Digit";
+
+/* Firebase kipi: StoreKit bağlı değil. */
+"ios_firebase_satin_alma_hazir_degil" = "Pembelian belum tersedia.";

@@ -45,7 +45,9 @@ struct GorevlerEkrani: View {
             // (Firebase/FirebaseOyunServisleri.swift → FirebaseGorevlerVeriKaynagi); galeri ve sahte kip değişmedi.
             veri: FirebaseOrtam.gorevVeriKaynagi(),
             odul: SahteGorevlerOdulServisi(),
-            gunlukDepo: SahteGunlukSoruDeposu.ortak,
+            // Firebase kipinde (Aşama C2) günlük soru `users/{uid}/dailyQuestion/current` ve başarı oranı belgelerinden
+            // (Firebase/FirebaseC2Servisleri.swift → FirebaseGunlukSoruDeposu); galeri ve sahte kip değişmedi.
+            gunlukDepo: FirebaseOrtam.gunlukSoruDeposu(),
             cuzdan: SahteGunlukSoruCuzdani.ortak,
             gunlukOdul: SahteGunlukSoruOdulServisi()
         )

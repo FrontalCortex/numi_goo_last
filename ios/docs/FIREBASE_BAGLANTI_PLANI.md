@@ -652,6 +652,19 @@ kalanlar `ios/README.md` "Firebase" bölümünde. Kararlar:
 
 **Canlı veriye yazma:** Sobi kredisi ya da günlük hak harcar; Anthropic maliyeti var.
 
+### Aşama C2: Aşama C'den sonra bellekte kalanlar
+
+**Durum (29.11.2026): uygulandı (derlenmedi).** Dosyalar `iosApp/Firebase/FirebaseC2Servisleri.swift`,
+`FirebaseProfilDeposu.swift`; ortak kodda `ders/LessonMilestoneRules.kt` (+5 test) ve `gunlukSoruKartiBasariOraniyla`.
+Ayrıntı `ios/README.md` "Firebase". Kararlar:
+
+- Rozet sayaçları sunucuda değil, Android gibi istemci transaction'ıyla (`badgeProgress/state`, kurallar sahibine açık).
+- Plan tablosundaki düzeltmeler: `claimStreakReward` ya `{milestone}` ya `{kind: "challenge"}` alır; hesap silmenin
+  callable'ı yok (Android `AccountDeletionHelper` istemci sırası + `cleanupUserOnDelete` tetikleyicisi).
+- StoreKit ve reklam bu kipte kapalı (bedava ödül olmasın); geri bildirim (`feedback`) ve toplam süre yazımı (TimeTracker)
+  kapsam dışı.
+- Her `-testSenaryo` açılışında C2'nin yazan yolları kapalı; doğrulama `-testSenaryo oku2 -ekranSekme profil` yalnızca okur.
+
 ### Aşama E: Ölçüm, anket, sürüm kilidi; varsayılan ortamın Firebase'e çevrilmesi
 
 **Yapılacaklar:**

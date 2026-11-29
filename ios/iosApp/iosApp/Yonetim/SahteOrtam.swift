@@ -96,6 +96,9 @@ final class SahteOrtam {
     /// Galeri kipindeki kabuğun profil sekmesi için örnek depo ("Elif").
     @MainActor static let galeriProfili: SahteProfilDeposu = SahteProfilDeposu()
 
+    /// Firebase kipinde profil sekmesinin deposu (Aşama C2; Firebase/FirebaseProfilDeposu.swift).
+    @MainActor static let firebaseProfili: FirebaseProfilDeposu = FirebaseProfilDeposu(yedek: SahteOrtam.ortak.profil)
+
     static let misafirAnahtari: String = "misafir"
 
     let kayit: SahteKullaniciKayitServisi
@@ -154,6 +157,10 @@ final class SahteOrtam {
             // Firebase kipi: sezon saati `getSeasonInfo`'dan (Firebase/FirebaseOrtam.swift). Diğer kupa depoları
             // bellekte kalır ve canlı belgelerle doldurulur.
             kupaOrtami.sezonSaati = FirebaseOrtam.ortak.sezonSaati
+            // Aşama C2: kupa geçmişi (`users/{uid}/cupHistory`) ve ders lider tablosu (`lessonLeaderboards/…/entries`)
+            // canlıdan OKUNUR (Firebase/FirebaseC2Servisleri.swift). Skor gönderimi kapalı kalır (FirebaseAyar).
+            kupaOrtami.gecmisDeposu = FirebaseKupaGecmisDeposu()
+            kupaOrtami.liderlikDeposu = FirebaseLiderlikDeposu()
         }
 
         let baglanti = SahteProfilBaglantisi(
@@ -326,6 +333,9 @@ extension UygulamaYoneticisi {
     var profilDeposu: ProfilDeposu {
         if ornekKipi {
             return SahteOrtam.galeriProfili
+        }
+        if UygulamaOrtami.secili == .firebase {
+            return SahteOrtam.firebaseProfili
         }
         return SahteOrtam.ortak.profil
     }

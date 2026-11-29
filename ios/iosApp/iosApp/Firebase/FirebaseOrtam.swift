@@ -24,6 +24,10 @@ import Shared
 //   cüzdan            updateUserWallet                              UserWalletFirestore.applyDelta
 //   özelleştirme      users/{uid}/haveBead, haveFrame, abacusCustomization/state
 //   lider tablosu     submitLeaderboardScore — KAPALI (FirebaseAyar.liderTablosuGonder)
+// Aşama C2 (Firebase/FirebaseC2Servisleri.swift, FirebaseProfilDeposu.swift): badgeProgress sayaçları ve kupa rozeti,
+//   cupHistory ve lider tablosu OKUMA, günlük soru (dailyQuestion/current + successRate), buyEnergyWithKeys,
+//   buyStreakFreeze, claimStreakReward, öğrenme süresi görevi, tekrar oynanan sandık, lessonMilestones.chest,
+//   günlük soru / Sobi testi sandığı (openChest), profil (users/publicProfiles, avatar, takip, arama, ad, hesap silme).
 // Aşama D (Sobi; Firebase/FirebaseSobiServisleri.swift): sobiChat, sobiSessions, sobiBalance, sobiFeedback,
 //   recordSobiLevels, startSobiExtraTest, recordRuleTally, startSobiExample (ServerSobi, SobiDailyTest, SobiRuleStats).
 //
@@ -73,6 +77,8 @@ final class FirebaseOrtam {
     // Aşama D: Sobi (Firebase/FirebaseSobiServisleri.swift).
     /// Sobi sekmesi, Sobi analiz penceresi ve öğreticinin Sobi'si (SahteOrtam.sobiSohbetServisi seçer).
     let sobiSohbet: FirebaseSobiSohbetServisi = FirebaseSobiSohbetServisi()
+    /// Aşama C2: günlük soru havuzunun ders listeleri buradan (bağlı hesabın bellekteki ilerlemesi; çıkışta nil).
+    weak var ilerlemeDeposu: YonetimIlerlemeDeposu? = nil
     /// Okumalar bitti mi ve ders ilerlemesi okunabildi mi (DEBUG senaryosu bekler).
     private(set) var okumalarBitti: Bool = false
     private(set) var ilerlemeOkundu: Bool = false
@@ -90,6 +96,14 @@ final class FirebaseOrtam {
             return FirebaseOrtam.ortak.gorevler
         }
         return SahteGorevlerVeriKaynagi.ortak
+    }
+
+    /// Görevler sekmesinin günlük soru deposu: Firebase kipinde gerçek (Aşama C2), diğer kiplerde bugünkü sahte depo.
+    static func gunlukSoruDeposu() -> GunlukSoruDeposu {
+        if UygulamaOrtami.secili == .firebase {
+            return FirebaseGunlukSoruDeposu.ortak
+        }
+        return SahteGunlukSoruDeposu.ortak
     }
 
     // MARK: Yazan servislerin bağlanması (Aşama C)
@@ -126,6 +140,30 @@ final class FirebaseOrtam {
         ortam.cuzdan.sobiBakiyesiIstendi = {
             sohbet.bakiye(tamam: { _ in })
         }
+        // Aşama C2 (Firebase/FirebaseC2Servisleri.swift): rozet sayaçları ve kupa rozeti, anahtarla can, seri ödülü ve
+        // dondurma, öğrenme süresi görevi, tekrar oynanan sandık, sandık süresi (lessonMilestones.chest).
+        ilerlemeDeposu = yonetici.ilerleme
+        SahteRozetKazanimServisi.ortak.gercekArtirici = { girdi, tamam in
+            FirebaseRozetYazici.sayaclariArtir(girdi, tamam: tamam)
+        }
+        SahteRozetKazanimServisi.ortak.gercekKupaEsitleyici = { mod, skor, tamam in
+            FirebaseRozetYazici.kupaRozetiniEsitle(mod: mod, yeniSkor: skor, tamam: tamam)
+        }
+        ortam.enerji.gercekAnahtarlaCan = { tamam in
+            FirebaseCanSatinAlma.anahtarlaCanAl(tamam: tamam)
+        }
+        SeriOrtak.servis.gercekCagirici = { ad, govde, tamam in
+            FirebaseSeriCagrisi.cagir(ad, govde, tamam: tamam)
+        }
+        SeriOrtak.servis.ogrenmeSuresiDinleyicisi = { gecenMs in
+            FirebaseDersSonuKayitlari.ogrenmeSuresi(gecenMs)
+        }
+        yonetici.ilerleme.tekrarSandikDinleyicisi = { [weak yonetici] kisim, rekor, sonuc in
+            FirebaseDersSonuKayitlari.tekrarSandigi(partId: kisim, rekorKirildi: rekor, sonuc: sonuc, yonetici: yonetici)
+        }
+        yonetici.ilerleme.sandikKosusuDinleyicisi = { kisim, kimlik, oran, sure in
+            FirebaseDersSonuKayitlari.sandikKosusu(partId: kisim, stableId: kimlik, basariOrani: oran, sure: sure)
+        }
         FirebaseVeri.yaz("yazan servisler bağlandı (lider tablosu \(FirebaseAyar.liderTablosuGonder ? "AÇIK" : "kapalı"))")
     }
 
@@ -145,6 +183,15 @@ final class FirebaseOrtam {
         FirebaseKuralSayaci.ortak.birak()
         ortam.cuzdan.sobiBakiyesiIstendi = nil
         FirebaseSobiTestServisi.ortak.rolUygula(rol: nil, ogretmenOnayli: false)
+        // Aşama C2.
+        SahteRozetKazanimServisi.ortak.gercekArtirici = nil
+        SahteRozetKazanimServisi.ortak.gercekKupaEsitleyici = nil
+        ortam.enerji.gercekAnahtarlaCan = nil
+        SeriOrtak.servis.gercekCagirici = nil
+        SeriOrtak.servis.ogrenmeSuresiDinleyicisi = nil
+        yonetici?.ilerleme.tekrarSandikDinleyicisi = nil
+        yonetici?.ilerleme.sandikKosusuDinleyicisi = nil
+        ilerlemeDeposu = nil
         gorevler.birak()
         okumalarBitti = false
         ilerlemeOkundu = false

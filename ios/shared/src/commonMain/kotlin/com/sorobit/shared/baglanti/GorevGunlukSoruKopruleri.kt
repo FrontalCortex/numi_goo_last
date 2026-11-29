@@ -426,6 +426,14 @@ fun gunlukSoruDevamSonrasiKart(challenge: DailyQuestionChallenge, poolAvailable:
     DailyQuestionRepository.toCardUiState(challenge.copy(pendingContinueSlotIndex = null), poolAvailable)
 
 /**
+ * Android `DailyQuestionRepository.loadChallengeForCard` son adımı: kart durumuna küresel başarı oranı
+ * (`successRate/dailyQuestionSuccessRate/…` belgesindeki `<zorluk>_rate`; belge/alan yoksa null) eklenir.
+ * iOS Firebase kipi bu belgeyi Swift'te okuyup buradan karta koyar (data class kopyası Swift'e açılmıyor).
+ */
+fun gunlukSoruKartiBasariOraniyla(state: DailyQuestionCardUiState, globalSuccessRate: Int?): DailyQuestionCardUiState =
+    state.copy(globalSuccessRate = globalSuccessRate)
+
+/**
  * `BlindingLessonFragment.handleDailyQuestionWrongAnswer` / `handleDailyQuestionLessonComplete`:
  * sorunun sonucu belgeye ve kırık kalp deposuna işlenir. Oturumun periyodu geçtiyse hiçbir şey
  * yazılmaz ve false döner. (Küresel başarı oranı işlemi — `recordQuestionResult` — burada yoktur;

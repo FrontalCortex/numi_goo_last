@@ -188,6 +188,8 @@ enum FirebaseDersSonuKayitlari {
     /// sayaçları. Analytics olayları Aşama E'de (bağlı değil).
     static func ilerlemeIslendi(_ sonuc: ChestFragmentLogic.MapProgressResult, yildizKazanci: Int32) {
         let gorevler: FirebaseGorevlerVeriKaynagi = FirebaseOrtam.ortak.gorevler
+        // Aşama C2: ChestFragment.kt:218 → MissionsProgressStore.applyPendingLearningMinutes (öğrenme süresi görevi).
+        bekleyenOgrenmeDakikalari()
         if yildizKazanci > 0 {
             gorevler.kaydet("yıldız kazancı") { $0.recordChestStarGainProgress(amount: yildizKazanci) }
         }

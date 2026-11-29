@@ -1,4 +1,5 @@
 import FirebaseAuth
+import FirebaseFirestore
 import Foundation
 import Shared
 
@@ -27,6 +28,10 @@ import Shared
 //   `-testSenaryo sobiMesaj` TEK Sobi mesajı (kredi/hak harcar, Anthropic maliyeti; `-sobiHazir` ile ücretsiz hazır
 //                            cevap). Yalnızca kullanıcı onayıyla; codemagic.yaml'da YOK.
 // Satırlar "[sorobit] firebase sobi …".
+//
+// Aşama C2: `-testSenaryo oku2` (Codemagic `-ekranSekme profil` ile) yalnızca OKUYAN yeni yollar (kupa geçmişi, lider tablosu,
+// günlük soru durumu, kendi publicProfiles belgesi, avatar); satırlar "[sorobit] firebase oku2 …". Her senaryo açılışında
+// C2'nin yazan yolları kapalıdır (FirebaseC2.senaryodaKapali; ders1'in rozet sayaçları da) ve hesap silme hiç çalışmaz.
 #if DEBUG
 enum FirebaseTestSenaryosu {
     /// `-testSenaryo <ad>` değeri.
@@ -65,6 +70,12 @@ enum FirebaseTestSenaryosu {
         if ad == "sobimesaj" {
             Task { @MainActor in
                 await sobiMesaj()
+            }
+            return
+        }
+        if ad == "oku2" {
+            Task { @MainActor in
+                await oku2()
             }
             return
         }
@@ -158,6 +169,98 @@ enum FirebaseTestSenaryosu {
         }
         _ = try? await FirebaseSobiSohbetServisi.oturumListesiCagir()
         FirebaseVeri.yaz("sobi senaryo sobiMesaj bitti \(FirebaseVeri.ms(baslangic)) ms")
+    }
+
+    // MARK: Aşama C2 — yalnızca okuyan yeni yollar
+
+    /// `-testSenaryo oku2` (Codemagic'te `-ekranSekme profil` ile): okumalardan sonra Aşama C2'nin YALNIZCA OKUYAN yeni
+    /// yolları sırayla denenir; hiçbir şey yazılmaz (C2'nin yazan yolları senaryo açılışında zaten kapalı:
+    /// FirebaseC2.senaryodaKapali; günlük soru durumu oluşturmasız okunur). Profil sekmesi açık olduğu için profil
+    /// deposunun kendi okumaları (users, tamamlama yüzdesi, rozet, kupa, abaküs) da aynı günlükte görünür.
+    /// Satırlar "[sorobit] firebase oku2 …" (+ servislerin kendi satırları); değer yazılmaz (var/yok, sayılar, alan adları).
+    @MainActor
+    private static func oku2() async {
+        let baslangic: Date = Date()
+        FirebaseVeri.yaz("oku2 başladı (yalnızca okuma: kupa geçmişi, lider tablosu, günlük soru, publicProfiles, avatar)")
+        guard let uid = Auth.auth().currentUser?.uid else {
+            FirebaseVeri.yaz("oku2 İPTAL: oturum yok")
+            return
+        }
+        // 1) Kupa geçmişi (users/{uid}/cupHistory) — toplama yolu.
+        let gecmis = FirebaseKupaGecmisDeposu()
+        let gunler: [KupaGecmisKaydi] = await withCheckedContinuation { (devam: CheckedContinuation<[KupaGecmisKaydi], Never>) in
+            gecmis.gecmisiGetir(kullaniciKimligi: uid, alan: "addition_abacus_cup", baslangicKimligi: "") { devam.resume(returning: $0) }
+        }
+        FirebaseVeri.yaz("oku2 kupa geçmişi (addition_abacus_cup): \(gunler.count) gün")
+
+        // 2) Lider tablosu: kısım 1'in ilk sandık dersi, güncel sezon; ilk değer gelince dinleyici kaldırılır.
+        let liste: [LessonItem] = GlobalLessonData.shared.createLessonItems(partId: 1)
+        if let sandik = liste.first(where: { $0.type == LessonItem.companion.TYPE_CHEST }) {
+            let sezon: Int = Int(SeasonClock.shared.currentSeason(nowUtcMs: SeasonClock.shared.nowUtcMs()))
+            let lider = FirebaseLiderlikDeposu()
+            let tutamak: FirebaseKutu<KupaDinlemeTutamagi?> = FirebaseKutu(nil)
+            let satir: Int = await withCheckedContinuation { (devam: CheckedContinuation<Int, Never>) in
+                let bitti: FirebaseKutu<Bool> = FirebaseKutu(false)
+                tutamak.deger = lider.dinle(
+                    partId: 1, dersAnahtari: sandik.stableId, sezon: sezon,
+                    guncelle: { kayitlar in
+                        if bitti.deger { return }
+                        bitti.deger = true
+                        devam.resume(returning: kayitlar.count)
+                    },
+                    hata: { _, yetki in
+                        if bitti.deger { return }
+                        bitti.deger = true
+                        FirebaseVeri.yaz("oku2 lider tablosu hata (yetki: \(yetki))")
+                        devam.resume(returning: -1)
+                    }
+                )
+            }
+            tutamak.deger?.iptalEt()
+            FirebaseVeri.yaz("oku2 lider tablosu kısım 1 \(sandik.stableId) sezon \(sezon): \(satir) satır")
+        } else {
+            FirebaseVeri.yaz("oku2 lider tablosu: kısım 1'de sandık dersi yok")
+        }
+
+        // 3) Günlük soru durumu (users/{uid}/dailyQuestion/current; oluşturma yok) ve oynanacak sorunun başarı oranı.
+        let meydanOkuma: DailyQuestionChallenge? = await withCheckedContinuation {
+            (devam: CheckedContinuation<DailyQuestionChallenge?, Never>) in
+            FirebaseGunlukSoruDeposu.ortak.durumuOku { devam.resume(returning: $0) }
+        }
+        if let bulunan = meydanOkuma {
+            FirebaseVeri.yaz("oku2 günlük soru: var, \(bulunan.questions.count) soru, çözülen \(bulunan.solvedCount), ödül alındı \(bulunan.rewardClaimed), devam bekliyor \(bulunan.pendingContinueSlotIndex != nil)")
+            if let yuva = bulunan.slotForPlay(), let zorluk = DailyQuestionRepository.shared.difficultyKey(difficulty: yuva.difficulty) {
+                let oran: Int? = await withCheckedContinuation { (devam: CheckedContinuation<Int?, Never>) in
+                    FirebaseGunlukSoruDeposu.basariOraniniOku(yuva: yuva, zorluk: zorluk) { devam.resume(returning: $0) }
+                }
+                FirebaseVeri.yaz("oku2 günlük soru başarı oranı (\(zorluk)): \(oran == nil ? "yok" : "var")")
+            }
+        } else {
+            FirebaseVeri.yaz("oku2 günlük soru: bu dönem için yok (oluşturulmadı)")
+        }
+
+        // 4) Kendi publicProfiles belgesi (mirrorPublicProfile'ın aynası).
+        do {
+            let anlik: DocumentSnapshot = try await Firestore.firestore()
+                .collection(FollowRules.shared.COLLECTION_PUBLIC_PROFILES).document(uid).getDocument()
+            if anlik.exists, let ham = anlik.data() {
+                let veri: [String: Any] = FirebaseVeri.duzlestir(ham)
+                let takipci: Int = (veri["followersCount"] as? NSNumber)?.intValue ?? 0
+                let takip: Int = (veri["followingCount"] as? NSNumber)?.intValue ?? 0
+                FirebaseVeri.yaz("oku2 publicProfiles kendi: var, \(FirebaseVeri.alanAdlari(veri)), takipçi \(takipci), takip \(takip)")
+            } else {
+                FirebaseVeri.yaz("oku2 publicProfiles kendi: yok")
+            }
+        } catch {
+            FirebaseVeri.yaz("oku2 publicProfiles HATA \(FirebaseVeri.hataKodu(error, ayrinti: true))")
+        }
+
+        // 5) Avatar (users/{uid}.avatarConfig; cüzdan dinleyicisinin belgesinden) ve toplam süre alanı.
+        let belge: [String: Any]? = FirebaseOrtam.ortak.kimlik.belge
+        let avatar: String? = belge?[AvatarRules.shared.FIRESTORE_FIELD] as? String
+        let cozulur: Bool = avatar.map { AvatarRules.shared.hasAvatar(encoded: $0) } ?? false
+        FirebaseVeri.yaz("oku2 avatar: \(avatar == nil ? "yok" : "var (uzunluk \(avatar?.count ?? 0), geçerli \(cozulur))"), totalTimeSpent \(belge?["totalTimeSpent"] == nil ? "yok" : "var")")
+        FirebaseVeri.yaz("oku2 bitti \(FirebaseVeri.ms(baslangic)) ms")
     }
 }
 
