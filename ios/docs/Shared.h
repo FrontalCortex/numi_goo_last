@@ -7566,6 +7566,7 @@ __attribute__((swift_name("TimeTracker")))
 @interface SharedTimeTracker : SharedBase
 - (instancetype)initWithPrefs:(id<SharedOyunKeyValueStore>)prefs platform:(id<SharedTimeTrackerPlatform>)platform nowMs:(SharedLong *(^)(void))nowMs __attribute__((swift_name("init(prefs:platform:nowMs:)"))) __attribute__((objc_designated_initializer));
 @property (class, readonly, getter=companion) SharedTimeTrackerCompanion *companion __attribute__((swift_name("companion")));
+- (void)acilistaHazirla __attribute__((swift_name("acilistaHazirla()")));
 - (void)initialize __attribute__((swift_name("initialize()")));
 - (void)onPeriodicTick __attribute__((swift_name("onPeriodicTick()")));
 - (void)reset __attribute__((swift_name("reset()")));
