@@ -22,6 +22,8 @@ import Shared
 //
 // Otomatik açılış kuralı: DEBUG test senaryosu (`-testSenaryo …`) açılışında bu dosyanın YAZAN yollarının hiçbiri
 // çalışmaz (FirebaseC2.senaryodaKapali); yazımlar yalnızca kullanıcı eylemiyle olur. Okuyan yollar serbesttir.
+// Tek istisna `-testSenaryo yaz2`: o senaryonun çalışan adımının adı (ör. "dailyQuestion oluşturma") yalnızca adım
+// sürerken açılır (FirebaseTestSenaryosu.yaz2AdimiAcik).
 // Günlüğe değer yazılmaz: yol kalıbı (uid yerine "{uid}"), alan adları, sayılar, hata kodu, süre.
 
 // MARK: - Ortak
@@ -31,6 +33,11 @@ enum FirebaseC2 {
     static func senaryodaKapali(_ ad: String) -> Bool {
         #if DEBUG
         if let senaryo = FirebaseTestSenaryosu.istenen {
+            // `-testSenaryo yaz2`: yalnızca o an çalışan adımın yazımı açık (Firebase/FirebaseTestSenaryosu.swift).
+            if FirebaseTestSenaryosu.yaz2AdimiAcik(ad) {
+                FirebaseVeri.yaz("\(ad) açık: test senaryosu yaz2 adımı")
+                return false
+            }
             FirebaseVeri.yaz("\(ad) atlandı: test senaryosu (\(senaryo)) açılışında C2 yazımları kapalı")
             return true
         }

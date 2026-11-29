@@ -377,6 +377,8 @@ struct YonetimKatmanGorunumu: View {
         return OgreticiEkrani(
             baslangic: baslangic,
             ses: OgreticiGercekSesCalici.ortak,
+            // Anket metni: Firebase kipinde questionPanelTutorial (Firebase/FirebaseOgreticiAnketServisi.swift), diğerlerinde sahte.
+            anket: FirebaseOgreticiAnketServisi.secili(),
             // Sobi ekranı (Android MistakeReviewDialog.forTutorial): SobiAnalizEkrani'nın öğretici kipi.
             sobiAc: { baglam, kapandi in
                 nesne.ac(.ogreticiSobi(baglam, kapandi: kapandi))

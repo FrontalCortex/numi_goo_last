@@ -80,7 +80,8 @@ struct OgreticiEkrani: View {
     ///   - baslangic: hangi öğretici, hangi adımdan.
     ///   - ses: adım sesleri (şimdilik sahte; ses dosyaları kopyalanmadı).
     ///   - olcum: ölçüm olayları (Firebase Analytics gelene kadar sahte).
-    ///   - anket: öğretici sonu anketinin metnini sunucuya yazan servis (sahte).
+    ///   - anket: öğretici sonu anketinin metnini sunucuya yazan servis (varsayılan sahte; uygulama Firebase kipinde
+    ///     FirebaseOgreticiAnketServisi verir).
     ///   - sobiAc: Sobi ekranını açar (Android MistakeReviewDialog.forTutorial); ikinci parametre Sobi ekranı
     ///     kapanınca çağrılır. nil ise Sobi düğmeleri görünmez.
     ///   - bitti: derse geçilecek (Devam Et ya da Eğitimi atla). Dersi yönetici açar.

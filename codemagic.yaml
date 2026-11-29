@@ -64,6 +64,11 @@ definitions:
       # yazılmaz): 3., 8. (ekran.png) ve 15. saniyede kare; 8. saniyede ana
       # iş parçacığının yığın örneği (takıldıysa nerede); sonra uygulamanın birleşik günlüğü
       # (YonetimGunlugu satırları "[sorobit]" ile başlar).
+      # Günlük akışı açılıştan ÖNCE başlatılır: açılıştan sonraki `log show` yeni Codemagic hesabında iki derleme
+      # boyunca bu açılışın "[sorobit]" satırlarını vermedi (ilk-acilis-akis.log; eski yöntem de duruyor).
+      xcrun simctl spawn "$UDID" log stream --level debug --style compact --predicate 'process == "iosApp"' > build/ilk-acilis-akis.log 2>&1 &
+      AKIS_PID=$!
+      sleep 2
       xcrun simctl launch "$UDID" com.sorobit.app
       sleep 3
       xcrun simctl io "$UDID" screenshot build/ekran-03.png || true
@@ -75,6 +80,8 @@ definitions:
       sleep 5
       xcrun simctl io "$UDID" screenshot build/ekran-15.png || true
       xcrun simctl spawn "$UDID" log show --last 1m --style compact --predicate 'process == "iosApp"' > build/ilk-acilis.log 2>&1 || true
+      kill "$AKIS_PID" 2>/dev/null || true
+      echo "İlk açılış günlüğü: $(grep -c '\[sorobit\]' build/ilk-acilis.log || true) satır (log show), $(grep -c '\[sorobit\]' build/ilk-acilis-akis.log || true) satır (akış)"
       xcrun simctl terminate "$UDID" com.sorobit.app || true
       # Firebase Aşama B (Yonetim/UygulamaOrtami.swift, Firebase/FirebaseOrtam.swift): test hesabıyla
       # otomatik giriş (giriş ekranı atlanır) → users/{uid} (yoksa kayıt alanlarıyla oluşturulur) → tek cihaz
@@ -114,17 +121,6 @@ definitions:
         xcrun simctl terminate "$UDID" com.sorobit.app || true
         echo "Firebase Sobi günlüğü: $(grep -c '\[sorobit\] firebase sobi' build/firebase-sobi.log || true) satır"
       fi
-      # GEÇİCİ (29.11.2026, kullanıcı onayıyla, TEK derleme): `-testSenaryo sobiMesaj` Sobi'ye tek genel mesaj gönderir
-      # (model cevabı: 1 günlük hak ya da 1 Sobi kredisi). Bu blok derlemeden sonra kaldırılır.
-      if [ -n "${IOS_TEST_EPOSTA:-}" ] && [ -n "${IOS_TEST_SIFRE:-}" ]; then
-        echo "Firebase Sobi tek mesaj (sobiMesaj): test hesabıyla"
-        xcrun simctl launch "$UDID" com.sorobit.app -ortam firebase -dil tr -testEposta "$IOS_TEST_EPOSTA" -testSifre "$IOS_TEST_SIFRE" -testSenaryo sobiMesaj -ekranSekme sobi > /dev/null 2>&1 || true
-        sleep 75
-        xcrun simctl io "$UDID" screenshot build/ekran-firebase-sobimesaj.png || true
-        xcrun simctl spawn "$UDID" log show --last 90s --style compact --predicate 'process == "iosApp"' > build/firebase-sobimesaj.log 2>&1 || true
-        xcrun simctl terminate "$UDID" com.sorobit.app || true
-        echo "Firebase Sobi mesaj günlüğü: $(grep -c '\[sorobit\] firebase sobi' build/firebase-sobimesaj.log || true) satır"
-      fi
       # Firebase Aşama C2 (Firebase/FirebaseC2Servisleri.swift, FirebaseProfilDeposu.swift): `-testSenaryo oku2` yalnızca
       # OKUYAN yeni yolları dener (kupa geçmişi, lider tablosu, günlük soru durumu, kendi publicProfiles belgesi, avatar);
       # `-ekranSekme profil` ile profil sekmesi açılır (profil deposunun okumaları da günlüğe düşer). Senaryo açılışında
@@ -137,6 +133,18 @@ definitions:
         xcrun simctl spawn "$UDID" log show --last 40s --style compact --predicate 'process == "iosApp"' > build/firebase-oku2.log 2>&1 || true
         xcrun simctl terminate "$UDID" com.sorobit.app || true
         echo "Firebase oku2 günlüğü: $(grep -c '\[sorobit\] firebase' build/firebase-oku2.log || true) satır"
+      fi
+      # Firebase Aşama C2 yazan yollar (Firebase/FirebaseTestSenaryosu.swift, `-testSenaryo yaz2`): yalnızca test hesabında
+      # günlük soru oluşturma, anahtarla can (1 anahtar), seri dondurma/ödül talepleri (koşul yoksa sunucu reddeder),
+      # avatar (değiştir + geri al), rozet varsayılanları ve rozet sayacı. Başka kullanıcıyı etkileyen işlem yok.
+      if [ -n "${IOS_TEST_EPOSTA:-}" ] && [ -n "${IOS_TEST_SIFRE:-}" ]; then
+        echo "Firebase yaz2 açılışı: test hesabıyla"
+        xcrun simctl launch "$UDID" com.sorobit.app -ortam firebase -dil tr -testEposta "$IOS_TEST_EPOSTA" -testSifre "$IOS_TEST_SIFRE" -testSenaryo yaz2 > /dev/null 2>&1 || true
+        sleep 80
+        xcrun simctl io "$UDID" screenshot build/ekran-firebase-yaz2.png || true
+        xcrun simctl spawn "$UDID" log show --last 95s --style compact --predicate 'process == "iosApp"' > build/firebase-yaz2.log 2>&1 || true
+        xcrun simctl terminate "$UDID" com.sorobit.app || true
+        echo "Firebase yaz2 günlüğü: $(grep -c '\[sorobit\] firebase yaz2' build/firebase-yaz2.log || true) satır"
       fi
       if [ -n "${IOS_TEST_EPOSTA:-}" ] && [ -n "${IOS_TEST_SIFRE:-}" ]; then
         echo "Firebase açılışı: test hesabıyla"
@@ -261,6 +269,8 @@ workflows:
     artifacts:
       - $CM_BUILD_DIR/ios/iosApp/build/ekran*.png
       - $CM_BUILD_DIR/ios/iosApp/build/ilk-acilis.log
+      - $CM_BUILD_DIR/ios/iosApp/build/ilk-acilis-akis.log
+      - $CM_BUILD_DIR/ios/iosApp/build/firebase-yaz2.log
       - $CM_BUILD_DIR/ios/iosApp/build/ilk-acilis-ornek.txt
       - $CM_BUILD_DIR/ios/iosApp/build/firebase-deneme.log
       - $CM_BUILD_DIR/ios/iosApp/build/firebase-senaryo.log

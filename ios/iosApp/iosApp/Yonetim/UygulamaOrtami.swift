@@ -9,8 +9,9 @@ import Foundation
 //   2) `-ortam sahte`     → sahte ortam (Yonetim/SahteOrtam.swift; `-oturum acik` yalnızca burada geçerli).
 //   3) diğer her durum    → gerçek Firebase: FirebaseApp.configure() + gerçek servisler (Firebase/FirebaseOrtam.swift).
 //      Argümansız açılış da budur (Aşama E, 29.11.2026); `-ortam firebase` aynı sonucu verir.
-//      Bu kipte hâlâ sahte kalanlar: sürüm kilidi (Remote Config bağlı değil), ölçüm (Analytics), anket,
-//      satın alma ve reklam (ios/README.md "Firebase").
+//      Bu kipte hâlâ sahte kalanlar: sürüm kilidi (Remote Config bağlı değil), ölçüm (Analytics; anketin seçim
+//      olayları da), satın alma ve reklam (ios/README.md "Firebase"). Öğretici sonu anketinin metni gerçek
+//      (Firebase/FirebaseOgreticiAnketServisi.swift).
 //
 // Firebase kipi (Aşama B): giriş, `users/{uid}` (yoksa oluşturma), tek cihaz alanları, cüzdan dinleyicisi,
 // ders ilerlemesi, seri, kupa ve rozet belgeleri, `getSeasonInfo` gerçek. Aşama C: can (`spendEnergy`), ders sonu
@@ -24,6 +25,7 @@ import Foundation
 //   `-testSenaryo sobiMesaj`          → Aşama D: tek Sobi mesajı (kredi harcar; yalnızca kullanıcı onayıyla).
 //   `-testSenaryo oku2`               → Aşama C2: yalnızca okuyan yeni yollar (kupa geçmişi, lider tablosu, günlük soru,
 //                                       publicProfiles, avatar); C2'nin yazan yolları her senaryo açılışında kapalı.
+//   `-testSenaryo yaz2`               → Aşama C2: yazan yollar birer kez (günlük soru, anahtarla can, seri, avatar, rozet).
 //   `-ekranSekme sobi` / `profil`     → kabuk Sobi / profil sekmesiyle açılır (Kabuk/AnaKabuk.swift).
 //   `-testSenaryo girisOku`           → Aşama F: test hesabı OLMADAN; oturumsuz öğrenci giriş ekranı + yazmayan
 //                                       checkEmailRegistered (e-posta kodu ve Google girişi otomatik çağrılmaz).
