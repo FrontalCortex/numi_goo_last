@@ -62,6 +62,12 @@ targets:
         # XcodeGen'in bazı sürümleri iOS uygulamasına varsayılan olarak "armv7" yazıyor; iOS 16 hedefi yalnızca arm64.
         UIRequiredDeviceCapabilities:
           - arm64
+        # Açılış ekranı: sistemin beyaz zemini yerine uygulamanın koyu zemini (varlık kataloğundaki
+        # Renkler/background_color; Android: windowSplashScreenBackground = @color/background_color).
+        # Bu sözlük burada verildiği için INFOPLIST_KEY_UILaunchScreen_Generation derleme ayarı kaldırıldı
+        # (ikisi birlikte olursa Xcode'un ürettiği boş UILaunchScreen bu sözlüğü ezebilir).
+        UILaunchScreen:
+          UIColorName: background_color
         CFBundleURLTypes:
           - CFBundleTypeRole: Editor
             CFBundleURLSchemes:
@@ -75,7 +81,6 @@ targets:
         CURRENT_PROJECT_VERSION: "1"
         GENERATE_INFOPLIST_FILE: "YES"
         INFOPLIST_KEY_CFBundleDisplayName: Sorobit
-        INFOPLIST_KEY_UILaunchScreen_Generation: "YES"
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         TARGETED_DEVICE_FAMILY: "1"
         # Ortak Kotlin kodu: Gradle'ın ürettiği statik framework.

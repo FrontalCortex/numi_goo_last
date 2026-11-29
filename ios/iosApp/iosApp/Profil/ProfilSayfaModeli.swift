@@ -194,10 +194,10 @@ final class ProfilSayfaModeli: ObservableObject {
         }
         toplamSure = ProfilOrtak.sureMetni(sure)
 
-        // En uzun günlük seri: dokümandan (başkasının profilinde publicProfiles aynası). Kendi profilinde
-        // seri servisinden (sahte sunucunun `users/{uid}.longestStreak` karşılığı; tek doğruluk kaynağı).
-        let enUzun: Int64 = baskasi ? profil.enUzunSeri : Int64(SeriOrtak.servis.profilEnUzunSeri)
-        enUzunSeri = ProfilOrtak.enUzunSeriMetni(enUzun)
+        // En uzun günlük seri: Android (ProfileFragment.kt:405) hem kendi hem başkasının profilinde belgedeki
+        // `longestStreak` alanını okur. Sahte depo kendi belgesine seri servisinin değerini zaten yazar
+        // (ProfilSahteDepo.profilBelgesi), Firebase deposu ise gerçek alanı okur.
+        enUzunSeri = ProfilOrtak.enUzunSeriMetni(profil.enUzunSeri)
 
         takipciSayisi = String(profil.takipciSayisi)
         takipSayisi = String(profil.takipSayisi)

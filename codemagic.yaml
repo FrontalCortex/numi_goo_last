@@ -49,6 +49,8 @@ definitions:
       # Aşama F: Google girişinin URL şeması (project.yml `info:`) ve sürüm anahtarları birleşik Info.plist'te mi.
       /usr/libexec/PlistBuddy -c "Print :CFBundleURLTypes:0:CFBundleURLSchemes:0" "$UYG/Info.plist" || echo "UYARI: CFBundleURLTypes YOK"
       /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$UYG/Info.plist" || true
+      # Açılış ekranı koyu zeminli olmalı (project.yml UILaunchScreen.UIColorName = background_color).
+      /usr/libexec/PlistBuddy -c "Print :UILaunchScreen:UIColorName" "$UYG/Info.plist" || echo "UYARI: UILaunchScreen rengi YOK"
   adim_acilis_firebase: &adim_acilis_firebase
     name: Simülatörde aç ve ekran görüntüsü al
     working_directory: ios/iosApp
@@ -85,6 +87,17 @@ definitions:
       }
       ac() { bk 60 xcrun simctl launch "$@"; }
       iz() { echo "iz $(date +%H:%M:%S): $1"; }
+      # Galeri karesi: açılışta ilk kare geç gelirse sistemin beyaz açılış ekranı çekiliyor (iki derlemede görüldü;
+      # beyaz kare ~75 KB, en küçük gerçek kare ~100 KB). Dosya 95 KB'tan küçükse 6 sn beklenip yeniden çekilir.
+      cek() {
+        bk 45 xcrun simctl io "$UDID" screenshot "$1" || true
+        CEK_BOYUT=$(stat -f%z "$1" 2> /dev/null || echo 0)
+        if [ "$CEK_BOYUT" -lt 95000 ]; then
+          echo "iz $(date +%H:%M:%S): kare küçük ($CEK_BOYUT bayt), 6 sn sonra yeniden çekiliyor: $1"
+          sleep 6
+          bk 45 xcrun simctl io "$UDID" screenshot "$1" || true
+        fi
+      }
       exec 3>&1
       xcrun simctl boot "$UDID" || true
       xcrun simctl bootstatus "$UDID" -b
@@ -206,7 +219,7 @@ definitions:
       # Hızlı iş akışında galeri yok: Arapça deneme düğmesi metni tek kareyle görülsün (ekran-plan-secim-ar.png).
       ac "$UDID" com.sorobit.app -ekran plan-secim -dil ar || true
       sleep 6
-      bk 45 xcrun simctl io "$UDID" screenshot build/ekran-plan-secim-ar.png || true
+      cek build/ekran-plan-secim-ar.png
       bk 45 xcrun simctl terminate "$UDID" com.sorobit.app || true
       ac "$UDID" com.sorobit.app -ortam sahte -oturum acik -dil tr || true
       sleep 8
@@ -249,6 +262,17 @@ definitions:
       }
       ac() { bk 60 xcrun simctl launch "$@"; }
       iz() { echo "iz $(date +%H:%M:%S): $1"; }
+      # Galeri karesi: açılışta ilk kare geç gelirse sistemin beyaz açılış ekranı çekiliyor (iki derlemede görüldü;
+      # beyaz kare ~75 KB, en küçük gerçek kare ~100 KB). Dosya 95 KB'tan küçükse 6 sn beklenip yeniden çekilir.
+      cek() {
+        bk 45 xcrun simctl io "$UDID" screenshot "$1" || true
+        CEK_BOYUT=$(stat -f%z "$1" 2> /dev/null || echo 0)
+        if [ "$CEK_BOYUT" -lt 95000 ]; then
+          echo "iz $(date +%H:%M:%S): kare küçük ($CEK_BOYUT bayt), 6 sn sonra yeniden çekiliyor: $1"
+          sleep 6
+          bk 45 xcrun simctl io "$UDID" screenshot "$1" || true
+        fi
+      }
       exec 3>&1
       xcrun simctl boot "$UDID" || true
       xcrun simctl bootstatus "$UDID" -b || true
@@ -259,7 +283,7 @@ definitions:
       for AD in giris giris-acilis giris-tanisma giris-eposta kayit kayit-yas kayit-kaynak kayit-abakus kayit-hedef kayit-yol kayit-meydan-okuma kayit-hatirlatma kayit-veli-onayi kayit-kod kabuk harita-kisim harita-ders harita-popover harita-kilitli-popover abakus-ders abakus-sandik kor-ders rehber-ders rehber-kor-ders rehber-maraton sonuc-basarili sonuc-basarisiz sonuc-sandik-basarisiz sonuc-sandik sandik gorevler gorevler-yeni kupa kupa-gecmisi kupa-yolu-odul lider-tablosu rozetler rozet-detay ozellestirme magaza magaza-alt profil profil-duzenle ses-ayarlari avatar avatar-duzenle yer-tutucu ogretici-1 ogretici-2 ogretici-3 ogretici-4 ogretici-5 ogretici-101-20 ogretici-22-34 ogretici-24-6 ogretici-24-14 ogretici-3-5 ogretici-5-10 ogretici-6-6 ogretici-105-4 ogretici-8-43 ogretici-11-1 ogretici-12-1 ogretici-17-1 ogretici-sobi ogretici-sobi-durtme ogretici-yanlis-sobi ogretici-zorladi ogretici-anket ogretici-anket-zor maskot seri seri-kirik seri-meydan-okuma seri-kutlama seri-yeni seri-yeni-soru seri-hedef seri-hatirlatma kural-kitabi kural-kitabi-2 kural-paneli kural-paneli-carpim plan plan-secim plan-pro rozet-kutlama sobi-analiz sobi-analiz-2 yaris-paneli yaris-paneli-kilitli yaris-ders yaris-paneli-alt yaris-paneli-ileri-sar sobi-test sobi-test-kilitli sobi-test-sonuc sobi-test-oynatici sobi-sohbet sobi-sohbet-bos sobi-sohbet-limit sobi-sohbet-liste ogretici-sobi-sohbet; do
         ac "$UDID" com.sorobit.app -ekran "$AD" -dil tr || true
         sleep 5
-        bk 45 xcrun simctl io "$UDID" screenshot "build/ekranlar/$AD.png" || true
+        cek "build/ekranlar/$AD.png"
         # Öğretici sonu anketi boş görünüyordu: anketin YonetimGunlugu satırları ("[sorobit] anket …").
         if [ "$AD" = "ogretici-anket" ]; then
           bk 90 xcrun simctl spawn "$UDID" log show --last 15s --style compact --predicate 'process == "iosApp"' > "build/ekranlar/$AD.log" 2>&1 || true
@@ -270,12 +294,12 @@ definitions:
       for AD in giris kayit-hedef harita-ders abakus-ders sonuc-basarili magaza plan-secim profil seri ogretici-3 sobi-analiz sobi-analiz-2 rozet-detay rozet-kutlama ozellestirme kupa kupa-gecmisi yaris-paneli sobi-test-sonuc sobi-sohbet; do
         ac "$UDID" com.sorobit.app -ekran "$AD" -dil en || true
         sleep 5
-        bk 45 xcrun simctl io "$UDID" screenshot "build/ekranlar/$AD@en.png" || true
+        cek "build/ekranlar/$AD@en.png"
         # profil@en bir derlemede bembeyaz çıktı (29.11.2026): bu ekranın günlüğü ve 3 sn sonraki ikinci karesi.
         if [ "$AD" = "profil" ]; then
           bk 90 xcrun simctl spawn "$UDID" log show --last 15s --style compact --predicate 'process == "iosApp"' > "build/ekranlar/profil@en.log" 2>&1 || true
           sleep 3
-          bk 45 xcrun simctl io "$UDID" screenshot "build/ekranlar/profil-2@en.png" || true
+          cek "build/ekranlar/profil-2@en.png"
         fi
         bk 45 xcrun simctl terminate "$UDID" com.sorobit.app || true
       done
@@ -284,7 +308,7 @@ definitions:
         for AD in giris harita-ders abakus-ders magaza profil sobi-analiz plan-secim; do
           ac "$UDID" com.sorobit.app -ekran "$AD" -dil "$DIL" || true
           sleep 5
-          bk 45 xcrun simctl io "$UDID" screenshot "build/ekranlar/$AD@$DIL.png" || true
+          cek "build/ekranlar/$AD@$DIL.png"
           bk 45 xcrun simctl terminate "$UDID" com.sorobit.app || true
         done
       done
