@@ -355,6 +355,34 @@ enum Metin {
         return sonuc
     }
 
+    /// "1 / 4", "0:05 / 1:00" gibi boşluklu sayı / sayı dizisi (boşluksuz "3/5" sayı içi ayırıcı
+    /// olduğundan zaten soldan sağa kalır; boşlukluda yön algoritması "4 / 1" diye çevirir).
+    private static let kesirKalibi: NSRegularExpression? = try? NSRegularExpression(
+        pattern: "\\d+(?:[:.]\\d+)?\\s+/\\s+\\d+(?:[:.]\\d+)?"
+    )
+
+    /// Metnin içindeki "a / b" dizilerini soldan sağa yalıtır ("الخطوة 1 / 4" Arapçada "4 / 1" görünmesin).
+    /// `bicimle` çıktısına otomatik uygulanır; yalnızca Arapçada, öbür dillerde metne dokunmaz.
+    static func kesirleriYalit(_ metin: String) -> String {
+        if !sagdanSola || metin.isEmpty {
+            return metin
+        }
+        guard let kalip = kesirKalibi else {
+            return metin
+        }
+        let ns: NSString = metin as NSString
+        var sonuc: String = ""
+        var son: Int = 0
+        for eslesme in kalip.matches(in: metin, range: NSRange(location: 0, length: ns.length)) {
+            let aralik: NSRange = eslesme.range
+            sonuc += ns.substring(with: NSRange(location: son, length: aralik.location - son))
+            sonuc += soldanSagaBasi + ns.substring(with: aralik) + soldanSagaSonu
+            son = aralik.location + aralik.length
+        }
+        sonuc += ns.substring(from: son)
+        return sonuc
+    }
+
     // MARK: - Biçimlendirme
 
     /// `kalip` içindeki belirteçleri `args` ile doldurur. Desteklenenler:
@@ -427,7 +455,7 @@ enum Metin {
             }
             i = j + 1
         }
-        return sonuc
+        return kesirleriYalit(sonuc)
     }
 
     /// Tek bir belirtecin metnini üretir.

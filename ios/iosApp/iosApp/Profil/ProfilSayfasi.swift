@@ -43,7 +43,11 @@ struct ProfilSayfasi: View {
             .background(Color("background_color"))
             panelKatmani
         }
-        .onAppear { model.gorundu() }
+        .onAppear {
+            // Teşhis: profil sayfasının ilk karesi çizildi mi (değer yazılmaz).
+            YonetimGunlugu.yaz("profil sayfasi gorundu (baskasi: \(model.baskasi))")
+            model.gorundu()
+        }
         .onChange(of: gezinme.yenilemeSayaci) { _ in
             if !model.baskasi {
                 model.yenile()

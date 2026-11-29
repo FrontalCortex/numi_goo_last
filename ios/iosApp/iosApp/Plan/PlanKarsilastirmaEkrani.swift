@@ -174,6 +174,10 @@ struct PlanKarsilastirmaSayfasi: View {
             .font(Tema.yazi(22))
             .foregroundColor(Color.white)
             .multilineTextAlignment(.center)
+            // Pro durumunda alt bölüm uzun ("Aboneliği yönet" satırı): dikey yer daralınca başlık tek satıra
+            // sıkışıp "…" ile kesiliyordu. Başlık tam yüksekliğini alır, daralmayı esnek maskot alanı karşılar
+            // (Android'de tvTitle wrap_content, maskot kalan boşluğa sığar).
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity)
             .padding(.horizontal, 24)
             .padding(.top, 32)

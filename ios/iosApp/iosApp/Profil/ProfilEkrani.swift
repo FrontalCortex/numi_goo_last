@@ -134,6 +134,8 @@ struct ProfilEkrani: View {
         avatarDegisti: ((String) -> Void)? = nil
     ) {
         let kaynak: ProfilDeposu = depo ?? SahteProfilDeposu()
+        // Teşhis (profil@en galeride bir derlemede bembeyaz çıktı): ekranın kurulduğu ve hangi depoyla.
+        YonetimGunlugu.yaz("profil ekrani kuruldu, depo: \(String(describing: type(of: kaynak)))")
         let nesne = ProfilGezinme(depo: kaynak)
         nesne.kupaAc = kupaAc
         nesne.rozetlerAc = rozetlerAc

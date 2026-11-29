@@ -208,6 +208,12 @@ definitions:
         xcrun simctl launch "$UDID" com.sorobit.app -ekran "$AD" -dil en || true
         sleep 5
         xcrun simctl io "$UDID" screenshot "build/ekranlar/$AD@en.png" || true
+        # profil@en bir derlemede bembeyaz çıktı (29.11.2026): bu ekranın günlüğü ve 3 sn sonraki ikinci karesi.
+        if [ "$AD" = "profil" ]; then
+          xcrun simctl spawn "$UDID" log show --last 15s --style compact --predicate 'process == "iosApp"' > "build/ekranlar/profil@en.log" 2>&1 || true
+          sleep 3
+          xcrun simctl io "$UDID" screenshot "build/ekranlar/profil-2@en.png" || true
+        fi
         xcrun simctl terminate "$UDID" com.sorobit.app || true
       done
       # Endonezce ve Arapça (sağdan sola) kısa galeri; dosya adı <ad>@id.png / <ad>@ar.png.

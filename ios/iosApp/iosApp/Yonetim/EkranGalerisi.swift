@@ -100,6 +100,10 @@ struct EkranGalerisi: View {
             ekran
         }
         .preferredColorScheme(.dark)
+        // Teşhis: galeri kökü ekrana geldi (beyaz/boş görüntülerde açılışın nerede kaldığını ayırmak için).
+        .onAppear {
+            YonetimGunlugu.yaz("galeri gorundu: \(ad) dil: \(Metin.dil)")
+        }
     }
 
     // Dallar üç gruba bölünmüştür (tek büyük `switch` derleyicinin tip çıkarımını zorlamasın).
