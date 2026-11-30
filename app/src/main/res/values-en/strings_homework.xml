@@ -41,9 +41,9 @@
         <item quantity="other">%d students</item>
     </plurals>
 
-    <string name="hw_list_done_summary">%2$s of %1$d students finished</string>
-    <string name="hw_list_done_none">Nobody has finished yet · %1$d students</string>
-    <string name="hw_list_done_all">Everyone finished ✓ · %1$d students</string>
+    <string name="hw_list_done_summary">Finished: %2$s of %1$d</string>
+    <string name="hw_list_done_none">Nobody has finished yet · Students: %1$d</string>
+    <string name="hw_list_done_all">Everyone finished ✓ · Students: %1$d</string>
 
     <string name="hw_detail_title">Homework</string>
     <string name="hw_detail_students">Students</string>
@@ -71,7 +71,7 @@
     <string name="hw_field_interval">Display speed (s)</string>
     <string name="hw_field_interval_hint">Numbers are shown one at a time at this interval (0.1 – 30 s).</string>
     <string name="hw_field_questions">Number of questions</string>
-    <string name="hw_field_questions_hint">Split into steps of 10: %1$d steps.</string>
+    <string name="hw_field_questions_hint">Split into steps of 10 · total steps: %1$d</string>
     <string name="hw_field_target">Assign to</string>
     <string name="hw_target_select">Choose students</string>
     <string name="hw_target_none_selected">Choose at least one student.</string>
@@ -85,7 +85,7 @@
     <string name="hw_preview_pick_rule">Pick a topic</string>
     <string name="hw_preview_refresh">Another sample</string>
     <string name="hw_send">Send homework</string>
-    <string name="hw_sent">Homework sent to %1$d students.</string>
+    <string name="hw_sent">Homework sent. Students reached: %1$d</string>
     <string name="hw_invalid">Check the settings.</string>
     <string name="hw_count_measuring">Calculating the maximum…</string>
     <string name="hw_wait_measuring">Calculating the number limit; wait a few seconds.</string>
@@ -179,8 +179,8 @@
     <string name="rule_progress_week_sub_no_last">%1$d %2$s · no practice last week</string>
     <string name="rule_progress_week_none">No questions solved this week yet</string>
     <string name="rule_progress_week_none_sub">Last week %1$d%% · %2$d %3$s</string>
-    <string name="rule_progress_delta_up">+%1$d points</string>
-    <string name="rule_progress_delta_down">−%1$d points</string>
+    <string name="rule_progress_delta_up">+%1$d pts</string>
+    <string name="rule_progress_delta_down">−%1$d pts</string>
     <string name="rule_progress_delta_same">Same as last week</string>
     <string name="rule_progress_total">%1$d %2$s so far</string>
     <string name="rule_progress_chart_title">Progress chart</string>

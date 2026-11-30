@@ -19,7 +19,7 @@
     <string name="otp_wrong_cooldown">You can try again in %1$d min %2$d s</string>
     <string name="otp_wrong_cooldown_btn">Try again in %1$d min %2$d s</string>
     <string name="otp_can_retry">You can try again.</string>
-    <string name="otp_wrong_cooldown_try_later">Too many wrong attempts. Try again in %1$d minutes.</string>
+    <string name="otp_wrong_cooldown_try_later">Too many wrong attempts. Try again in %1$d min.</string>
     <string name="otp_resend_cooldown_try_again">Again in %1$d s</string>
     <string name="notification_channel_upload">Uploads</string>
     <string name="notification_channel_upload_desc">Images, videos and messages sent to a question chat</string>
@@ -99,7 +99,7 @@
     <string name="daily_question_insufficient_keys">You don\'t have enough keys.</string>
     <string name="missions_weekly_title">WEEKLY MISSIONS</string>
     <string name="missions_hours_short">%d H</string>
-    <string name="missions_days_short">%d DAYS</string>
+    <string name="missions_days_short">%dD</string>
     <string name="mission_finish_one_lesson">Finish 1 lesson step</string>
     <string name="mission_finish_two_lessons">Finish 2 lesson steps</string>
     <string name="mission_finish_five_lessons">Finish 5 lessons</string>
@@ -136,8 +136,8 @@
 
     <string name="plan_price_monthly">%1$s monthly</string>
     <string name="plan_price_yearly">%1$s/year</string>
-    <string name="sub_cta_trial_days">TRY %1$d DAYS FREE</string>
-    <string name="sub_cta_trial_weeks">TRY %1$d WEEKS FREE</string>
+    <string name="sub_cta_trial_days">START %1$d-DAY FREE TRIAL</string>
+    <string name="sub_cta_trial_weeks">START %1$d-WEEK FREE TRIAL</string>
     <string name="sub_cta_no_trial_pro">GO PRO</string>
     <string name="sub_cta_no_trial_lite">GET LITE</string>
 
