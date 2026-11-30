@@ -22,7 +22,9 @@
  *   ödül yeni bir hesap ve sahibinin yıllık 10 sınırı demek, risk küçük.
  */
 
-const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 0/O, 1/I yok: elle yazarken karışmasın
+const coursePro = require('./coursePro');
+
+const CODE_ALPHABET ='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 0/O, 1/I yok: elle yazarken karışmasın
 const CODE_LEN = 6;
 const CODE_RE = new RegExp(`^[${CODE_ALPHABET}]{${CODE_LEN}}$`);
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -184,11 +186,23 @@ async function grantReferralReward({ db, admin, uid, nowMs = Date.now() }) {
   const counterRef = db.collection('referralRewardCounts').doc(`${referrerUid}_${year}`);
   const userRef = db.collection('users').doc(uid);
   const referrerRef = db.collection('users').doc(referrerUid);
+  // Kurs Pro'su sürenin kendi hediyesi defterde (bkz. coursePro.js): uzatma oraya yazılır,
+  // yoksa kurs Pro'su bitince geri yazılan eski değer 7 günü silerdi.
+  const userGrantRef = db.collection(coursePro.GRANTS_COLLECTION).doc(uid);
+  const referrerGrantRef = db.collection(coursePro.GRANTS_COLLECTION).doc(referrerUid);
 
   return db.runTransaction(async (tx) => {
-    const [refSnap, counterSnap, userSnap, referrerSnap] = await Promise.all([
+    const [refSnap, counterSnap, userSnap, referrerSnap, userGrantSnap, referrerGrantSnap] = await Promise.all([
       tx.get(refRef), tx.get(counterRef), tx.get(userRef), tx.get(referrerRef),
+      tx.get(userGrantRef), tx.get(referrerGrantRef),
     ]);
+    const giftPatch = (snap, grantRef, grantSnap) => {
+      const t = coursePro.ownGiftTarget(snap.data(), grantSnap.exists ? grantSnap.data() : null);
+      const until = extendGift(t.until, nowMs);
+      if (!t.inLedger) return { giftProUntil: until, giftProSource: REWARD_SOURCE };
+      tx.set(grantRef, { ownGiftProUntil: until, ownGiftProSource: REWARD_SOURCE }, { merge: true });
+      return {};
+    };
     const d = rewardDecision({
       referral: refSnap.exists ? refSnap.data() : null,
       referrerCount: counterSnap.exists ? counterSnap.get('count') : 0,
@@ -200,14 +214,14 @@ async function grantReferralReward({ db, admin, uid, nowMs = Date.now() }) {
     const notice = (role) => ({ role, days: REWARD_DAYS, atMs: nowMs });
     if (userSnap.exists) {
       tx.update(userRef, {
-        giftProUntil: extendGift(userSnap.get('giftProUntil'), nowMs), giftProSource: REWARD_SOURCE,
+        ...giftPatch(userSnap, userGrantRef, userGrantSnap),
         referralRewardNotice: notice('invitee'),
       });
     }
     const referrerToo = d.referrerToo && referrerSnap.exists;
     if (referrerToo) {
       tx.update(referrerRef, {
-        giftProUntil: extendGift(referrerSnap.get('giftProUntil'), nowMs), giftProSource: REWARD_SOURCE,
+        ...giftPatch(referrerSnap, referrerGrantRef, referrerGrantSnap),
         referralRewardNotice: notice('referrer'),
       });
       tx.set(counterRef, { count: (Number(counterSnap.exists ? counterSnap.get('count') : 0) || 0) + 1, year, updatedAt: ts }, { merge: true });

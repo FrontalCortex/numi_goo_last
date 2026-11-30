@@ -29,6 +29,8 @@
  *     listesindeki e-postalar — yayından sonra açılan test hesapları için.
  */
 
+const coursePro = require('./coursePro');
+
 // 12.11.2026 00:00 Türkiye saati (UTC+3).
 const LAUNCH_GIFT_START_MS = Date.UTC(2026, 10, 11, 21, 0, 0);
 const LAUNCH_GIFT_LIMIT = 100;
@@ -94,10 +96,13 @@ async function grantLaunchGift({ db, admin, uid, nowMs = Date.now() }) {
   const counterRef = db.collection(COUNTER_PATH[0]).doc(COUNTER_PATH[1]);
   const claimRef = db.collection(CLAIMS_COLLECTION).doc(uid);
   const userRef = db.collection('users').doc(uid);
+  // Kurs Pro'su sürüyorsa (kayıttan hemen sonra sınıfa katıldıysa) kendi hediyesi defterde
+  // durur; hediye oraya yazılır, kurs Pro'su bitince geri gelir (bkz. coursePro.js).
+  const grantRef = db.collection(coursePro.GRANTS_COLLECTION).doc(uid);
 
   return db.runTransaction(async (tx) => {
-    const [counterSnap, claimSnap, userSnap] = await Promise.all([
-      tx.get(counterRef), tx.get(claimRef), tx.get(userRef),
+    const [counterSnap, claimSnap, userSnap, grantSnap] = await Promise.all([
+      tx.get(counterRef), tx.get(claimRef), tx.get(userRef), tx.get(grantRef),
     ]);
     if (!userSnap.exists) return { granted: false, reason: 'no_user_doc' };
     const decision = launchGiftDecision({
@@ -110,7 +115,11 @@ async function grantLaunchGift({ db, admin, uid, nowMs = Date.now() }) {
     const ts = admin.firestore.FieldValue.serverTimestamp();
     tx.set(counterRef, { count: decision.nextCount, limit: LAUNCH_GIFT_LIMIT, updatedAt: ts }, { merge: true });
     tx.set(claimRef, { uid, rank: decision.nextCount, until: decision.until, source: LAUNCH_GIFT_SOURCE, grantedAt: ts });
-    tx.update(userRef, { giftProUntil: decision.until, giftProSource: LAUNCH_GIFT_SOURCE });
+    if (grantSnap.exists) {
+      tx.set(grantRef, { ownGiftProUntil: decision.until, ownGiftProSource: LAUNCH_GIFT_SOURCE }, { merge: true });
+    } else {
+      tx.update(userRef, { giftProUntil: decision.until, giftProSource: LAUNCH_GIFT_SOURCE });
+    }
     return { granted: true, reason: 'ok', rank: decision.nextCount };
   }, { maxAttempts: TX_MAX_ATTEMPTS });
 }

@@ -41,6 +41,10 @@ const homework = require('./homework');
 const launchGift = require('./launchGift');
 // Davet döngüsü: kod, atıf, ders 2 ödülü (bkz. referrals.js).
 const referrals = require('./referrals');
+// Ödeme defteri: Play siparişi → sınıf/kurs/zincir (gelir paylaşımı; bkz. purchasePayments.js).
+const purchasePayments = require('./purchasePayments');
+// Kurs Pro'su: freePro bayraklı kursun sınıfındaki öğrenciye Pro (bkz. coursePro.js).
+const coursePro = require('./coursePro');
 // `sendUserNotification` bir fonksiyon bildirimi (hoisted), yani burada tanımından önce
 // geçirilebiliyor; çağrı zaten çalışma anında, sezon bitince oluyor.
 exports.finalizeSeasonLeaderboardMedals = seasonLeaderboardFinalize.scheduleFinalize(
@@ -2837,6 +2841,10 @@ exports.redeemGooglePlayPurchase = functions.https.onCall(async (data, context) 
     });
 
     console.log('Satın alma işlendi', { uid, productId, orderId: purchase.orderId });
+    // Hak verildi; defter yazımı hata fırlatmıyor, satın almayı bozamaz.
+    await purchasePayments.recordPurchasePayment(db, admin, {
+      orderId: purchase.orderId, uid, productId, type: 'product', purchaseToken, source: 'redeem',
+    });
     return {
       success: true, keys: result.keys, currency: result.currency, credits: result.credits, sobiCredits: result.sobiCredits,
     };
@@ -4174,6 +4182,21 @@ async function retagPendingQuestions(studentUid, poolFields) {
 }
 
 /**
+ * Öğrencinin kurs Pro'sunu üyeliğine göre günceller (bkz. coursePro.js). En iyi çabayla:
+ * üyelik işlemi zaten yazıldı, Pro yazımı başarısız olursa günlük reconcileCoursePro düzeltir.
+ */
+async function syncCoursePro(uid) {
+  try {
+    const r = await coursePro.syncCourseProForUser({ db, admin, uid });
+    if (r.action !== 'none') console.log('Kurs Pro', r);
+    return r;
+  } catch (e) {
+    console.error('syncCoursePro: yazılamadı', { uid, error: e.message });
+    return null;
+  }
+}
+
+/**
  * Öğrenciyi sınıfa yazar (kodla ya da davetle). Başka bir sınıftaysa önce oradan çıkar.
  *
  * @param inviteRef Davetle katılımda davet dokümanı: aynı transaction'da yeniden okunup
@@ -4223,6 +4246,8 @@ async function joinClass(uid, classId, via, inviteRef = null) {
   if (!outcome.alreadyMember) {
     await retagPendingQuestions(uid, classes.questionPoolFields({ classId }, outcome.classData));
   }
+  // Zaten üyeyse de: kaçmış bir yazımı onarır, maliyeti iki okuma.
+  await syncCoursePro(uid);
   console.log('Sınıfa katıldı', { uid, classId, via, alreadyMember: outcome.alreadyMember });
   return {
     success: true,
@@ -4252,6 +4277,7 @@ async function leaveClass(studentUid, { classId = null, actorUid = null } = {}) 
 
   if (left) {
     await retagPendingQuestions(studentUid, classes.questionPoolFields({}, null));
+    await syncCoursePro(studentUid);
     console.log('Sınıftan çıktı', { studentUid, classId: left, byTeacher: actorUid || null });
   }
   return { success: true, left: !!left };
@@ -4519,6 +4545,7 @@ async function deleteClassData(classId, classData) {
     if (wasMember) {
       counts.students++;
       await retagPendingQuestions(studentUid, classes.questionPoolFields({}, null));
+      await syncCoursePro(studentUid);
     }
   }
 
@@ -4597,11 +4624,29 @@ async function removeDeletedUserFromClasses(uid) {
     });
     counts.teacherClasses++;
   }
+
+  // Kurs Pro defteri (kullanıcı dokümanı zaten silindi; geri yazılacak bir şey yok).
+  await db.collection(coursePro.GRANTS_COLLECTION).doc(uid).delete()
+    .catch((e) => console.error('kurs Pro defteri silinemedi', { uid, error: e.message }));
   return counts;
 }
 
 // Testlerin Auth tetikleyicisini beklemeden çalıştırabilmesi için.
 exports._removeDeletedUserFromClasses = removeDeletedUserFromClasses;
+
+/**
+ * Kurs Pro'su günlük taraması (bkz. coursePro.js): hakkı sürenin kayan bitişini yeniler, hakkı
+ * bitenden (sınıfı kapanmış, kurs bayrağı Console'dan kaldırılmış, kaçmış bir çıkış) geri alır.
+ */
+exports.reconcileCoursePro = functions
+  .runWith({ timeoutSeconds: 540 })
+  .pubsub.schedule('every 24 hours')
+  .timeZone('Etc/UTC')
+  .onRun(async () => {
+    const counts = await coursePro.runCourseProReconcile({ db, admin });
+    console.log('reconcileCoursePro tamamlandı', counts);
+    return null;
+  });
 
 // ─── Ödevler ────────────────────────────────────────────────────────────────
 //
@@ -5157,6 +5202,20 @@ async function syncSubscriptionForToken(uid, claimedProductId, purchaseToken, we
         transaction.update(userRef, planUpdate);
       }
     });
+
+    // Ödeme defteri: hak veren dönemde son siparişi kaydet. Her yenileme RTDN ile buraya
+    // geldiği için her dönemin sipariş kimliği (`..0`, `..1`) ayrı kayıt alıyor; aynı
+    // sipariş tekrar gelirse dokunulmuyor. Hata fırlatmıyor, senkronu bozamaz.
+    if (stillValid) {
+      await purchasePayments.recordPurchasePayment(db, admin, {
+        orderId: purchasePayments.subscriptionOrderId(subscription),
+        uid,
+        productId,
+        type: 'subscription',
+        purchaseToken,
+        source: allowWelcomeCredit ? 'sync' : 'rtdn',
+      });
+    }
 
     return {
       success: true,
