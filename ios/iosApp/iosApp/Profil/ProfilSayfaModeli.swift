@@ -126,9 +126,17 @@ final class ProfilSayfaModeli: ObservableObject {
 
     // MARK: Yükleme
 
+    /// profile_other_viewed bu modelde gönderildi mi (Android: onViewCreated'da bir kez).
+    private var baskaProfilOlculdu: Bool = false
+
     func yukle() async {
         if yukleniyor { return }
         guard let uid = uid else { return }
+        if baskasi && !baskaProfilOlculdu {
+            // Android ProfileFragment.setupClickListeners → logOtherProfileViewed (görüntüleme başına bir kez).
+            baskaProfilOlculdu = true
+            UygulamaOlcumu.baskaProfilGoruldu()
+        }
         yukleniyor = true
         defer {
             yukleniyor = false
@@ -307,6 +315,7 @@ final class ProfilSayfaModeli: ObservableObject {
         Task {
             do {
                 try await kaynak.takipEt(hedefUid: hedef, hedefKod: hedefKod, hedefAd: hedefAd)
+                UygulamaOlcumu.arkadasEklendi(yer: "profile")
                 self.takipte = true
                 self.takipDugmesiEtkin = true
                 self.takipciSayisiniDuzelt(1)
@@ -326,6 +335,7 @@ final class ProfilSayfaModeli: ObservableObject {
         Task {
             do {
                 try await kaynak.takibiBirak(hedefUid: hedef)
+                UygulamaOlcumu.takipBirakildi()
                 self.takipte = false
                 self.takipDugmesiEtkin = true
                 self.takipciSayisiniDuzelt(-1)

@@ -168,6 +168,8 @@ final class SeriYeniSeriModeli: ObservableObject {
         if isaretlendi { return }
         isaretlendi = true
         servis.yeniSeriSorusuGosterildi()
+        // Android NewStreakFragment.onViewCreated → logStreakSetupStep(STREAK_STAGE_NEW_RUN_INTRO).
+        UygulamaOlcumu.seriKurulumAdimi(soruda ? "new_run_challenge" : "new_run_intro")
     }
 
     func sec(_ gun: Int) {
@@ -178,6 +180,8 @@ final class SeriYeniSeriModeli: ObservableObject {
     func devam() -> Bool {
         if !soruda {
             soruda = true
+            // Android NewStreakFragment.showQuestion → logStreakSetupStep(STREAK_STAGE_NEW_RUN_CHALLENGE).
+            UygulamaOlcumu.seriKurulumAdimi("new_run_challenge")
             return false
         }
         if secilen <= 0 { return false }

@@ -24,8 +24,12 @@ import Shared
 //   user_role    student / teacher / teacher_pending   MainActivity.kt:2726-2732 (users belgesi okununca)
 //   tester       "true" / "false"            MainActivity.kt:2734 (`isTester`)
 //   age_group    "0-3" … "18+" ya da temizlenir         MainActivity.kt:2737 → AnalyticsLogger.setAgeGroup:822-842
-// Henüz yok (iOS'ta karşılık akışı yok ya da bağlanmadı): soroban_level, acquisition_source, ref_source,
-// energy_wall_hit, key_unlocker.
+//   soroban_level        kayıtta (GirisSoruModeli) ve users belgesinde `sorobanLevel` varsa
+//   acquisition_source   kayıt tamamlanınca (acquisition_source olayıyla birlikte; GirisModeliKayit)
+//   energy_wall_hit      "true", energy_blocked ile (Firebase/FirebaseOlcumOlaylari.swift)
+//   key_unlocker         "true", lesson_unlock_key ile
+// Yok: ref_source (davet akışı iOS'ta yok).
+// Uygulama olaylarının tipli kapısı: Firebase/FirebaseOlcumOlaylari.swift (UygulamaOlcumu); genel gönderici `olay`.
 enum FirebaseOlcum {
     /// Bu açılışta toplama açık mı ve neden (açılışta bir kez hesaplanır).
     struct Karar {
@@ -76,10 +80,12 @@ enum FirebaseOlcum {
     /// `users/{uid}` belgesi okununca (FirebaseKimlikServisi.belgeyiAyarla): Android MainActivity.kt:2726-2737.
     /// Değer günlüğe yazılmaz.
     static func kullaniciBelgesi(_ belge: [String: Any]) {
-        guard toplamaAcik else { return }
         let kurallar = AuthRules.shared
         let rol: String = (belge[kurallar.FIELD_ROLE] as? String) ?? ""
         let onayli: Bool = (belge[kurallar.FIELD_TEACHER_APPROVED] as? Bool) == true
+        // Android UserWalletFirestore.isUnlimited: onaylı öğretmenin harcaması ölçüme gitmez (UygulamaOlcumu.harcama).
+        onayliOgretmen = rol == kurallar.ROLE_TEACHER && onayli
+        guard toplamaAcik else { return }
         let rolDegeri: String
         if rol != kurallar.ROLE_TEACHER {
             rolDegeri = "student"
@@ -93,6 +99,65 @@ enum FirebaseOlcum {
         Analytics.setUserProperty(testci ? "true" : "false", forName: "tester")
         let yil: Int? = FirebaseVeri.tamSayi(belge[kurallar.FIELD_BIRTH_YEAR])
         Analytics.setUserProperty(yil.map { yasGrubu(dogumYili: $0) }, forName: "age_group")
+        // Android SorobanLevel.applyFromUserDoc: alan geçerliyse yazılır. iOS bekleyen kayıt cevabını belgeye
+        // yazmadığı için alan yokken özellik TEMİZLENMEZ (kayıtta yazılan değer kalır).
+        if let seviye = belge["sorobanLevel"] as? String, ["none", "some", "good"].contains(seviye) {
+            Analytics.setUserProperty(seviye, forName: "soroban_level")
+        }
+    }
+
+    /// Son okunan `users/{uid}` belgesine göre onaylı öğretmen mi (Android UserWalletFirestore.isUnlimited).
+    static var onayliOgretmen: Bool = false
+
+    // MARK: - Genel olay gönderici
+
+    /// Bütün uygulama ölçüm olaylarının tek giriş noktası (Android AnalyticsLogger.* olayları).
+    ///
+    /// - Parametre türleri Android'deki gibi korunur: GA4'te boyut olan sayılar METİN (`String`), metrikler
+    ///   `Int64` (Android `Long`), oranlar `Double`. Başka türde değer (Int, Bool …) verilmemeli; verilirse
+    ///   olay yine gider ama tür Android'den sapar.
+    /// - Toplama kapalıysa ya da ortam Firebase değilse (galeri, `-ortam sahte`) yalnızca günlüğe
+    ///   "olcum <ad> [parametre adları]" yazılır; `Analytics` hiç çağrılmaz (FirebaseApp yapılandırılmamış olabilir).
+    /// - Değerler günlüğe YAZILMAZ. Kişisel veri (uid, e-posta, ad, serbest metin) parametre olarak verilmez.
+    /// - Her iş parçacığından çağrılabilir.
+    static func olay(_ ad: String, _ parametreler: [String: Any] = [:]) {
+        let adlar: String = parametreler.keys.sorted().joined(separator: ", ")
+        guard toplamaAcik else {
+            YonetimGunlugu.yaz("olcum \(ad) [\(adlar)]")
+            return
+        }
+        var temiz: [String: Any] = [:]
+        for (anahtar, deger) in parametreler {
+            if let metin = deger as? String {
+                // Android sanitize: boşlukları tekle, kırp, en fazla 100 karakter.
+                temiz[anahtar] = metniTemizle(metin)
+            } else {
+                temiz[anahtar] = deger
+            }
+        }
+        Analytics.logEvent(ad, parameters: temiz.isEmpty ? nil : temiz)
+        YonetimGunlugu.yaz("olcum analytics \(ad) [\(adlar)]")
+    }
+
+    /// Kullanıcı özelliği (Android setUserProperty). Toplama kapalıysa yalnızca günlüğe ad yazılır; değer yazılmaz.
+    static func kullaniciOzelligi(_ ad: String, _ deger: String?) {
+        guard toplamaAcik else {
+            YonetimGunlugu.yaz("olcum ozellik \(ad)")
+            return
+        }
+        Analytics.setUserProperty(deger.map { String(metniTemizle($0).prefix(36)) }, forName: ad)
+        YonetimGunlugu.yaz("olcum analytics ozellik \(ad)")
+    }
+
+    /// Android AnalyticsLogger.sanitize: `\s+` → tek boşluk, kırp, en fazla 100 karakter.
+    static func metniTemizle(_ metin: String) -> String {
+        let parcalar: [Substring] = metin.split(whereSeparator: { $0.isWhitespace || $0.isNewline })
+        return String(parcalar.joined(separator: " ").prefix(100))
+    }
+
+    /// Android `true`/`false` metin değerleri.
+    static func metin(_ deger: Bool) -> String {
+        return deger ? "true" : "false"
     }
 
     /// Android AnalyticsLogger.ageGroupFor (UTC yılı − doğum yılı).

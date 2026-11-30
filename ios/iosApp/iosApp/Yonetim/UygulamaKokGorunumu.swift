@@ -24,6 +24,11 @@ struct UygulamaKokGorunumu: View {
                     .zIndex(Double(katman.id))
                     .transition(UygulamaKokGorunumu.gecis(katman.ekran))
             }
+            // Öne dönüşte sürüm kilidi (Android checkOnResume): her katmanın üstünde, kapatılamaz.
+            if yonetici.oneDonusKilidi {
+                GirisSurumKilidiGorunumu()
+                    .zIndex(1_000_000)
+            }
         }
         .animation(.easeInOut(duration: 0.25), value: yonetici.katmanKimlikleri)
         // Uygulama sistem temasından bağımsız hep koyudur (Android: Theme.NumiGoo).
@@ -48,6 +53,7 @@ struct UygulamaKokGorunumu: View {
             } else if evre == .active {
                 yonetici.firebaseSahnesi(arkaPlanda: false)
             }
+            yonetici.surumKilidiniOneDonusteDenetle(evre: evre)
         }
         // Google ile girişin geri dönüş URL'si (Firebase/FirebaseGoogleGirisi.swift; Firebase kipi dışında dokunulmaz).
         .onOpenURL { url in

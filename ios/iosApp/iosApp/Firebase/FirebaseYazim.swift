@@ -215,7 +215,8 @@ final class FirebaseIlerlemeYazici: NSObject, LessonProgressSink {
 enum FirebaseDersSonuKayitlari {
     /// Android ChestFragment.claim + updateMapProgress (ChestFragment.kt:216-226, 620-705, 791-799): yıldız kazancı
     /// görevi, başarı oranı olayları (recordPass / recordItemFirstFinish → LessonMilestones.recordFinish) ve görev
-    /// sayaçları. Analytics olayları Aşama E'de (bağlı değil).
+    /// sayaçları. Ölçüm: lesson_item_finish burada, lesson_step_pass / lesson_step_fail transaction bitince
+    /// (basariDurumunuYaz; Firebase/FirebaseOlcumOlaylari.swift).
     static func ilerlemeIslendi(_ sonuc: ChestFragmentLogic.MapProgressResult, yildizKazanci: Int32) {
         let gorevler: FirebaseGorevlerVeriKaynagi = FirebaseOrtam.ortak.gorevler
         // Aşama C2: ChestFragment.kt:218 → MissionsProgressStore.applyPendingLearningMinutes (öğrenme süresi görevi).
@@ -225,8 +226,16 @@ enum FirebaseDersSonuKayitlari {
         }
         for olay in sonuc.successRateEvents {
             if let gecis = olay as? ChestFragmentLogic.SuccessRateEventPass {
-                basariDurumunuYaz(partId: gecis.partId, position: gecis.position, step: gecis.step, gecti: true)
+                basariDurumunuYaz(
+                    partId: gecis.partId,
+                    position: gecis.position,
+                    step: gecis.step,
+                    gecti: true,
+                    gecenMs: gecis.elapsedMs?.int64Value
+                )
             } else if let bitis = olay as? ChestFragmentLogic.SuccessRateEventItemFirstFinish {
+                // Android recordItemFirstFinish → AnalyticsLogger.logLessonItemFinish (sonra LessonMilestones).
+                UygulamaOlcumu.dersBitti(partId: bitis.partId, sira: bitis.position, sandikYildizi: bitis.chestStars?.intValue)
                 kilometreTasiniYaz(partId: bitis.partId, position: bitis.position)
             }
         }
@@ -243,13 +252,33 @@ enum FirebaseDersSonuKayitlari {
 
     /// Android LessonResultFalse.kt:138 → LessonSuccessRateRepository.recordFail.
     static func basarisizlik(_ kayit: LessonResultFalseLogic.FailRecord) {
-        basariDurumunuYaz(partId: kayit.partId, position: kayit.position, step: kayit.step, gecti: false)
+        let oran: Float? = LessonSuccessRateRepository.shared.answerSuccessRateForAnalytics(
+            partId: kayit.partId,
+            answerSuccessRatePercent: kayit.answerSuccessRatePercent
+        )?.floatValue
+        basariDurumunuYaz(
+            partId: kayit.partId,
+            position: kayit.position,
+            step: kayit.step,
+            gecti: false,
+            basariOrani: oran
+        )
     }
 
     /// `users/{uid}/lessonSuccessRateState/{partId}_{stableId}_{step}` (Android LessonSuccessRateRepository.recordPass /
     /// recordFail): transaction içinde hedef (yoksa eski sıra anahtarlı) belge okunur, ortak kod yazılacak alanları
     /// verir (`attempted`, `passed` / `failStreak`), `merge` ile yazılır, eski belge varsa silinir.
-    static func basariDurumunuYaz(partId: Int32, position: Int32, step: Int32, gecti: Bool) {
+    /// Transaction BAŞARIYLA bitip "ilk kez" dediyse (yazım yapıldıysa) lesson_step_pass / lesson_step_fail ölçümü
+    /// gönderilir (Android: addOnSuccessListener; transaction yeniden denenebildiği için gövdede değil).
+    /// `gecenMs`: yalnızca geçişte (Android elapsedMs); `basariOrani`: yalnızca başarısızlıkta (part 1–6).
+    static func basariDurumunuYaz(
+        partId: Int32,
+        position: Int32,
+        step: Int32,
+        gecti: Bool,
+        gecenMs: Int64? = nil,
+        basariOrani: Float? = nil
+    ) {
         let kurallar = LessonSuccessRateRepository.shared
         guard kurallar.isTrackedPart(partId: partId) else { return }
         guard let uid = Auth.auth().currentUser?.uid else { return }
@@ -284,7 +313,10 @@ enum FirebaseDersSonuKayitlari {
                 if yaz.deleteLegacy, let eskiRef = eski {
                     islem.deleteDocument(eskiRef)
                 }
-                return "yazıldı alanlar: \(FirebaseVeri.yazilanAlanlar(alanlar))" + (yaz.deleteLegacy ? ", eski anahtar silindi" : "")
+                let metin: String = "yazıldı alanlar: \(FirebaseVeri.yazilanAlanlar(alanlar))" + (yaz.deleteLegacy ? ", eski anahtar silindi" : "")
+                // Yazım yapıldı: ölçüm için failStreak de döner (olay transaction bittikten sonra gider).
+                let donus: [String: Any] = ["metin": metin, "failStreak": NSNumber(value: yaz.failStreak)]
+                return donus
             } catch {
                 hataIsaretcisi?.pointee = error as NSError
                 return nil
@@ -293,8 +325,21 @@ enum FirebaseDersSonuKayitlari {
             if let hata = hata {
                 FirebaseVeri.yaz("lessonSuccessRateState \(tur) HATA \(kalip) \(FirebaseVeri.hataKodu(hata, ayrinti: true))")
             } else {
-                let metin: String = (sonuc as? String) ?? ""
+                let sozluk: [String: Any]? = sonuc as? [String: Any]
+                let metin: String = (sozluk?["metin"] as? String) ?? ((sonuc as? String) ?? "")
                 FirebaseVeri.yaz("lessonSuccessRateState \(tur) \(kalip) \(metin) \(FirebaseVeri.ms(baslangic)) ms")
+                if let seri = sozluk?["failStreak"] as? NSNumber {
+                    UygulamaOlcumu.dersAdimSonucu(
+                        gecti: gecti,
+                        partId: partId,
+                        sira: position,
+                        adim: step,
+                        dersKimligi: refs.stableId,
+                        failStreak: seri.int64Value,
+                        gecenMs: gecenMs,
+                        basariOrani: basariOrani
+                    )
+                }
             }
         }
     }

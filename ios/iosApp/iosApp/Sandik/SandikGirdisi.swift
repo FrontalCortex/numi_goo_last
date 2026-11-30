@@ -29,18 +29,32 @@ struct SandikGirdisi {
     /// ödülü, sahte reklam) gerçek `openChest` çağrılmaz, canlı bakiye değişmez. Sahte kipte etkisizdir.
     var bellekte: Bool = false
 
+    /// Ölçümdeki sandık kaynağı (Android NewChestFragment ARG_SOURCE / AnalyticsLogger.CHEST_SOURCE_*): "lesson",
+    /// "daily_question", "mission", "shop_ad", "sobi_test". Kupa yolu sandığı (`kupaAlani` dolu) her zaman "cup_path".
+    var olcumKaynagi: String = "lesson"
+
     init(
         baslangicNadirligi: String = "COMMON",
         reklamNonce: String? = nil,
         kupaAlani: String? = nil,
         kupaEsigi: Int = 0,
-        bellekte: Bool = false
+        bellekte: Bool = false,
+        olcumKaynagi: String = "lesson"
     ) {
         self.baslangicNadirligi = baslangicNadirligi
         self.reklamNonce = reklamNonce
         self.kupaAlani = kupaAlani
         self.kupaEsigi = kupaEsigi
         self.bellekte = bellekte
+        self.olcumKaynagi = olcumKaynagi
+    }
+
+    /// Ölçüme giden kaynak.
+    var olcumKaynagiAdi: String {
+        if let alan = kupaAlani, !alan.isEmpty {
+            return "cup_path"
+        }
+        return olcumKaynagi
     }
 }
 

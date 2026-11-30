@@ -31,10 +31,13 @@ extension UygulamaYoneticisi {
     // MARK: Plan karşılaştırma
 
     /// Mağazadaki Süper kart ve Pro kartı (Android: ProDiffirentFragment.show). Zaten açıksa tekrar açmaz.
-    func planKarsilastirmaAc() {
+    /// `kapi`: ölçümdeki Pro giriş kapısı (Android AnalyticsLogger.PRO_ENTRY_*: "shop", "sobi_trial").
+    func planKarsilastirmaAc(kapi: String = "shop") {
         if let ust = katmanlar.last, case .plan = ust.ekran {
             return
         }
+        // Android ProDiffirentFragment.onViewCreated → ProFlow.start + logProPanelShown(entryPoint).
+        UygulamaOlcumu.proPaneli(kapi: kapi)
         ac(.plan)
     }
 

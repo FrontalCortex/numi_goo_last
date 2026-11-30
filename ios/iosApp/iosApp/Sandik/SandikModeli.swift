@@ -105,6 +105,14 @@ final class SandikModeli: ObservableObject {
     private var kapandi = false
     private var yildizSayaci = 0
 
+    // Ölçüm (Android NewChestFragment: screenOpenedAtMs, outcomeReadyAtMs, outcomeLogged). Süreler monoton saatle.
+    private var acilisAni: TimeInterval = 0
+    private var sonucHazirAni: TimeInterval? = nil
+    /// complete ya da abandoned gönderildi (ya da sunucu hatası: terk sayılmaz).
+    private var sonucOlculdu = false
+    private var olcumOdulTuru: String = ""
+    private var olcumOdulMiktari: Int = 0
+
     init(
         girdi: SandikGirdisi,
         odulServisi: SandikOdulServisi,
@@ -124,6 +132,7 @@ final class SandikModeli: ObservableObject {
     func basla() {
         if basladi { return }
         basladi = true
+        acilisAni = ProcessInfo.processInfo.systemUptime
         ses.hazirla()
         nadirligiUygula()
         adimlariGuncelle()
@@ -136,6 +145,22 @@ final class SandikModeli: ObservableObject {
     func durdur() {
         zaman.durdur()
         ipucuIsi?.cancel()
+        // Android onDestroyView: ödül görülmeden çıkıldıysa chest_abandoned (bir kez).
+        if basladi && !sonucOlculdu {
+            sonucOlculdu = true
+            let bekleme: Int64? = sonucHazirAni.map { SandikModeli.ms($0 - acilisAni) }
+            UygulamaOlcumu.sandikBirakildi(
+                dokunus: Int(durum.tapCount),
+                sureMs: SandikModeli.ms(ProcessInfo.processInfo.systemUptime - acilisAni),
+                sunucuBeklemeMs: bekleme,
+                kaynak: girdi.olcumKaynagiAdi
+            )
+        }
+    }
+
+    /// Saniye farkı → ms (eksi değer 0).
+    private static func ms(_ saniye: TimeInterval) -> Int64 {
+        return Int64(max(0, saniye) * 1000.0)
     }
 
     /// requestOutcomeFromServer: yanıt gelene kadar dokunuşlar yok sayılır.
@@ -166,7 +191,16 @@ final class SandikModeli: ObservableObject {
                 rewardAmount: Int32(yanit.odulMiktari)
             )
             durum.applyServerOutcome(outcome: kotlinSonucu)
+            // Android handleOutcome: outcomeReadyAtMs + logChestOpenStart(currentRarity, finalRarity, source).
+            sonucHazirAni = ProcessInfo.processInfo.systemUptime
+            olcumOdulTuru = yanit.odulTuru
+            olcumOdulMiktari = yanit.odulMiktari
+            UygulamaOlcumu.sandikBasladi(
+                baslangicNadirligi: baslangicAdi, sonNadirlik: yanit.sonNadirlik, kaynak: girdi.olcumKaynagiAdi
+            )
         case .failure:
+            // Android handleFailure: sunucu hatası terk sayılmaz (outcomeLogged = true).
+            sonucOlculdu = true
             // Android: Toast + closeFragment. Ödül verilmedi; kullanıcı bir şey kaybetmez.
             bitir(acildi: false)
         }
@@ -289,6 +323,21 @@ final class SandikModeli: ObservableObject {
     /// showReward: ödül sunucuda zaten yazıldı; burada yalnızca gösterilir.
     private func oduluGoster() {
         ses.odulSesiCal()
+        // Android showReward: logChestOpenComplete (bir kez); sunucu bekleme + animasyon = toplam süre.
+        if !sonucOlculdu {
+            sonucOlculdu = true
+            let simdi: TimeInterval = ProcessInfo.processInfo.systemUptime
+            let hazir: TimeInterval = sonucHazirAni ?? simdi
+            UygulamaOlcumu.sandikAcildi(
+                sonNadirlik: durum.currentRarity.name,
+                odulTuru: olcumOdulTuru,
+                odulMiktari: olcumOdulMiktari,
+                sureMs: SandikModeli.ms(simdi - acilisAni),
+                sunucuBeklemeMs: SandikModeli.ms(hazir - acilisAni),
+                animasyonMs: SandikModeli.ms(simdi - hazir),
+                kaynak: girdi.olcumKaynagiAdi
+            )
+        }
         let gosterim: ChestRewardDisplay = durum.showReward()
         odulMetni = gosterim.textValue
         odulKucukGorsel = gosterim.textDrawable

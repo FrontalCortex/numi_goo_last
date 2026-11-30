@@ -248,8 +248,17 @@ final class MagazaSahteCuzdanServisi: MagazaCuzdanServisi {
         gerekce: String,
         urunKimligi: String?,
         geriAlmaJetonu: String?,
-        tamam: @escaping (MagazaCuzdanDegisimi?) -> Void
+        tamam hamTamam: @escaping (MagazaCuzdanDegisimi?) -> Void
     ) {
+        // Android UserWalletFirestore.logSpend: yalnızca SPEND ve sunucu ONAYLADIKTAN sonra gold_spent / key_spent
+        // (kimlik yoksa "unknown"); iade (PURCHASE_ROLLBACK) ve reddedilen harcama gitmez.
+        let harcamaMi: Bool = gerekce == WalletReason.shared.SPEND
+        let tamam: (MagazaCuzdanDegisimi?) -> Void = { degisim in
+            if harcamaMi && degisim != nil {
+                UygulamaOlcumu.harcama(urunKimligi: urunKimligi, altinFarki: altinFarki, anahtarFarki: anahtarFarki)
+            }
+            hamTamam(degisim)
+        }
         if let gercek = gercekDegistirici {
             gercek(altinFarki, anahtarFarki, gerekce, geriAlmaJetonu, tamam)
             return

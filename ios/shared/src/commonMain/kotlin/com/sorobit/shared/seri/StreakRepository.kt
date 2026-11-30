@@ -16,13 +16,23 @@
 //  - Android `object` + iki SharedPreferences dosyası ("streak_prefs", "streak_signup_pending");
 //    burada sınıf + [OyunKeyValueStore] (anahtar adları aynı). Bekleyen kayıt cevapları iOS'ta giriş
 //    akışının deposunda (GirisYerelDepo) durduğu için [applyPendingSignup] onları parametre olarak alır.
-//  - AnalyticsLogger, StreakDiag ve Log çağrıları kaldırıldı (ölçüm olayları: streak_day_done,
-//    streak_broken, streak_challenge_done, streak_freeze_used).
+//  - AnalyticsLogger, StreakDiag ve Log çağrıları kaldırıldı. Ölçüm olayları (streak_day_done, streak_broken,
+//    streak_challenge_done, streak_freeze_used) Android'deki anlarda [StreakAnalyticsEvent] olarak kuyruğa yazılır;
+//    platform [takeAnalyticsEvents] ile alıp gönderir (ad, parametre adları ve Long türleri Android ile aynı).
 //  - NewStreakPromptDebug.forceShow kaldırıldı.
 //  - `System.currentTimeMillis()` ve gün kimliği enjekte edilen saatten gelir.
 package com.sorobit.shared.seri
 
 import com.sorobit.shared.oyun.OyunKeyValueStore
+
+/**
+ * Seri ölçüm olayı (Android AnalyticsLogger.logStreak*). Parametrelerin hepsi Android'de `Long` gönderiliyor
+ * (streak_days, goal_minutes, missed_days, challenge_days, streak_saved 1/0).
+ */
+data class StreakAnalyticsEvent(
+    val name: String,
+    val longParams: Map<String, Long>,
+)
 
 class StreakRepository(
     private val store: OyunKeyValueStore,
@@ -58,6 +68,28 @@ class StreakRepository(
     }
 
     private fun dayId(offset: Int): String = StreakDays.dayId(clock, offset)
+
+    // ── Ölçüm kuyruğu ───────────────────────────────────────────────────
+
+    /** Gönderilmeyi bekleyen ölçüm olayları (yalnızca bellekte; bir kez alınır). */
+    private val pendingAnalytics = mutableListOf<StreakAnalyticsEvent>()
+
+    /** Bekleyen ölçüm olaylarını sırayla verir ve kuyruğu boşaltır. */
+    fun takeAnalyticsEvents(): List<StreakAnalyticsEvent> {
+        val list = pendingAnalytics.toList()
+        pendingAnalytics.clear()
+        return list
+    }
+
+    private fun queueAnalytics(name: String, vararg params: Pair<String, Long>) {
+        pendingAnalytics += StreakAnalyticsEvent(name, mapOf(*params))
+    }
+
+    /** Android StreakRepository.daysSince: geriye doğru gün kimliği taranır; 30'dan eskisi için 31. */
+    private fun daysSince(day: String): Int {
+        for (i in 1..30) if (dayId(-i) == day) return i
+        return 31
+    }
     private fun today(): String = dayId(0)
 
     private fun str(key: String): String = store.getString(key).orEmpty()
@@ -180,6 +212,8 @@ class StreakRepository(
         store.putString(KEY_LAST_DAY, settled.missedDay)
         store.putString(KEY_FROZEN_DAYS, frozen)
         store.putString(KEY_FREEZE_NOTICE, "${notice.name}|${today()}")
+        // Android: AnalyticsLogger.logStreakFreezeUsed(current, saved).
+        queueAnalytics("streak_freeze_used", "streak_days" to current.toLong(), "streak_saved" to if (saved) 1L else 0L)
         return settled.missedDay
     }
 
@@ -450,6 +484,8 @@ class StreakRepository(
             lastDay = today
             achieved = achieved + today
             writeState(current, longest, lastDay, achieved)
+            // Android: AnalyticsLogger.logStreakDayDone(current, goal) — bu dal günde bir kez çalışır.
+            queueAnalytics("streak_day_done", "streak_days" to current.toLong(), "goal_minutes" to goal.toLong())
             queueCelebration(current, today)
             markChallengeDoneOnce(current, challenge)
             queueSyncDay(today)
@@ -459,6 +495,8 @@ class StreakRepository(
         if (current > 0 && lastDay.isNotEmpty() && !lastDayInFuture &&
             lastDay != today && lastDay != yesterday
         ) {
+            // Android: AnalyticsLogger.logStreakBroken(current, daysSince(lastDay)) — kırılma yazıldığı için bir kez.
+            queueAnalytics("streak_broken", "streak_days" to current.toLong(), "missed_days" to daysSince(lastDay).toLong())
             current = 0
             writeState(current, longest, lastDay, achieved)
         }
@@ -498,6 +536,8 @@ class StreakRepository(
         if (challenge <= 0 || current < challenge) return
         if (store.getInt(KEY_CHALLENGE_LOGGED, 0) == challenge) return
         store.putInt(KEY_CHALLENGE_LOGGED, challenge)
+        // Android: AnalyticsLogger.logStreakChallengeDone(challenge).
+        queueAnalytics("streak_challenge_done", "challenge_days" to challenge.toLong())
     }
 
     private fun writeState(current: Int, longest: Int, lastDay: String, achieved: Set<String>) {

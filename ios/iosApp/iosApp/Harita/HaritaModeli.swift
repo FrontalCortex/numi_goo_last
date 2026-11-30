@@ -548,7 +548,12 @@ final class HaritaModeli: ObservableObject {
                 )
             }
         case .ders, .sandik:
-            panel = panelKur(o)
+            let yeniPanel: HaritaPanelDurumu = panelKur(o)
+            panel = yeniPanel
+            if yeniPanel.anahtarlaAcilir {
+                // Android LessonAdapter.showLessonBottomSheet: "1 anahtarla kilidi aç" teklifi (huninin paydası).
+                UygulamaOlcumu.dersKilidiTeklifi(partId: aktifPart, dersKimligi: o.oge.stableId)
+            }
         }
     }
 
@@ -602,6 +607,8 @@ final class HaritaModeli: ObservableObject {
         }
         panel = nil
         if karar == "NOT_ENOUGH_ENERGY" {
+            // Android LessonAdapter.spendLessonEnergyThen: can yetmedi (duvar).
+            UygulamaOlcumu.enerjiDuvari(kaynak: "lesson", partId: aktifPart, dersKimligi: acik.oge.oge.stableId)
             magazayaGit(acik, neden: "Enerji yok")
             return
         }
@@ -624,6 +631,7 @@ final class HaritaModeli: ObservableObject {
         let karar: String = enerjiKarari(acik.oge.oge)
         panel = nil
         if karar == "NOT_ENOUGH_ENERGY" {
+            UygulamaOlcumu.enerjiDuvari(kaynak: "lesson", partId: aktifPart, dersKimligi: acik.oge.oge.stableId)
             magazayaGit(acik, neden: "Enerji yok")
             return
         }
@@ -704,6 +712,7 @@ final class HaritaModeli: ObservableObject {
         let bedel: Int = Int(mantik.LESSON_UNLOCK_KEY_COST)
         // Android: MainActivity.spendKeysConfirmed — bilinen bakiye yetmiyorsa işlem başlamaz.
         if cuzdan.cuzdan.anahtar < bedel {
+            UygulamaOlcumu.dersKilidiAnahtarYok(partId: aktifPart, dersKimligi: acik.oge.oge.stableId)
             bildir(Metin.al("ui_yetersiz_anahtar_2"), uzun: false)
             panel = nil
             magazayaGit(acik, neden: "Anahtar yetersiz")
@@ -715,10 +724,12 @@ final class HaritaModeli: ObservableObject {
         let stableId: String = acik.oge.oge.stableId
         let yedek: LessonItem = acik.oge.oge
         let gerekce: String = WalletReason.shared.SPEND
+        // Ölçüm kimliği Android AnalyticsLogger.ITEM_LESSON_UNLOCK (key_spent, cüzdan servisinde).
         cuzdan.degistir(
             altinFarki: 0,
             anahtarFarki: -bedel,
             gerekce: gerekce,
+            urunKimligi: "lesson_unlock",
             geriAlmaJetonu: nil
         ) { [weak self] degisim in
             guard let self = self else { return }
@@ -728,6 +739,7 @@ final class HaritaModeli: ObservableObject {
                 return
             }
             self.acilanDersiYaz(partId: partId, sira: sira, stableId: stableId, yedek: yedek)
+            UygulamaOlcumu.dersKilidiAcildi(partId: partId, dersKimligi: stableId)
         }
     }
 

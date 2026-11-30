@@ -5,7 +5,8 @@ import SwiftUI
 // Android karşılığı: SobiChatFragment + res/layout/fragment_sobi_chat.xml, sobi_chat_main.xml, sobi_chat_drawer.xml.
 //
 // Yerleşim (dp → pt birebir):
-//   üst çubuk 56: ☰ 44×44 (simge 24), Sobi'nin kafası 30×30 (+4), başlık 18 (+8, tek satır), [🔊 40×40 gizli],
+//   üst çubuk 56: ☰ 44×44 (simge 24), Sobi'nin kafası 30×30 (+4), başlık 18 (+8, tek satır), 🔊 40×40 (+6; yalnızca
+//                 uygulama dilinin sesi cihazda varsa),
 //                 Yeni sohbet çipi 40×40 (simge 22×21); iç boşluk sol 6, sağ 8
 //   bakiye satırı 12 (sol 16; boşken mavi ve dokununca Kredi al), altında Pro denemesi 12 kalın mavi (+2)
 //   mesajlar (kaydırma, iç boşluk 12/6) ya da boş sohbet (selam + başlangıç balonları)
@@ -13,8 +14,8 @@ import SwiftUI
 //   en çok 300 harf) + gönder 44×44 (+8); satırın boşluğu 10/4/10/8
 //   sohbet listesi soldan kayan 290 genişlikte çekmece (karartma 0x99000000)
 //
-// Basitleştirilenler: sesli okuma (Android SobiSpeaker / 🔊) iOS'ta yok, düğmesi Android'deki "ses motoru yok"
-// hâli gibi gizli. Ölçüm olayları (AnalyticsLogger.logSobiTabOpen / logSobiMessage / logSobiLimit / logSobiButton)
+// Sesli okuma (Android SobiSpeaker): SobiAnaliz/SobiSesliOkuma.swift (AVSpeechSynthesizer); galeride sahte.
+// Basitleştirilenler: ölçüm olayları (AnalyticsLogger.logSobiTabOpen / logSobiMessage / logSobiLimit / logSobiButton)
 // yok. Tablet düzeni (layout-sw600dp: liste solda kalıcı) yok; çekmece soldan kenar kaydırmasıyla açılmaz (☰ ile).
 struct SobiSohbetEkrani: View {
     @ObservedObject var model: SobiSohbetModeli
@@ -42,7 +43,10 @@ struct SobiSohbetEkrani: View {
                     kutuOdakta = false
                     model.cekmeceyiAc()
                 },
-                yeniSohbet: { model.yeniSohbet() }
+                yeniSohbet: { model.yeniSohbet() },
+                sesliOkuma: model.sesliOkumaVar,
+                otomatikOku: model.otomatikOku,
+                okumaDegistir: { model.otomatikOkumayiDegistir() }
             )
             bakiyeKismi
             ZStack {
@@ -134,11 +138,17 @@ struct SobiSohbetEkrani: View {
 
     @ViewBuilder
     private func satirGorunumu(_ satir: SobiSohbetSatirVerisi, enGenis: CGFloat) -> some View {
+        let sesli: Bool = model.sesliOkumaVar
+        let m: SobiSohbetModeli = model
+        let sira: Int = satir.id
+        let okuEylemi: (() -> Void)? = sesli ? { m.satiriOku(sira) } : nil
         VStack(alignment: .leading, spacing: 0) {
             SobiSohbetBalonu(metin: satir.metin, cocuk: satir.cocuk, enGenis: enGenis)
-            if !satir.cocuk && satir.ekler && satir.oylanabilir {
+            // Android SobiMessageViews.bubble: oylanabilir ya da sesli okunabilir Sobi balonunun altında satır var.
+            if !satir.cocuk && satir.ekler && (satir.oylanabilir || sesli) {
                 SobiSohbetOySatiri(
                     satir: satir,
+                    oku: okuEylemi,
                     oyla: { deger in model.oyla(satir.id, deger) },
                     bildir: {
                         bildirimMetni = ""
@@ -239,6 +249,11 @@ struct SobiSohbetEkrani: View {
 struct SobiSohbetUstCubuk: View {
     let menu: () -> Void
     let yeniSohbet: () -> Void
+    /// Sesli okuma kullanılabilir mi (Android: ses motoru hazır → sobiChatSpeak görünür).
+    let sesliOkuma: Bool
+    /// Otomatik okuma açık mı (kapalıyken düğme 0,4 saydam).
+    let otomatikOku: Bool
+    let okumaDegistir: () -> Void
 
     var body: some View {
         HStack(spacing: 0) {
@@ -261,6 +276,10 @@ struct SobiSohbetUstCubuk: View {
                 .truncationMode(.tail)
                 .padding(.leading, 8)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            if sesliOkuma {
+                okumaDugmesi
+                    .padding(.trailing, 6)
+            }
             Button(action: yeniSohbet) {
                 Image("ic_hw_add")
                     .resizable()
@@ -274,6 +293,23 @@ struct SobiSohbetUstCubuk: View {
         .padding(.leading, 6)
         .padding(.trailing, 8)
         .frame(height: 56)
+    }
+
+    /// sobiChatSpeak: 40 × 40, bg_hw_chip, iç boşluk 8/7/8/10, volume_up_ic; sağdan 6. Otomatik okuma
+    /// kapalıyken 0,4 saydam (Android updateSpeakToggle).
+    private var okumaDugmesi: some View {
+        Button(action: okumaDegistir) {
+            Image("volume_up_ic")
+                .renderingMode(.template)
+                .resizable()
+                .scaledToFit()
+                .foregroundColor(SobiSohbetStil.yazi)
+                .frame(width: 24, height: 23)
+        }
+        .buttonStyle(SobiSohbetCipStili())
+        .frame(width: 40, height: 40)
+        .opacity(otomatikOku ? 1 : 0.4)
+        .accessibilityLabel(Text(Metin.al("sobi_auto_read")))
     }
 }
 

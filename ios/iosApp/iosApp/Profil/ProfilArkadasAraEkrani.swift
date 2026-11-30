@@ -109,6 +109,11 @@ final class ProfilAramaModeli: ObservableObject {
         }
         let tekil: [ProfilAramaSonucu] = sirali.compactMap { ilkler[$0] }
 
+        // Android AddFriendFragment: yalnızca ilk arama ölçülür ("daha fazla yükle" ayrı arama değil).
+        if !devam {
+            UygulamaOlcumu.arkadasAramasi(sonucVar: !tekil.isEmpty)
+        }
+
         if tekil.isEmpty {
             bulunamadi = true
             sonuclar = []
@@ -143,6 +148,7 @@ final class ProfilAramaModeli: ObservableObject {
             }
             do {
                 try await depo.takipEt(hedefUid: sonuc.uid, hedefKod: sonuc.kullaniciKodu, hedefAd: sonuc.ad)
+                UygulamaOlcumu.arkadasEklendi(yer: "search")
                 bildir(Metin.al("ui_x_takip_edildi", sonuc.ad))
             } catch {
                 bildir(Metin.al("ui_takip_edilemedi_x", ProfilSayfaModeli.hataMetni(error)))

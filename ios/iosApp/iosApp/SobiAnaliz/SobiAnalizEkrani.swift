@@ -80,6 +80,10 @@ struct SobiAnalizEkrani: View {
                 tutamak.baslat()
             }
         }
+        .onDisappear {
+            // Android onDestroyView → SobiSpeaker.shutdown: pencere giderken okuma susar.
+            tutamak.sesiDurdur()
+        }
     }
 }
 

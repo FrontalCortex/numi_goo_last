@@ -59,7 +59,7 @@ extension UygulamaYoneticisi {
         case .sandik:
             // Aşama C2: Firebase kipinde Sobi testi sandığı `openChest {startRarity: COMMON}` (Android
             // HomeworkPlayerFragment.openSobiChest → NewChestFragment, varsayılan COMMON). Sahte kipte `bellekte` etkisizdir.
-            let girdi = SandikGirdisi(baslangicNadirligi: "COMMON", bellekte: false)
+            let girdi = SandikGirdisi(baslangicNadirligi: "COMMON", bellekte: false, olcumKaynagi: "sobi_test")
             degistir(katman, .sandik(girdi, kapandi: { _ in
                 SobiTestOrtak.dugme.yenile(balonla: false)
             }))
@@ -85,7 +85,7 @@ extension YonetimKatmanGorunumu {
         return SobiTestSayfasi(
             kapat: { nesne.kapat(no) },
             basla: { baslangic in nesne.sobiTestiBaslat(baslangic, sayfaKatmani: no) },
-            proAc: { nesne.planKarsilastirmaAc() }
+            proAc: { nesne.planKarsilastirmaAc(kapi: "sobi_trial") }
         )
     }
 

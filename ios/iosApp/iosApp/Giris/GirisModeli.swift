@@ -356,6 +356,8 @@ final class GirisModeli: ObservableObject {
     func baslangicGoruldu() {
         if ornekKipi { return }
         depo.baslangicGosterildi = true
+        // Android LoginStartActivity.onCreate: kayıt hunisinin paydası (signup_step start, role göre).
+        UygulamaOlcumu.kayitAdimi("start", ogretmen: ogretmenModu)
     }
 
     /// "Zaten hesabım var"
@@ -372,6 +374,10 @@ final class GirisModeli: ObservableObject {
     func modDegistir() {
         withAnimation(.easeInOut(duration: 0.3)) {
             ogretmenModu.toggle()
+        }
+        // Android: rol geçişi LoginStartActivity'yi yeniden açar, signup_step start yeni rolle yeniden düşer.
+        if !ornekKipi {
+            UygulamaOlcumu.kayitAdimi("start", ogretmen: ogretmenModu)
         }
     }
 
@@ -417,6 +423,8 @@ final class GirisModeli: ObservableObject {
         ogretmenSifre = ""
         ogretmenSifreTekrar = ""
         veliBaglami = nil
+        // Android RegisterActivity.updateUIForRole: form ilk göründüğünde email / teacher_form.
+        UygulamaOlcumu.kayitAdimi(kayitOgretmen ? "teacher_form" : "email", ogretmen: kayitOgretmen)
         ac(.kayit)
     }
 

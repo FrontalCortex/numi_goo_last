@@ -236,9 +236,14 @@ protocol AbakusDersHizmetleri: AbakusBoncukSesi {
 }
 
 extension AbakusDersHizmetleri {
-    func soruGirisiniKaydet(baslangic: AbakusDersBaslangici) {}
+    // Firestore'a yazılmaz; yalnızca ölçüm olayı (Android LessonSuccessRateRepository: part 1–8, oturum açık).
+    func soruGirisiniKaydet(baslangic: AbakusDersBaslangici) {
+        UygulamaOlcumu.dersSoruGirisi(partId: baslangic.partId, sira: baslangic.haritaSirasi)
+    }
 
-    func cevapsizTerkiKaydet(baslangic: AbakusDersBaslangici) {}
+    func cevapsizTerkiKaydet(baslangic: AbakusDersBaslangici) {
+        UygulamaOlcumu.dersCevapsizTerk(partId: baslangic.partId, sira: baslangic.haritaSirasi)
+    }
 }
 
 /// Hiçbir şey yapmayan örnek uygulama.

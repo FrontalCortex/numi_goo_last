@@ -270,7 +270,8 @@ final class SahteGunlukSoruCuzdani: GunlukSoruCuzdani {
                     altinFarki: 0,
                     anahtarFarki: -adet,
                     gerekce: WalletReason.shared.SPEND,
-                    urunKimligi: nil,
+                    // Android AnalyticsLogger.ITEM_DAILY_QUESTION_CONTINUE (key_spent ölçüm kimliği).
+                    urunKimligi: "daily_question_continue",
                     geriAlmaJetonu: nil,
                     tamam: { _ in }
                 )

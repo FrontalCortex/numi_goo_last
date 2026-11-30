@@ -52,7 +52,8 @@ extension UygulamaYoneticisi {
         let tekrar: Bool = hedef.tur == .ogreticiTekrari
         // Android: LessonAdapter.spendLessonEnergyThen — Başla/Devam et/Gözden geçir ve "Eğitimi tekrarla"
         // dersi açmadan önce 1 can harcar; Pro/sonsuz canda harcanmaz; yetmezse mağaza açılır.
-        dersIcinEnerjiHarca { [weak self] verildi in
+        let olcumPartId: Int32 = haritaModeli.seciliPart ?? ilerleme.aktifPart
+        dersIcinEnerjiHarca(partId: olcumPartId, dersKimligi: acik.oge.oge.stableId) { [weak self] verildi in
             if verildi {
                 self?.haritaDersiniBaslat(acik, ogreticiIstendi: tekrar)
             }
@@ -62,15 +63,23 @@ extension UygulamaYoneticisi {
     /// Android: LessonAdapter.spendLessonEnergyThen. Enerji harcamanın TEK noktası (harita dersi).
     /// Sonsuz canda harcama yapılmaz (`MagazaEnerjiServisi.harca`); can yoksa mağaza açılır ve `tamam(false)` döner.
     /// (Abaküs/kör dersin kendi `enerjiDus` çağrıları bilerek boştur: Android'de can haritada düşer.)
-    func dersIcinEnerjiHarca(tamam: @escaping (Bool) -> Void) {
+    /// Ölçüm (Android ile aynı anlar): yetmezse energy_blocked, harcandıysa (sonsuz değilse) energy_spent; ders verildiyse
+    /// oturum ders sayacı olaylardan SONRA artar. `partId` / `dersKimligi` yalnızca ölçüm içindir.
+    func dersIcinEnerjiHarca(partId: Int32? = nil, dersKimligi: String? = nil, tamam: @escaping (Bool) -> Void) {
         let bedel: Int = ilerleme.dersEnerjiBedeli
+        let sonsuzdu: Bool = MagazaBagimliliklar.sahte.enerji.durum().sonsuz
         // Karar (sonsuz can / yetersiz can / düşüm) ana enerji servisindedir; `tamam` aynı çağrıda döner.
         MagazaBagimliliklar.sahte.enerji.harca(adet: bedel) { [weak self] verildi in
             guard let ben = self else { return }
             if verildi {
+                if !sonsuzdu {
+                    UygulamaOlcumu.enerjiHarcandi(kaynak: "lesson", partId: partId, dersKimligi: dersKimligi)
+                }
+                UygulamaOlcumu.dersBasladi()
                 ben.oturumuYenile()
                 tamam(true)
             } else {
+                UygulamaOlcumu.enerjiDuvari(kaynak: "lesson", partId: partId, dersKimligi: dersKimligi)
                 // Android: panel kapanır, mağaza açılır; ders açılmaz.
                 ben.magazaAc()
                 tamam(false)

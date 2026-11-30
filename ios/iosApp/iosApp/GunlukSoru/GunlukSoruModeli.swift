@@ -380,6 +380,8 @@ final class GunlukSoruModeli: ObservableObject {
 
     /// Android: launchDailyQuestionLesson → BlindingLessonFragment.newDailyQuestionInstance.
     private func soruyuBaslat(_ veri: GunlukSoruBaslangici) {
+        // Android launchDailyQuestionLesson: günün sorusunun başlatıldığı tek yer (question_no = slot + 1).
+        UygulamaOlcumu.gunlukSoruBasladi(soruNo: veri.slotIndex + 1)
         dokunmaKilitli = false
         if let baslat = cikislar.soruBaslat {
             baslat(veri)
@@ -397,6 +399,8 @@ final class GunlukSoruModeli: ObservableObject {
     /// Soru ekranı kapandı: sonuç yazılır ve kart yenilenir (Android: ders ekranı yazar,
     /// TasksFragment.onResume kartı yeniler).
     private func soruBitti(periyot: String, slot: Int, dogru: Bool) {
+        // Android handleDailyQuestionLessonComplete / handleDailyQuestionWrongAnswer → logDailyQuestionResult.
+        UygulamaOlcumu.gunlukSoruSonucu(soruNo: slot + 1, dogru: dogru)
         yerTutucuSoru = nil
         depo.soruSonucunuYaz(periodKey: periyot, slotIndex: slot, dogru: dogru) { [weak self] in
             self?.kartiYenile()
@@ -461,6 +465,8 @@ final class GunlukSoruModeli: ObservableObject {
     private func odulAkisiniBaslat(periyot: String) {
         odul.rozetIlerlet(periodKey: periyot) { [weak self] kuyruk in
             guard let ben = self else { return }
+            // Android: "Ödülün gerçekten alındığı tek yer" → logDailyQuestionClaim, sonra markRewardClaimed.
+            UygulamaOlcumu.gunlukSoruOdulu()
             ben.depo.odulAlindiIsaretle(periodKey: periyot)
             let nadirlik: String = GunlukSoruMantik.odulSandigiNadirligi
             ben.odul.sandikOnIstegi(nadirlik: nadirlik)

@@ -15,7 +15,8 @@ import Foundation
 //
 // Getirme aralığı Android ile aynı: DEBUG 0 sn (her açılışta), Release 15 dk (ForceUpdateManager.kt:53). Getirme zaman
 // aşımı Android'de de verilmiyor (SDK varsayılanı); açılış en fazla SplashRules.FORCE_UPDATE_MAX_WAIT_AFTER_SPLASH_MS bekler
-// (GirisModeli.acilisBasladi). Android'in öne dönüşte yeniden denetimi (checkOnResume) iOS'ta henüz yok.
+// (GirisModeli.acilisBasladi). Android'in öne dönüşte yeniden denetimi (checkOnResume:119-127)
+// iOS'ta `oneDonusKilitliMi` (çağrı: UygulamaYoneticisi.surumKilidiniOneDonusteDenetle).
 //
 // "Güncelle" düğmesi App Store sayfasını henüz açmıyor (uygulama kimliği yok; Giris/GirisAkisi.swift GirisSurumKilidiGorunumu).
 // Günlük: "sürüm kilidi: ios_min_build N, derleme M, zorunlu evet/hayır, kaynak remote/default/static".
@@ -93,7 +94,24 @@ final class FirebaseSurumServisi: GirisSurumServisi {
         return karar(zamanAsimi: zamanAsimi)
     }
 
-    private func karar(zamanAsimi: Bool) -> Bool {
+    /// Android checkOnResume (ForceUpdateManager.kt:119-127): uygulama arka plandan öne gelince ÇAĞIRANI BEKLETMEDEN çalışır.
+    /// Önce son etkin değere bakar (kilitliyse hemen true); değilse getirmeyi başlatır, bitince etkinleşen değere yeniden bakar.
+    /// Android yalnızca başarılı getirmede yeniden bakar; hatada etkin değer değişmediği için burada da sonuç aynı kalır.
+    func oneDonusKilitliMi() async -> Bool {
+        if karar(zamanAsimi: false, sessiz: true) {
+            FirebaseVeri.yaz("sürüm kilidi öne dönüşte: zorunlu evet")
+            return true
+        }
+        cekmeyiBaslat()
+        while cekmeSuruyor {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        let zorunlu: Bool = karar(zamanAsimi: false, sessiz: true)
+        FirebaseVeri.yaz("sürüm kilidi öne dönüşte: zorunlu \(zorunlu ? "evet" : "hayır")")
+        return zorunlu
+    }
+
+    private func karar(zamanAsimi: Bool, sessiz: Bool = false) -> Bool {
         let rc: RemoteConfig = yapilandirma()
         let deger: RemoteConfigValue = rc.configValue(forKey: FirebaseSurumServisi.anahtar)
         let enAz: Int64 = deger.numberValue.int64Value
@@ -119,7 +137,9 @@ final class FirebaseSurumServisi: GirisSurumServisi {
         }
         let derlemeMetni: String = derleme.map { String($0) } ?? "çevrilemedi (0 sayıldı, kilit yok)"
         let ek: String = zamanAsimi ? ", getirme sürüyordu (zaman aşımı; son etkin değer)" : ""
-        FirebaseVeri.yaz("sürüm kilidi: \(FirebaseSurumServisi.anahtar) \(enAz), derleme \(derlemeMetni), zorunlu \(zorunlu ? "evet" : "hayır"), kaynak \(kaynak)\(ek)")
+        if !sessiz {
+            FirebaseVeri.yaz("sürüm kilidi: \(FirebaseSurumServisi.anahtar) \(enAz), derleme \(derlemeMetni), zorunlu \(zorunlu ? "evet" : "hayır"), kaynak \(kaynak)\(ek)")
+        }
         return zorunlu
     }
 }

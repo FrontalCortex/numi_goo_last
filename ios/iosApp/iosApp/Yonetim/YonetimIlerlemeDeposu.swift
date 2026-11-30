@@ -210,6 +210,8 @@ final class YonetimIlerlemeDeposu: HaritaIlerlemeKaynagi {
 
     /// Android: ChestResult.continueFragment'ın tekrar oynama dalı (rekor ve yıldız görseli).
     func tekrarSandiginiIsle(sira: Int32, toplamPuan: Int) {
+        // Android ChestResult.continue (shouldSkipChest dalı) → LessonSuccessRateRepository.recordItemReplay.
+        UygulamaOlcumu.dersTekrari(partId: aktifPart, sira: sira)
         let sonuc = ChestResultLogic.shared.replayFinishedChest(idx: sira, toplamPuan: Int32(toplamPuan), season: sezon)
         bellektenAl()
         let rekor: Bool = bekleyenRekorKirma
@@ -224,6 +226,10 @@ final class YonetimIlerlemeDeposu: HaritaIlerlemeKaynagi {
     func dersOduluAtlanir(sira: Int32) -> Bool {
         let karar = LessonResultLogic.shared.onClaim(lessonItem: dersOgesi(sira: sira))
         bellektenAl()
+        if karar.recordItemReplay {
+            // Android LessonResult claim (SKIP_TO_MAP, ders/sandık türü) → LessonSuccessRateRepository.recordItemReplay.
+            UygulamaOlcumu.dersTekrari(partId: aktifPart, sira: sira)
+        }
         return karar.branch.name == "SKIP_TO_MAP"
     }
 

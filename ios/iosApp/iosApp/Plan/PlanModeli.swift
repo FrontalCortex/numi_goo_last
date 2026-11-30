@@ -154,6 +154,8 @@ final class PlanModeli: ObservableObject {
             return
         }
         sayfa = .planlar
+        // Android PlanFragment.onViewCreated → logPlanShown (kapı ProFlow'dan).
+        UygulamaOlcumu.planGosterildi()
     }
 
     /// Kart seçimi (Android: cardBireysel / cardLite tıklaması).

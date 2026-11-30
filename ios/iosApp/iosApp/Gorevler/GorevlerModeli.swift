@@ -90,6 +90,9 @@ final class GorevlerModeli: ObservableObject {
         if !akisAcik {
             return
         }
+        // Android MissionsProgressStore.markMissionRewardClaimed: henüz alınmamış görev → mission_claimed (satır
+        // yalnızca `alinabilir` iken açılır; akisAcik ikinci kapanışı engeller).
+        UygulamaOlcumu.gorevOdulu(satir)
         veri.odulAlindiIsaretle(satir)
         akisAcik = false
         yerTutucuIstegi = nil

@@ -64,7 +64,12 @@ struct SahteKorDersSesServisi: KorDersSesServisi {
 }
 
 extension KorDersKayitServisi {
-    func soruGirisiniKaydet(partId: Int, dersIndeksi: Int) {}
+    // Firestore'a yazılmaz; yalnızca ölçüm olayı (Android LessonSuccessRateRepository: part 1–8, oturum açık).
+    func soruGirisiniKaydet(partId: Int, dersIndeksi: Int) {
+        UygulamaOlcumu.dersSoruGirisi(partId: partId, sira: dersIndeksi)
+    }
 
-    func cevapsizTerkiKaydet(partId: Int, dersIndeksi: Int) {}
+    func cevapsizTerkiKaydet(partId: Int, dersIndeksi: Int) {
+        UygulamaOlcumu.dersCevapsizTerk(partId: partId, sira: dersIndeksi)
+    }
 }

@@ -13,8 +13,8 @@ import UIKit
 // → "Avatarın kaydedildi" → popBackStack). Kayıt (yerel + `users/{uid}.avatarConfig`) ve bildirim çağıranın işi.
 // "Kapat" kaydetmeden çıkar.
 //
-// Android'de olup burada olmayanlar: stil seçim çipleri (tek stil varken Android'de de gizli), dokunma
-// titreşimi (Haptics.click) ve ölçüm olayları (AnalyticsLogger.logAvatarPartChanged / logAvatarSaved).
+// Android'de olup burada olmayanlar: stil seçim çipleri (tek stil varken Android'de de gizli).
+// Ölçüm: avatar_part_changed / avatar_saved (Firebase/FirebaseOlcumOlaylari.swift).
 
 @MainActor
 final class AvatarDuzenleModeli: ObservableObject {
@@ -66,7 +66,23 @@ final class AvatarDuzenleModeli: ObservableObject {
         Titresim.tik()
         guard let sekme = seciliSekmeBilgisi else { return }
         if AvatarOrtak.secili(sekme, config: config) == deger { return }
+        // Android AvatarCustomFragment.select: ekran ömründe parça başına bir kez avatar_part_changed.
+        if olculenParcalar.insert(sekme.anahtar).inserted {
+            UygulamaOlcumu.avatarParcasi(sekme.anahtar, config: config)
+        }
         uygula(AvatarOrtak.sec(sekme, deger: deger, config: config))
+    }
+
+    /// Bu ekran ömründe ölçülen parça anahtarları (Android: loggedParts).
+    private var olculenParcalar: Set<String> = []
+
+    /// "Kaydet" (Android btnSave → logAvatarSaved): yüklenen hâle göre değişen parça sayısı ve "Rastgele" kullanımı.
+    func kaydedildi() {
+        UygulamaOlcumu.avatarKaydedildi(
+            degisenParca: AvatarOrtak.degisenParcaSayisi(ilk: ilkHal, son: config),
+            rastgele: rastgeleKullanildi,
+            config: config
+        )
     }
 
     /// Android: btnRandom.
@@ -119,6 +135,7 @@ struct AvatarDuzenleEkrani: View {
             AvatarDuzenleUstSatir(
                 kapat: kapat,
                 kaydet: {
+                    model.kaydedildi()
                     kaydet(model.config)
                     kapat()
                 }

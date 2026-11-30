@@ -472,6 +472,7 @@ final class SobiAnalizModeli: ObservableObject {
         let sayfa: Int32 = oturum.sayfa
         gonderimSayfasi = Int(sayfa)
         oturum.gonderimBasladi(sayfaNo: sayfa, metin: metin)
+        UygulamaOlcumu.sobiMesaji(ekran: "lesson") // Android MistakeReviewDialog.send → logSobiMessage(SOBI_SCREEN_LESSON).
         yenile()
         servis.dersIciGonder(oturumKimligi: sohbetOturumu, mesaj: metin, oneri: oneri, baglam: baglam) { [weak self] sonuc in
             guard let self = self else { return }
@@ -481,6 +482,7 @@ final class SobiAnalizModeli: ObservableObject {
             case .success(let yanit):
                 self.cevapGeldi(sayfa, yanit)
             case .failure(let hata):
+                if hata.tur == SobiSohbetHatasi.dailyLimit { UygulamaOlcumu.sobiSiniri(ekran: "lesson") } // Android logSobiLimit(LESSON).
                 let teklif: Bool = servis.proDenemesiGunu != nil
                 let anahtar: String = SobiSohbetKurallari.shared.errorKey(error: hata.tur, trialOffered: teklif)
                 let hataMetni: String = Metin.al(anahtar)
@@ -531,5 +533,10 @@ final class SobiAnalizModeli: ObservableObject {
     /// Mesajın yanındaki 🔊.
     func mesajiOku(_ metin: String) {
         hizmetler.seslendirici.oku(metin)
+    }
+
+    /// Pencere ekrandan kalkınca (kapat düğmesi dışındaki yollar da): süren okuma susar.
+    func sesiDurdur() {
+        hizmetler.seslendirici.durdur()
     }
 }

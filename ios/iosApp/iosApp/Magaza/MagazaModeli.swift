@@ -290,6 +290,8 @@ final class MagazaModeli: ObservableObject {
             self.servisler.enerji.reklamlaCanAl(reklamNonce: nonce) { [weak self] basarili in
                 guard let self = self else { return }
                 if basarili {
+                    // Android ShopFragment: logEnergyRefill(ENERGY_REFILL_AD, …).
+                    UygulamaOlcumu.canDoldu(kaynak: "ad")
                     self.reklamKalpUcusu = self.kalpUcusu()
                     self.canBolumunuYenile()
                 } else {
@@ -316,6 +318,8 @@ final class MagazaModeli: ObservableObject {
             self.canAlimiSuruyor = false
             switch sonuc {
             case .verildi(let kalanAnahtar):
+                // Android ShopFragment: logEnergyRefill(ENERGY_REFILL_KEYS, …).
+                UygulamaOlcumu.canDoldu(kaynak: "keys")
                 self.anahtar = kalanAnahtar
                 self.anahtarKalpUcusu = self.kalpUcusu()
                 self.canBolumunuYenile()
@@ -468,7 +472,15 @@ final class MagazaModeli: ObservableObject {
         if yeni != dondurmaVar {
             dondurmaVar = yeni
         }
+        // Android ShopFragment.renderStreakFreezeCard: kart ALINABİLİR hâlde görülünce ekran ömrü başına bir kez.
+        if !yeni && !dondurmaTeklifiOlculdu {
+            dondurmaTeklifiOlculdu = true
+            UygulamaOlcumu.seriDondurmaTeklifi(alabilir: altin >= MagazaStil.dondurmaBedeli)
+        }
     }
+
+    /// streak_freeze_offer_shown bu ekran ömründe gönderildi mi (Android: freezeOfferLogged).
+    private var dondurmaTeklifiOlculdu: Bool = false
 
     private func kartlariKur() {
         var altinListesi: [MagazaPaketKarti] = []

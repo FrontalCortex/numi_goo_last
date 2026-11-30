@@ -45,17 +45,17 @@ protocol SobiAnalizSeslendirici: AnyObject {
 }
 
 extension SobiAnalizSeslendirici {
-    /// Android speakIfAuto. (Android ayrıca "sound_enabled" ayarına bakar.)
+    /// Android speakIfAuto: otomatik okuma açık VE uygulamanın sesi ("sound_enabled") açıksa okur.
+    /// Ses kapalıyken 🔊 (`oku`) yine okur.
     func otomatikseOku(_ metin: String) {
-        if otomatikOku {
+        if otomatikOku && SesCalar.ortak.ayarAcikMi(SesCalar.sesAcikAnahtari) {
             oku(metin)
         }
     }
 }
 
-/// Sahte seslendirici: hiçbir şey okumaz ve kullanılamaz görünür (düğmeler gizli).
-/// TODO: gerçek uygulama AVSpeechSynthesizer ile yazılacak (tr-TR ses, Android'deki gibi biraz yavaş:
-/// setSpeechRate(0.92); tırnak ve eksi işareti temizliği SobiSpeaker.clean). Henüz YOK.
+/// Sahte seslendirici: hiçbir şey okumaz ve kullanılamaz görünür (düğmeler gizli). Ekran galerisi ve otomatik
+/// test açılışları bunu kullanır; gerçeği SobiSesliOkuma.swift (GercekSobiSeslendirici, AVSpeechSynthesizer).
 final class SahteSobiAnalizSeslendirici: SobiAnalizSeslendirici {
     var otomatikOku: Bool = true
 
@@ -172,17 +172,27 @@ struct SobiAnalizHizmetleri {
         )
     }
 
-    /// Uygulamanın gerçek akışı: sesler gerçek, sesli okuma sahte. Firebase kipinde (Aşama D) örnek ödemesi
-    /// `startSobiExample`, kural sayımı `recordRuleTally` ile sunucuya (depo aynı); sahte kipte ikisi bellekte.
+    /// Uygulamanın gerçek akışı: sesler ve sesli okuma gerçek (galeri/test açılışında okuma sahte). Firebase
+    /// kipinde (Aşama D) örnek ödemesi `startSobiExample`, kural sayımı `recordRuleTally` ile sunucuya (depo aynı);
+    /// sahte kipte ikisi bellekte.
     static func gercek() -> SobiAnalizHizmetleri {
         let odeme: SobiAnalizOrnekOdemesi = UygulamaOrtami.secili == .firebase
             ? FirebaseSobiOrnekOdemesi()
             : SahteSobiAnalizOrnekOdemesi()
         return SobiAnalizHizmetleri(
-            seslendirici: SahteSobiAnalizSeslendirici(),
+            seslendirici: SobiAnalizHizmetleri.gercekSeslendirici(),
             sesler: GercekSobiAnalizSesEfektleri(),
             kurallar: SahteSobiAnalizKuralDeposu.ortak,
             odeme: odeme
         )
+    }
+
+    /// Sesli okuma: gerçek (AVSpeechSynthesizer); ekran galerisi ve otomatik test açılışında sahte (ses yok,
+    /// düğmeler gizli). Sahte ve Firebase ortamında ikisinde de gerçek (sunucuya bağlı değil).
+    static func gercekSeslendirici() -> SobiAnalizSeslendirici {
+        if GercekSobiSeslendirici.kapaliNedeni != nil {
+            return SahteSobiAnalizSeslendirici()
+        }
+        return GercekSobiSeslendirici()
     }
 }

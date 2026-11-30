@@ -434,9 +434,13 @@ final class FirebaseSobiOrnekOdemesi: SobiAnalizOrnekOdemesi {
                 let ham: [String: Any] = try await FirebaseCagri.cagir("startSobiExample", [:])
                 FirebaseVeri.yaz("sobi örnek ödendi: \((ham["paidWith"] as? String) ?? "-"), remainingToday \(FirebaseVeri.tamSayi(ham["remainingToday"]) ?? -1)")
                 FirebaseSobiCagri.cuzdanaYaz(kredi: FirebaseVeri.tamSayi(ham["credits"]), sinir: FirebaseVeri.tamSayi(ham["freeLimit"]))
+                // Android payForExample → logSobiExample(paidWith); ServerSobi varsayılanı "none".
+                UygulamaOlcumu.sobiOrnegi(odeme: (ham["paidWith"] as? String) ?? "none")
                 tamam(true)
             } catch {
                 if FirebaseSobiCagri.kod(error) == 8 {
+                    // Android ServerSobi.isDailyLimit → logSobiLimit(SOBI_SCREEN_LESSON).
+                    UygulamaOlcumu.sobiSiniri(ekran: "lesson")
                     FirebaseSobiCagri.cuzdanaYaz(kredi: 0, sinir: nil)
                 }
                 tamam(false)

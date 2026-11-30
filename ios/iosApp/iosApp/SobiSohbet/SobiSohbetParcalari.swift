@@ -103,24 +103,44 @@ struct SobiSohbetBalonu: View {
     }
 }
 
-/// Sobi balonunun altındaki oy satırı (Android SobiMessageViews.bubble → rating). Sesli okuma iOS'ta yok (🔊 gizli).
+/// Sobi balonunun altındaki satır (Android SobiMessageViews.bubble → rating): sesli okuma varsa önce 🔊
+/// (speakButton), oylanabilirse 👍 👎 🚩 ve oy verilince "Bize daha fazla bilgi ver".
 struct SobiSohbetOySatiri: View {
     let satir: SobiSohbetSatirVerisi
+    /// 🔊: nil ise düğme yok (ses motoru yok / galeri).
+    let oku: (() -> Void)?
     let oyla: (Int) -> Void
     let bildir: () -> Void
     let yorumYaz: () -> Void
 
     var body: some View {
         HStack(spacing: 0) {
-            oyDugmesi(1, "👍", Metin.al("sobi_rate_up"))
-            oyDugmesi(-1, "👎", Metin.al("sobi_rate_down"))
-            bildirDugmesi
-            if satir.oy != 0 {
-                bilgiBaglantisi
+            if let eylem = oku {
+                okuDugmesi(eylem)
+            }
+            if satir.oylanabilir {
+                oyDugmesi(1, "👍", Metin.al("sobi_rate_up"))
+                oyDugmesi(-1, "👎", Metin.al("sobi_rate_down"))
+                bildirDugmesi
+                if satir.oy != 0 {
+                    bilgiBaglantisi
+                }
             }
         }
         .padding(.leading, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// speakButton: 🔊 18 sp, iç boşluk 8/2.
+    private func okuDugmesi(_ eylem: @escaping () -> Void) -> some View {
+        Button(action: eylem) {
+            Text("🔊")
+                .font(.system(size: 18))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 2)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(Metin.al("sobi_speak")))
     }
 
     /// Seçili oy tam görünür, diğeri soluk; hiç oy yoksa ikisi de yarı soluk.

@@ -134,6 +134,8 @@ final class GirisSoruModeli: ObservableObject {
     /// Adım geçişi sürüyor; bu sırada ileri/geri girdileri yok sayılır.
     private var gecisSuruyor: Bool = false
     private var yazmaGorevi: Task<Void, Never>? = nil
+    /// Son ölçülen seri kurulum adımı (Android: loggedStreakStep).
+    private var sonOlculenSeriAdimi: GirisSoruAdimi? = nil
 
     private let depo: GirisYerelDepo
     private let bildirimServisi: GirisBildirimServisi
@@ -170,6 +172,8 @@ final class GirisSoruModeli: ObservableObject {
         hedefDakika = hedefler.first ?? 5
         hatirlatmaSaati = Int(kurallar.DEFAULT_REMINDER_HOUR)
         ilerleme = GirisSoruModeli.yuzde(ilk, seri: seri)
+        // Android UserInfoFragment.onViewCreated: öğrenci önce tanışmayı görür (intro), öğretmen doğrudan yaş (age).
+        UygulamaOlcumu.kayitAdimi(seri ? "intro" : "age", ogretmen: ogretmen)
     }
 
     // MARK: Ortak kod sarmalayıcıları
@@ -273,6 +277,8 @@ final class GirisSoruModeli: ObservableObject {
         case .tanisma:
             gec(.ozet, ileri: true)
         case .ozet:
+            // Android: BRIEF → AGE geçişinde signup_step age.
+            UygulamaOlcumu.kayitAdimi("age", ogretmen: ogretmen)
             gec(.yas, ileri: true)
         case .yas:
             yasiDogrula()
@@ -280,6 +286,7 @@ final class GirisSoruModeli: ObservableObject {
             guard dogrulananDogumYili != nil, seciliKaynak != nil else { return }
             deftereYaz()
             if seriAdimlari {
+                UygulamaOlcumu.kayitAdimi("soroban", ogretmen: ogretmen)
                 gec(.abakus, ileri: true)
             } else {
                 bitir()
@@ -288,16 +295,20 @@ final class GirisSoruModeli: ObservableObject {
             guard let seviye = seciliAbakus else { return }
             // Hesap henüz yok: cevap cihazda bekliyor, hesap açılınca yazılıyor.
             depo.abakusSeviyesiniKaydet(seviye, simdiMs: GirisYerelDepo.simdiMs())
+            // Android SorobanLevel.savePending → setSorobanLevel (kayıttan vazgeçenlerde de kırılım görünsün).
+            UygulamaOlcumu.sorobanSeviyesi(seviye)
             deftereYaz()
             gec(.hedef, ileri: true)
         case .hedef:
             deftereYaz()
+            UygulamaOlcumu.seriHedefi(dakika: hedefDakika, kaynak: "onboarding")
             gec(.yol, ileri: true)
         case .yol:
             gec(.meydanGiris, ileri: true)
         case .meydanGiris:
             gec(.meydan, ileri: true)
         case .meydan:
+            UygulamaOlcumu.seriMeydanOkumasi(gun: meydanGun, kaynak: "onboarding")
             gec(.hatirlatma, ileri: true)
         case .hatirlatma:
             Task { await hatirlatmayiCevapla(izinIste: true) }
@@ -318,6 +329,9 @@ final class GirisSoruModeli: ObservableObject {
             return
         }
         dogrulananDogumYili = Int(dogumYili)
+        // Android: hesap açılmadan setAgeGroup (kayıttan vazgeçenlerin yaşı da görünsün), sonra signup_step source.
+        UygulamaOlcumu.yasGrubu(dogumYili: Int(dogumYili))
+        UygulamaOlcumu.kayitAdimi("source", ogretmen: ogretmen)
         GirisStil.klavyeyiKapat()
         deftereYaz()
         gec(.kaynak, ileri: true)
@@ -337,7 +351,21 @@ final class GirisSoruModeli: ObservableObject {
         depo.bildirimIzniSoruldu()
         if izinIste {
             // Sahte servis sistem penceresini AÇMAZ (bkz. GirisServisleri.swift).
-            _ = await bildirimServisi.izinIste()
+            let izin: GirisBildirimIzniSonucu = await bildirimServisi.izinIste()
+            // Android UserInfoFragment.logReminder: seçim "yes", izin granted / denied / not_needed.
+            let izinAdi: String
+            switch izin {
+            case .verildi:
+                izinAdi = "granted"
+            case .reddedildi:
+                izinAdi = "denied"
+            case .gerekmedi:
+                izinAdi = "not_needed"
+            }
+            UygulamaOlcumu.seriHatirlatmasi(saat: hatirlatmaSaati, kaynak: "onboarding", secim: "yes", izin: izinAdi)
+        } else {
+            // Android "Şimdi değil": REMINDER_CHOICE_LATER + NOTIF_PERMISSION_NOT_ASKED.
+            UygulamaOlcumu.seriHatirlatmasi(saat: hatirlatmaSaati, kaynak: "onboarding", secim: "later", izin: "not_asked")
         }
         bitir()
     }
@@ -386,6 +414,26 @@ final class GirisSoruModeli: ObservableObject {
     }
 
     private func adimaGirildi(_ yeni: GirisSoruAdimi) {
+        // Android UserInfoFragment.bindStep: seri adımına GEÇİŞ (aynı adım üst üste sayılmaz) → streak_setup_step.
+        let seriAsamasi: String?
+        switch yeni {
+        case .hedef:
+            seriAsamasi = "goal"
+        case .yol:
+            seriAsamasi = "roadmap"
+        case .meydanGiris:
+            seriAsamasi = "challenge_intro"
+        case .meydan:
+            seriAsamasi = "challenge"
+        case .hatirlatma:
+            seriAsamasi = "reminder"
+        default:
+            seriAsamasi = nil
+        }
+        if let asama = seriAsamasi, sonOlculenSeriAdimi != yeni {
+            sonOlculenSeriAdimi = yeni
+            UygulamaOlcumu.seriKurulumAdimi(asama)
+        }
         if yeni == .yol {
             // Düğme yol çizimi bitene kadar kapalı; geri dönülünce çizim baştan oynar.
             yolBitti = false

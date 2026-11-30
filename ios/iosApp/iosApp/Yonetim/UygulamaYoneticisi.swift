@@ -439,6 +439,33 @@ final class UygulamaYoneticisi: ObservableObject {
         FirebaseSureSayaci.ortak.guncelle(kabukta: asama == .kabuk, onde: aktif)
     }
 
+    /// Öne dönüşte sürüm kilidi yüzü: true ise uygulamanın üstüne açılıştaki kilit ekranı konur (kapatılamaz; Android
+    /// ForceUpdateManager.showBlockingDialog, kullanıcı nerede olursa olsun). Kilit bir kez açılınca geri alınmaz.
+    @Published private(set) var oneDonusKilidi: Bool = false
+    private var arkaPlanaGidildi: Bool = false
+    private var oneDonusDenetimiSuruyor: Bool = false
+
+    /// Android MainActivity.onResume → ForceUpdateManager.checkOnResume (ForceUpdateManager.kt:119-127; MainActivity.kt:3993).
+    /// İlk açılışı atlar (açılış akışı zaten bakıyor): yalnızca arka plana gidip dönüşte çalışır. Yalnızca Firebase kipi.
+    @MainActor
+    func surumKilidiniOneDonusteDenetle(evre: ScenePhase) {
+        guard !ornekKipi && UygulamaOrtami.secili == .firebase else { return }
+        if evre == .background {
+            arkaPlanaGidildi = true
+            return
+        }
+        guard evre == .active, arkaPlanaGidildi, !oneDonusKilidi, !oneDonusDenetimiSuruyor else { return }
+        arkaPlanaGidildi = false
+        oneDonusDenetimiSuruyor = true
+        Task { @MainActor in
+            let zorunlu: Bool = await FirebaseSurumServisi.ortak.oneDonusKilitliMi()
+            self.oneDonusDenetimiSuruyor = false
+            if zorunlu {
+                self.oneDonusKilidi = true
+            }
+        }
+    }
+
     // MARK: Katman yığını
 
     func ac(_ ekran: YonetimEkrani) {
@@ -535,7 +562,7 @@ final class UygulamaYoneticisi: ObservableObject {
     /// (Android: ShopFragment → NewChestFragment.newInstance(COMMON, adNonce)).
     func reklamSandiginiAc(nonce: String) {
         // Reklam henüz sahte: Firebase kipinde de sandık bellekte açılır (sahte nonce sunucuda reddedilirdi).
-        ac(.sandik(SandikGirdisi(baslangicNadirligi: "COMMON", reklamNonce: nonce, bellekte: true), kapandi: { _ in }))
+        ac(.sandik(SandikGirdisi(baslangicNadirligi: "COMMON", reklamNonce: nonce, bellekte: true, olcumKaynagi: "shop_ad"), kapandi: { _ in }))
     }
 
     // MARK: Görevler
@@ -543,7 +570,7 @@ final class UygulamaYoneticisi: ObservableObject {
     /// GorevlerEkrani.sandikAc (Android: MissionsFragment.onQuestClicked → NewChestFragment).
     func gorevSandiginiAc(_ istek: GorevlerSandikIstegi) {
         let kapandi: () -> Void = istek.kapandi
-        ac(.sandik(SandikGirdisi(baslangicNadirligi: istek.nadirlik), kapandi: { _ in kapandi() }))
+        ac(.sandik(SandikGirdisi(baslangicNadirligi: istek.nadirlik, olcumKaynagi: "mission"), kapandi: { _ in kapandi() }))
     }
 
     // MARK: Keşfet (günlük soru)
@@ -573,7 +600,7 @@ final class UygulamaYoneticisi: ObservableObject {
         let kapandi: () -> Void = istek.kapandi
         // Aşama C2: günlük soru Firebase kipinde gerçek; ödül sandığı `openChest {startRarity: RARE}` (Android
         // TasksFragment.startDailyQuestionRewardFlow → NewChestFragment). Sahte kipte `bellekte` etkisizdir.
-        let girdi = SandikGirdisi(baslangicNadirligi: istek.nadirlik, bellekte: false)
+        let girdi = SandikGirdisi(baslangicNadirligi: istek.nadirlik, bellekte: false, olcumKaynagi: "daily_question")
         ac(.sandik(girdi, kapandi: { _ in kapandi() }))
     }
 

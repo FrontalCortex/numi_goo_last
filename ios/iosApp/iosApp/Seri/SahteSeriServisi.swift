@@ -56,11 +56,20 @@ final class SahteSeriServisi: SeriServisi {
     // MARK: Durum
 
     func durum() -> StreakState {
-        return depo.refresh()
+        let state: StreakState = depo.refresh()
+        olcumleriGonder()
+        return state
+    }
+
+    /// Ortak deponun tazelemede kuyruğa yazdığı ölçüm olayları (streak_day_done, streak_broken, streak_challenge_done,
+    /// streak_freeze_used; Android StreakRepository.refresh / applyFreeze) bir kez gönderilir.
+    private func olcumleriGonder() {
+        UygulamaOlcumu.seriOlaylari(depo.takeAnalyticsEvents())
     }
 
     func ekranVerisi() -> SeriEkranVerisi {
         let state: StreakState = depo.refresh()
+        olcumleriGonder()
         let bugun: String = StreakDays.shared.dayId(clock: saat, offsetDays: 0)
         let ui: StreakScreenUi = StreakScreenLogic.shared.screen(
             state: state,
@@ -228,6 +237,10 @@ final class SahteSeriServisi: SeriServisi {
     }
 
     func hedefiDegistir(_ dakika: Int) {
+        // Android StreakFragment: aynı değere dokunmak değişiklik değil, ölçüme gitmez.
+        if dakika != Int(depo.goalMinutes()) {
+            UygulamaOlcumu.seriHedefi(dakika: dakika, kaynak: "settings")
+        }
         depo.setGoalMinutes(minutes: Int32(dakika))
         bildir()
     }
@@ -244,7 +257,13 @@ final class SahteSeriServisi: SeriServisi {
         depo.setReminderHour(hour: Int32(saat))
         hatirlatma.saatAyarlandi(saat)
         // Android 13+: izin yoksa burada sorulur; sonuç ne olursa olsun saat kayıtlı (yalnızca ölçüme gider).
-        hatirlatma.izinIste(tamam: { _ in })
+        // Android StreakFragment.logReminderChange: seçim hep "yes". iOS sonucu yalnızca verildi/verilmedi bildiriyor
+        // (Android'deki "not_needed" ayrımı yok).
+        hatirlatma.izinIste(tamam: { verildi in
+            UygulamaOlcumu.seriHatirlatmasi(
+                saat: saat, kaynak: "settings", secim: "yes", izin: verildi ? "granted" : "denied"
+            )
+        })
         bildir()
         esitle(tamam: {})
     }
@@ -261,6 +280,8 @@ final class SahteSeriServisi: SeriServisi {
 
     func yeniMeydanOkuma(_ gun: Int) {
         depo.startNewChallenge(days: Int32(gun))
+        // Android NewStreakFragment.finishWithPick → logStreakChallengeSet(picked, STREAK_SOURCE_NEW_RUN).
+        UygulamaOlcumu.seriMeydanOkumasi(gun: gun, kaynak: "new_run")
         bildir()
         esitle(tamam: {})
     }
@@ -448,6 +469,10 @@ final class SahteSeriServisi: SeriServisi {
             }
             let gun: String = (veri["freezeDay"] as? String) ?? ""
             StreakSync.shared.onFreezeBought(repo: self.depo, freezes: dondurma.int32Value, freezeDay: gun)
+            // Android StreakSyncService.buyFreeze → logGoldSpent(ITEM_STREAK_FREEZE, FREEZE_COST_GOLD).
+            UygulamaOlcumu.harcama(
+                urunKimligi: "streak_freeze", altinFarki: -Int(StreakRules.shared.FREEZE_COST_GOLD), anahtarFarki: 0
+            )
             self.sunucuBakiyesiniYaz(veri)
             tamam(true, nil, altin.intValue)
             self.bildir()

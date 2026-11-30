@@ -61,7 +61,12 @@ final class SahteRozetKazanimServisi: RozetKazanimServisi {
     /// Firebase kipi (Aşama C2): kupa rozeti eşitlemesi (Android sync{Dino,…}ProgressAndDetectLevelUp). Sahte kipte nil.
     var gercekKupaEsitleyici: ((BadgeAnimMode, Int, @escaping ([String]) -> Void) -> Void)? = nil
 
-    func sayaclariArtir(_ girdi: RozetKazanimGirdisi, tamam: @escaping ([String]) -> Void) {
+    func sayaclariArtir(_ girdi: RozetKazanimGirdisi, tamam hamTamam: @escaping ([String]) -> Void) {
+        // Android BadgeProgressFirestore.logLevelUps: her kademe badge_level_up (tek geçiş noktası).
+        let tamam: ([String]) -> Void = { kuyruk in
+            UygulamaOlcumu.rozetKademeleri(kuyruk)
+            hamTamam(kuyruk)
+        }
         if girdi.bosMu {
             DispatchQueue.main.async {
                 tamam([])
@@ -123,7 +128,12 @@ final class SahteRozetKazanimServisi: RozetKazanimServisi {
     /// Android: BadgeProgressFirestore.sync{Dino,...}ProgressAndDetectLevelUp — transaction gövdesi
     /// `computeCupBadgeProgressSync` (yeni puan kayıtlı ilerlemeden büyükse alan yazılır), kutlama zinciri
     /// `resolveCupBadgeLevelUpChain`. Sonuç "MODE|from|to|target" kuyruğudur (hiç yoksa boş dizi).
-    func kupaRozetiniSenkronla(mod: BadgeAnimMode, yeniSkor: Int, tamam: @escaping ([String]) -> Void) {
+    func kupaRozetiniSenkronla(mod: BadgeAnimMode, yeniSkor: Int, tamam hamTamam: @escaping ([String]) -> Void) {
+        // Android BadgeProgressFirestore.sync…ProgressAndDetectLevelUp → logLevelUps (kupa hayvan rozetleri).
+        let tamam: ([String]) -> Void = { kuyruk in
+            UygulamaOlcumu.rozetKademeleri(kuyruk)
+            hamTamam(kuyruk)
+        }
         let firestore = BadgeProgressFirestore.shared
         guard let alan: String = firestore.cupBadgeProgressField(mode: mod) else {
             DispatchQueue.main.async {

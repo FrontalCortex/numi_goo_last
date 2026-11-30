@@ -74,17 +74,31 @@ final class SobiSohbetModeli: ObservableObject {
     private var yaziKusagi: Int = 0
     private var bildirimKusagi: Int = 0
 
-    init(servis: SobiSohbetServisi, girisVar: Bool, ornekKipi: Bool = false, durum: SobiSohbetDurumu = SobiSohbetDurumu()) {
+    /// Sobi'nin mesajlarını sesli okuma (Android SobiChatFragment.speaker). Galeride sahte (düğmeler gizli).
+    let seslendirici: SobiAnalizSeslendirici
+    /// Üst çubuktaki 🔊 aç/kapat (Android speakToggle; kapalıyken 0,4 saydam).
+    @Published private(set) var otomatikOku: Bool
+
+    init(
+        servis: SobiSohbetServisi,
+        girisVar: Bool,
+        ornekKipi: Bool = false,
+        durum: SobiSohbetDurumu = SobiSohbetDurumu(),
+        seslendirici: SobiAnalizSeslendirici = SahteSobiAnalizSeslendirici()
+    ) {
         self.servis = servis
         self.girisVar = girisVar
         self.ornekKipi = ornekKipi
         self.durum = durum
+        self.seslendirici = seslendirici
+        self.otomatikOku = seslendirici.otomatikOku
     }
 
     // MARK: Açılış
 
     /// Android onViewCreated: bakiye ve sohbet listesi okunur (oturum varsa).
     func acildi() {
+        UygulamaOlcumu.sobiSekmesi() // Android SobiChatFragment.onViewCreated → logSobiTabOpen.
         if girisVar && !ornekKipi {
             servis.bakiye { [weak self] b in
                 guard let self = self, let deger = b else { return }
@@ -101,6 +115,8 @@ final class SobiSohbetModeli: ObservableObject {
     func kayboldu() {
         yaziKusagi += 1
         durum.stopTyping()
+        // Android onDestroyView → speaker.shutdown: sekmeden çıkınca okuma susar.
+        seslendirici.durdur()
         yenile()
     }
 
@@ -208,6 +224,7 @@ final class SobiSohbetModeli: ObservableObject {
         if !durum.startSend(text: metin, loggedIn: girisVar) {
             return
         }
+        UygulamaOlcumu.sobiMesaji(ekran: "tab") // Android send → logSobiMessage(SOBI_SCREEN_TAB).
         yaziKusagi += 1
         yenile()
         let gonderilen: String = metin.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -217,6 +234,9 @@ final class SobiSohbetModeli: ObservableObject {
     }
 
     private func sonucGeldi(_ sonuc: Result<SobiSohbetYaniti, SobiSohbetServisHatasi>, onceki: String?) {
+        let oncekiSayi: Int32 = durum.count
+        // Android addSobi → speakIfAuto: sohbete yeni Sobi mesajı düştüyse (cevap ya da hata) okunur.
+        defer { yeniSobiMesajiniOku(oncekiSayi: oncekiSayi) }
         switch sonuc {
         case .success(let yanit):
             // Bu arada başka bir sohbete geçildiyse cevap o sohbete düşmez (sunucuda kayıtlı).
@@ -236,6 +256,7 @@ final class SobiSohbetModeli: ObservableObject {
             var metin: String = ""
             if durum.sessionId == onceki {
                 if hata.tur == SobiSohbetHatasi.dailyLimit {
+                    UygulamaOlcumu.sobiSiniri(ekran: "tab") // Android isDailyLimit → logSobiLimit(SOBI_SCREEN_TAB).
                     bakiye = SobiSohbetBakiyeDurumu(serbest: 0, kredi: 0)
                 }
                 metin = Metin.al(SobiSohbetKurallari.shared.errorKey(error: hata.tur, trialOffered: denemeSunulur))
@@ -285,7 +306,10 @@ final class SobiSohbetModeli: ObservableObject {
     func yeniSohbet() {
         yaziKusagi += 1
         cekmeceAcik = false
-        _ = durum.doNewChat()
+        // Android newChat: gönderim sürerken hiçbir şey olmaz; yoksa okuma da susar.
+        if durum.doNewChat() {
+            seslendirici.durdur()
+        }
         yenile()
     }
 
@@ -295,6 +319,8 @@ final class SobiSohbetModeli: ObservableObject {
         if !durum.canOpenSession(id: oturum.id) {
             return
         }
+        // Android openSession: speaker.stop.
+        seslendirici.durdur()
         let kimlik: String = oturum.id
         servis.oturumuYukle(kimlik) { [weak self] kayitlar in
             guard let self = self else { return }
@@ -366,13 +392,50 @@ final class SobiSohbetModeli: ObservableObject {
         let metin: String = yorum.trimmingCharacters(in: .whitespacesAndNewlines)
         servis.bildir(oturumKimligi: oturum, mesajSirasi: Int(sunucuSirasi.intValue), yorum: metin.isEmpty ? nil : metin)
         durum.markReported(index: i)
-        durum.addSobi(text: Metin.al("sobi_report_done"), serverIndex: nil, buttons: [], animate: false)
+        let tesekkur: String = Metin.al("sobi_report_done")
+        durum.addSobi(text: tesekkur, serverIndex: nil, buttons: [], animate: false)
         yenile()
+        // Android onReported → addSobi → speakIfAuto.
+        seslendirici.otomatikseOku(tesekkur)
+    }
+
+    // MARK: Sesli okuma (Android SobiChatFragment.speaker / speakToggle)
+
+    /// Sesli okuma kullanılabilir mi (cihazda uygulama dilinin sesi var mı); değilse 🔊 düğmeleri gizli.
+    var sesliOkumaVar: Bool {
+        return seslendirici.kullanilabilir
+    }
+
+    /// Üst çubuktaki 🔊: otomatik okumayı açar / kapatır (kapatınca süren okuma susar).
+    func otomatikOkumayiDegistir() {
+        let yeni: Bool = !seslendirici.otomatikOku
+        seslendirici.otomatikOku = yeni
+        if !yeni {
+            seslendirici.durdur()
+        }
+        otomatikOku = yeni
+    }
+
+    /// Balonun altındaki 🔊: o satırın bütün metni okunur (ayar ne olursa olsun).
+    func satiriOku(_ sira: Int) {
+        guard let oge = durum.item(index: Int32(clamping: sira)), !oge.fromChild else { return }
+        seslendirici.oku(oge.text)
+    }
+
+    /// Sohbete yeni bir Sobi mesajı eklendiyse (son satır) otomatik okunur.
+    private func yeniSobiMesajiniOku(oncekiSayi: Int32) {
+        let sayi: Int32 = durum.count
+        if sayi <= oncekiSayi {
+            return
+        }
+        guard let oge = durum.item(index: sayi - 1), !oge.fromChild else { return }
+        seslendirici.otomatikseOku(oge.text)
     }
 
     // MARK: Düğmeler (Android onButton)
 
     func dugmeyeBasildi(_ eylem: SobiSohbetEylemi, _ gecisler: SobiSohbetGecisleri) {
+        UygulamaOlcumu.sobiDugmesi(tur: eylem.kind) // Android onButton → logSobiButton(a.kind).
         let k = SobiSohbetKurallari.shared
         switch eylem.kind {
         case k.ACTION_TEST:
@@ -424,7 +487,9 @@ extension SobiSohbetModeli {
         if let model = sonModel, sonAnahtar == anahtar {
             return model
         }
-        let yeni = SobiSohbetModeli(servis: servis, girisVar: girisVar)
+        let yeni = SobiSohbetModeli(
+            servis: servis, girisVar: girisVar, seslendirici: SobiAnalizHizmetleri.gercekSeslendirici()
+        )
         sonModel = yeni
         sonAnahtar = anahtar
         return yeni

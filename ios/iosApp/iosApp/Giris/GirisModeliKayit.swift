@@ -67,6 +67,8 @@ extension GirisModeli {
                 // Zaten kayıtlı öğrenci: giriş kodu gönderildi.
                 kodEkraniniAc(eposta: normal, tur: .giris)
             } else {
+                // Android RegisterActivity: YALNIZCA yeni kayıt dalında otp_sent (giriş huniye katılmaz).
+                UygulamaOlcumu.kayitAdimi("otp_sent", ogretmen: false)
                 kodEkraniniAc(eposta: eposta, tur: .kayit)
             }
         } catch let hata as GirisHatasi {
@@ -169,6 +171,8 @@ extension GirisModeli {
         )
         veliEposta = ""
         veliGonderiliyor = false
+        // Android ParentConsentFragment.onViewCreated → signup_step parent_consent.
+        UygulamaOlcumu.kayitAdimi("parent_consent", ogretmen: false)
         ac(.veliOnayi)
     }
 
@@ -196,6 +200,8 @@ extension GirisModeli {
                     kaynak: baglam.kaynak
                 )
             }
+            // Android ParentConsentFragment onSent (başarı) → otp_sent: kod VELİYE gitti.
+            UygulamaOlcumu.kayitAdimi("otp_sent", ogretmen: false)
             kodEkraniniAc(eposta: baglam.cocukEposta, tur: .veli(veliEposta: veli, saglayici: baglam.saglayici))
         } catch let hata as GirisHatasi {
             if hata.mesaj == kurallar.ERROR_CHILD_EMAIL_NOT_VERIFIED {
@@ -335,6 +341,9 @@ extension GirisModeli {
             case .veli(_, let saglayici) where saglayici:
                 // 13 yaş altı Google / Apple kaydı: hesabı sunucu açar.
                 _ = try await servis.saglayiciVeliOnayiniDogrula(kod: girilen)
+                // Android OtpVerificationFragment (googleParental): completed + edinim kaynağı.
+                UygulamaOlcumu.kayitAdimi("completed", ogretmen: false)
+                UygulamaOlcumu.edinimKaynagi(veliBaglami?.kaynak ?? kayitKaynak)
                 veliBaglami = nil
                 await girisTamam()
                 dogrulamaBitti()
@@ -350,6 +359,12 @@ extension GirisModeli {
                     dogumYili: kayitDogumYili,
                     kaynak: kayitKaynak
                 )
+                // Android OtpVerificationFragment.verify (kayıt): hesap gerçekten oluştu → completed + edinim kaynağı.
+                // Android bu dalda rolü hep "student" yazar; öğretmen kaydı ölçülmez (Android'de de yok).
+                if bekleyenKayit?.rol != AuthRules.shared.ROLE_TEACHER {
+                    UygulamaOlcumu.kayitAdimi("completed", ogretmen: false)
+                    UygulamaOlcumu.edinimKaynagi(kayitKaynak)
+                }
                 bekleyenKayit = nil
                 veliBaglami = nil
                 await girisTamam()
@@ -360,8 +375,10 @@ extension GirisModeli {
                 dogrulamaBitti()
             }
         } catch let hata as GirisHatasi {
+            UygulamaOlcumu.kayitKoduYanlis(tur)
             dogrulamaBasarisiz(eposta: eposta, mesaj: hata.mesaj)
         } catch {
+            UygulamaOlcumu.kayitKoduYanlis(tur)
             dogrulamaBasarisiz(eposta: eposta, mesaj: nil)
         }
     }
@@ -400,6 +417,8 @@ extension GirisModeli {
             bildir(metin, uzun: true)
             return
         }
+        // Android OtpVerificationFragment (çocuğun adresi doğrulandı, veli kodu gönderildi) → otp_sent.
+        UygulamaOlcumu.kayitAdimi("otp_sent", ogretmen: false)
         kodEkraniniAc(eposta: eposta, tur: .veli(veliEposta: veli, saglayici: false))
     }
 

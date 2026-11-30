@@ -31,7 +31,7 @@ extension UygulamaYoneticisi {
         var g = SobiSohbetGecisleri()
         g.krediAl = { [weak self] in self?.sobiKredisiMagazasiAc() }
         g.magazaAc = { [weak self] in self?.magazaAc() }
-        g.proDenemesiAc = { [weak self] in self?.planKarsilastirmaAc() }
+        g.proDenemesiAc = { [weak self] in self?.planKarsilastirmaAc(kapi: "sobi_trial") }
         g.testAc = { [weak self] in self?.sobiTestSayfasiniAc() }
         g.dersAc = { [weak self] bolum in
             haritayaGec()

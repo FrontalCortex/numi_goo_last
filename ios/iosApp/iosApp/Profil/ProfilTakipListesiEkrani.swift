@@ -136,6 +136,7 @@ final class ProfilTakipModeli: ObservableObject {
                 )
                 self.takipEttiklerim.insert(satir.kayit.uid)
                 self.bekleyenler.remove(satir.kayit.uid)
+                UygulamaOlcumu.arkadasEklendi(yer: "list")
                 bildir(Metin.al("ui_x_takip_edildi_2", satir.kayit.ad))
                 await self.sekmeyiYukle(bildir: bildir)
             } catch {
@@ -159,6 +160,7 @@ final class ProfilTakipModeli: ObservableObject {
         Task {
             do {
                 try await depo.takibiBirak(hedefUid: satir.kayit.uid)
+                UygulamaOlcumu.takipBirakildi()
                 self.takipEttiklerim.remove(satir.kayit.uid)
                 bildir(Metin.al("ui_x_takipten_cikarildi", satir.kayit.ad))
                 await self.sekmeyiYukle(bildir: bildir)
