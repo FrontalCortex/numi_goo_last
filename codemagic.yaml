@@ -123,6 +123,11 @@ definitions:
       if [ -n "$UYG_PID" ]; then sample "$UYG_PID" 2 -file build/ilk-acilis-ornek.txt || true; fi
       sleep 5
       bk 45 xcrun simctl io "$UDID" screenshot build/ekran-15.png || true
+      # Süre sayacı (Firebase/FirebaseSureSayaci.swift): uygulama öndeyken öldürülürse sonraki açılış aradaki boş
+      # süreyi de sayıyor (çökme kurtarması). Önce Ayarlar öne alınır: uygulamamız arka plana geçer, sayaç durur
+      # ve (oturum varsa) eşitler; günlükte "süre yazıldı" satırı açılışın gerçek süresini göstermeli.
+      ac "$UDID" com.apple.Preferences > /dev/null 2>&1 || true
+      sleep 3
       bk 90 xcrun simctl spawn "$UDID" log show --last 1m --style compact --predicate 'process == "iosApp"' > build/ilk-acilis.log 2>&1 || true
       kill "$AKIS_PID" 2>/dev/null || true
       echo "İlk açılış günlüğü: $(grep -c '\[sorobit\]' build/ilk-acilis.log || true) satır (log show), $(grep -c '\[sorobit\]' build/ilk-acilis-akis.log || true) satır (akış)"
@@ -200,6 +205,11 @@ definitions:
       sleep 25
       # Kabuk (harita) görüntüsü; günlük tüm açılışı kapsar.
       bk 45 xcrun simctl io "$UDID" screenshot build/ekran-firebase.png || true
+      # Süre sayacı (Firebase/FirebaseSureSayaci.swift): uygulama öndeyken öldürülürse sonraki açılış aradaki boş
+      # süreyi de sayıyor (çökme kurtarması). Önce Ayarlar öne alınır: uygulamamız arka plana geçer, sayaç durur
+      # ve (oturum varsa) eşitler; günlükte "süre yazıldı" satırı açılışın gerçek süresini göstermeli.
+      ac "$UDID" com.apple.Preferences > /dev/null 2>&1 || true
+      sleep 3
       bk 90 xcrun simctl spawn "$UDID" log show --last 45s --style compact --predicate 'process == "iosApp"' > build/firebase-deneme.log 2>&1 || true
       bk 45 xcrun simctl terminate "$UDID" com.sorobit.app || true
       echo "Firebase günlüğü: $(grep -c '\[sorobit\] firebase' build/firebase-deneme.log || true) satır"
