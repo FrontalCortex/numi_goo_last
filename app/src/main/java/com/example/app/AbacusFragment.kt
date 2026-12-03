@@ -1739,6 +1739,7 @@ class AbacusFragment : Fragment() {
                             // Tıklama işlemini gerçekleştir
                             hasSubmittedAnyAnswer = true
                             val isCorrect = stepAnswerAlgorithm()
+                            logAnswerEvent(isCorrect)
                             recordRuleStats(isCorrect)
                             if (currentIndex == operations.size - 1 && isTimerStarted) {
                                 // Son soruda panel butonunu beklemeden süreyi anında durdur.
@@ -1853,6 +1854,24 @@ class AbacusFragment : Fragment() {
             controlNumber = 0
             false
         }
+    }
+
+    /**
+     * Cevabı GA4'e yazar ([AnalyticsLogger.logLessonAnswer]). Kontrol dinleyicisinden, abaküs
+     * sıfırlanmadan ve [currentIndex] ilerlemeden çağrılmalı: verilen değer abaküsten okunuyor
+     * ([controlNumber] denetimde sıfırlanıyor). Sonuç paneli açılınca dinleyici söküldüğü için
+     * aynı cevap iki kez gitmez.
+     */
+    private fun logAnswerEvent(isCorrect: Boolean) {
+        if (!isLessonSuccessRateScope() || currentIndex !in operations.indices) return
+        AnalyticsLogger.logLessonAnswer(
+            lessonId = lessonItem.stableId,
+            step = lessonItem.currentStep,
+            questionNo = currentIndex + 1,
+            isCorrect = isCorrect,
+            expected = answerNumber,
+            given = abacusController.getCurrentValue(),
+        )
     }
 
     /**

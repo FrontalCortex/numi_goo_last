@@ -222,6 +222,22 @@ class TutorialFragment : Fragment() {
     private var _binding: FragmentTutorialBinding? = null
     private val binding get() = _binding!!
     private var currentStep = 0
+    /** tutorial_started ile aynı firstTime değeri; süreç ölümü sonrası geri yüklemede bilinmez (false). */
+    private var analyticsFirstTime = false
+    /** done/skip/quit olaylarının tek örnekte birden fazla gitmesini engeller. */
+    private var endLogged = false
+    /** bg olayı örnek başına en fazla bir kez. */
+    private var bgLogged = false
+    /**
+     * "Eğitimi atla" düğmesinin kilidi: yalnızca bir adımı [TutorialStep.unlocksSkip] ile
+     * işaretli öğreticide düğme başta gizli, o adım doğru geçilince açılır; diğerlerinde baştan
+     * açıktır (kullanıcı kararı 03.12.2026). Şu an yalnızca t100: GA4'te onu başlatan 83 kişiden
+     * 53'ü ilk soru adımına ulaştı; baştan duran düğme ve 2. adımdaki davet atlamaya itiyordu,
+     * atlayan da beşlik boncuklu birler basamağını görmeden teste giriyordu.
+     */
+    private var skipUnlocked = false
+    /** Doğru cevaplanınca kilidi açan adım; işaretli adımı olmayan öğreticide -1. */
+    private var skipUnlockStepIndex = -1
     private var backOrFront = true
     private lateinit var focusView: View
     private var requestPanelView: View? = null
@@ -289,6 +305,7 @@ class TutorialFragment : Fragment() {
         /** Kural metninde [köşeli parantez] ile işaretli kısmın rengi; bkz. markedRuleText. */
         private val RULE_HIGHLIGHT_COLOR = Color.parseColor("#00BFFF")
 
+        private const val STATE_SKIP_UNLOCKED = "tutorial_skip_unlocked"
         private const val ARG_TUTORIAL_NUMBER = "tutorial_number"
         private const val DEFAULT_TUTORIAL_NUMBER = 1
 
@@ -302,6 +319,9 @@ class TutorialFragment : Fragment() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Süreç ölümünden sonra adımlar baştan oynar; kazanılmış atlama hakkı geri alınmasın.
+        // Yeni bir fragment örneği (öğreticinin tekrar oynanması) yine kilitli başlar.
+        skipUnlocked = savedInstanceState?.getBoolean(STATE_SKIP_UNLOCKED) == true
         GlobalValues.shouldShowAdOnReturn = true
         // Bazı açılış senaryolarında (özellikle login sonrası) GlobalLessonData henüz dolmamış olabiliyor.
         // Burada güvenli bir fallback ile crash'i engelleyip doğru item'ı bulmaya çalışıyoruz.
@@ -334,12 +354,18 @@ class TutorialFragment : Fragment() {
         // Süreç ölümünden sonra geri yüklenen ekran yeni bir başlangıç değil. onCreate fragment
         // örneği başına bir kez çalıştığı için geri yığınından dönüşte de tekrar gönderilmez.
         if (savedInstanceState == null) {
+            analyticsFirstTime = TutorialStepAnalytics.markStartedOnce(requireContext(), tutorialNumber)
             AnalyticsLogger.logTutorialStarted(
                 tutorialNumber = tutorialNumber,
                 lessonId = lessonItem?.stableId,
-                firstTime = TutorialStepAnalytics.markStartedOnce(requireContext(), tutorialNumber),
+                firstTime = analyticsFirstTime,
             )
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_SKIP_UNLOCKED, skipUnlocked)
     }
 
     override fun onCreateView(
@@ -1234,15 +1260,11 @@ class TutorialFragment : Fragment() {
             if (isWritingAnswerNumber) {
                 return@setOnClickListener
             }
-            if(binding.skipTutorialButton.visibility == View.INVISIBLE && lessonItem?.tutorialNumber != 1){
-                val screenWidth = resources.displayMetrics.widthPixels
-                binding.skipTutorialButton.translationX = screenWidth.toFloat() * RtlSupport.endSign(binding.skipTutorialButton)
-                binding.skipTutorialButton.visibility = View.VISIBLE
-                binding.skipTutorialButton.animate()
-                    .translationX(0f)
-                    .setDuration(300)
-                    .setInterpolator(AccelerateDecelerateInterpolator())
-                    .start()
+            // Geri tuşu gizlenmiş düğmeyi geri getirir; kilit açılmadan getirirse kural delinir.
+            if (skipUnlocked && binding.skipTutorialButton.visibility == View.INVISIBLE &&
+                lessonItem?.tutorialNumber != 1
+            ) {
+                slideInSkipButton()
             }
             if (currentStep > 0) {
                 disableAllClickable(binding.abacusLinear)
@@ -1510,8 +1532,44 @@ class TutorialFragment : Fragment() {
             onComplete?.invoke()
         }
     }
+    /**
+     * Öğretici bitiş olayı (tutorial_end). [outcome] "done" ya da "skip"/"quit" gibi ön ek;
+     * adım eki gerekiyorsa [withStep] true (1 tabanlı: currentStep 0 tabanlı olduğu için +1).
+     * done/skip/quit tek örnekte en fazla bir kez gider.
+     */
+    private fun logTutorialEndOnce(outcome: String, withStep: Boolean) {
+        if (endLogged) return
+        endLogged = true
+        AnalyticsLogger.logTutorialEnded(
+            tutorialNumber = tutorialNumber,
+            outcome = if (withStep) "${outcome}_s${currentStep + 1}" else outcome,
+            lessonId = lessonItem?.stableId,
+            firstTime = analyticsFirstTime,
+        )
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Uygulama arka plana atıldı ve öğretici henüz bitmedi/atlanmadı/çıkılmadı: dönmeyenler
+        // için kopma adımı. Ekran döndürme vb. yapılandırma değişimi bırakma sayılmaz.
+        if (!endLogged && !bgLogged && !isTutorialClosing &&
+            activity?.isChangingConfigurations != true
+        ) {
+            bgLogged = true
+            AnalyticsLogger.logTutorialEnded(
+                tutorialNumber = tutorialNumber,
+                outcome = "bg_s${currentStep + 1}",
+                lessonId = lessonItem?.stableId,
+                firstTime = analyticsFirstTime,
+            )
+        }
+    }
+
     private fun closeFragment() { // Fragment'i kapat ve MapFragment'e dön
         if (!isAdded || isTutorialClosing) return
+        // X düğmesi, sistem geri tuşu ve yanlış cevaptan çıkış buradan geçer; done/skip bu
+        // fonksiyonu çağırmaz, çift sayım yok (yine de endLogged koruması var).
+        logTutorialEndOnce("quit", withStep = true)
         val rootView = view
         if (rootView == null) {
             performTutorialDismiss()
@@ -1591,6 +1649,8 @@ class TutorialFragment : Fragment() {
 
         // Devam butonuna tıklama olayını ekle
         binding.devamButton.setOnClickListener {
+            // Öğretici tamamlandı (ünite anketinden önce).
+            logTutorialEndOnce("done", withStep = false)
             (activity as? MainActivity)?.setActiveMapTutorialOverlayFromLesson(false)
 
             val globalPartId = GlobalLessonData.globalPartId
@@ -1899,8 +1959,13 @@ class TutorialFragment : Fragment() {
                     { WidgetOperation.ChangeVisibility(binding.abacusContainer, View.INVISIBLE) },
                     { WidgetOperation.ChangeVisibility(binding.backButton, View.INVISIBLE) },
                     {
-                        // İlk açılış akışında "eğitimi atla" hiç gösterilmez.
-                        WidgetOperation.ChangeVisibility(binding.skipTutorialButton, if (isFirstRunTutorial) View.INVISIBLE else View.VISIBLE)
+                        // İlk açılış akışında "eğitimi atla" hiç gösterilmez. Kilit koşulu,
+                        // ileride t1'de bir adım unlocksSkip ile işaretlenirse bu işlemin
+                        // 1. adıma dönüşte kilidi delmemesi için.
+                        WidgetOperation.ChangeVisibility(
+                            binding.skipTutorialButton,
+                            if (isFirstRunTutorial || !skipUnlocked) View.INVISIBLE else View.VISIBLE,
+                        )
                     }
                 ),
                 soundResource = R.raw.tutorial1_1,
@@ -2319,12 +2384,6 @@ class TutorialFragment : Fragment() {
                 typewriterSpeed = 40L,
             ),
             TutorialStep(
-                getString(R.string.tutorial1_3),
-                soundResource = R.raw.tutorial1_3,
-                useTypewriterEffect = true,
-                typewriterSpeed = 40L,
-            ),
-            TutorialStep(
                 getString(R.string.tutorial3_101),
                 soundResource = R.raw.tutorial3_101,
                 useTypewriterEffect = true,
@@ -2560,6 +2619,9 @@ class TutorialFragment : Fragment() {
                 nextStepAbacusReset = true,
                 requestText = getString(R.string.tutorial_ipucu_008),
                 backAnswerNumber = 30,
+                // Atlama burada açılır, ilk soruda (70) değil: 32 örneği beşlik boncuklu
+                // sayılardan önceki ilk tam iki basamaklı örnek, yarısında bırakılmasın.
+                unlocksSkip = true,
             ),
             TutorialStep(
                 getString(R.string.tutorial3_121),
@@ -17620,6 +17682,13 @@ class TutorialFragment : Fragment() {
          * adlarda başka karakter kabul etmiyor. Denetim: [buildStepAnalyticsInfo].
          */
         val id: String? = null,
+        /**
+         * Verilirse "Eğitimi atla" öğreticinin başında gizlenir ve bu soru adımı doğru geçilince
+         * açılır; hiçbir adımda verilmeyen öğreticide düğme baştan görünür. İlk örnek birkaç
+         * soruya bölünmüşse son parçasına yazılır. Soru adımına yazılmalı: başka adıma yazılırsa
+         * ancak ondan sonraki ilk doğru cevapta açılır, sonrasında soru yoksa hiç açılmaz.
+         */
+        val unlocksSkip: Boolean = false,
     )
     private fun stepAnswerAlgorithm(): Boolean {
         // Tutorial'da abaküs state'i artık ortak controller'da tutuluyor.
@@ -18174,6 +18243,7 @@ class TutorialFragment : Fragment() {
         if (isCorrect) {
             // Doğru cevap durumu
             bindStuckSurvey(attemptNo)
+            unlockSkipIfReached()
 
             playCorretSound(R.raw.correct_answer_sound, volume = 0.3f)
 
@@ -18408,12 +18478,44 @@ class TutorialFragment : Fragment() {
 
         startTutorialResultButtonsCooldown()
     }
+    /**
+     * Kilidin açılacağı adımı bulur ve düğmenin başlangıç görünürlüğünü kurar. İşaretli adımı
+     * olmayan öğreticide kilit yoktur, düğme baştan görünür. İlk açılış akışında
+     * ([isFirstRunTutorial]) kilit durumu ne olursa olsun gizli kalır.
+     */
+    private fun applyInitialSkipState() {
+        skipUnlockStepIndex = currentTutorialSteps.indexOfFirst { it.unlocksSkip }
+        if (skipUnlockStepIndex < 0) skipUnlocked = true
+        binding.skipTutorialButton.visibility =
+            if (skipUnlocked && !isFirstRunTutorial) View.VISIBLE else View.INVISIBLE
+    }
+
+    /** Doğru cevapta çağrılır; düğme sonuç panelinin arkasında kayarak gelir. */
+    private fun unlockSkipIfReached() {
+        if (skipUnlocked || currentStep < skipUnlockStepIndex) return
+        skipUnlocked = true
+        if (!isFirstRunTutorial) slideInSkipButton()
+    }
+
+    private fun slideInSkipButton() {
+        val screenWidth = resources.displayMetrics.widthPixels
+        binding.skipTutorialButton.translationX = screenWidth.toFloat() * RtlSupport.endSign(binding.skipTutorialButton)
+        binding.skipTutorialButton.visibility = View.VISIBLE
+        binding.skipTutorialButton.animate()
+            .translationX(0f)
+            .setDuration(300)
+            .setInterpolator(AccelerateDecelerateInterpolator())
+            .start()
+    }
+
     private fun tutorialSkipSetup(){
+        applyInitialSkipState()
         binding.skipTutorialButton.setOnClickListener {
             // Seçenek paneli açık ve kilitliyken "Eğitimi atla" çalışmasın
             if (optionsInteractionLocked && optionsPanel.visibility == View.VISIBLE) {
                 return@setOnClickListener
             }
+            logTutorialEndOnce("skip", withStep = true)
             // DİKKAT: bu bayrak "haritada bilinçli bir tutorial oturumu var" demek ve
             // burada sıfırlanmıyordu — "Eğitimi atla" ile geçilen her derste true kalıyordu.
             // O yüzden [MainActivity.isStaleTutorialGhostOverlay] hayalet TutorialFragment'ı

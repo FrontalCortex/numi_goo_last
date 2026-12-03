@@ -36,8 +36,16 @@ class NumiGooApplication : Application() {
      * ölçülemiyordu. Bir de geçmişle kıyas bozuluyordu — silinen `MissionsFragment`
      * raporlardan kaybolup trafiği `TasksFragment`'a ekleniyordu.
      */
-    private fun screenNameOf(f: Fragment): String =
-        (f as? AnalyticsScreenName)?.analyticsScreenName ?: f::class.java.simpleName
+    private fun screenNameOf(f: Fragment): String {
+        // Uygulama dışı (kütüphane) fragment'ları ekran değildir. Örnek: Google Play
+        // hizmetlerinin Activity'ye bağlı Task dinleyicileri için eklediği görünmez fragment
+        // (küçültme sonrası adı "zzd"); her onResume'da resume olup gerçek ekran adını
+        // eziyordu — ana ekran/öğretici çıkışları raporda "zzd" görünüyordu.
+        if (!f::class.java.name.startsWith(appPackagePrefix)) return ""
+        return (f as? AnalyticsScreenName)?.analyticsScreenName ?: f::class.java.simpleName
+    }
+
+    private val appPackagePrefix = NumiGooApplication::class.java.name.substringBeforeLast('.') + "."
 
     private val ignoredFragments = setOf(
         "SupportRequestManagerFragment",   // Glide

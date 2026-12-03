@@ -106,7 +106,10 @@ object ForceUpdateManager {
             return
         }
         handler.postDelayed(decide, maxWaitMs)
-        task.addOnCompleteListener(activity) {
+        // Activity'ye bağlı dinleyici (addOnCompleteListener(activity)) kullanılmıyor: Play
+        // hizmetleri onun için Activity'ye görünmez bir fragment ("zzd") ekliyor, o da ekran
+        // ölçümünü bozuyordu. [decide] Activity'nin bitip bitmediğine zaten bakıyor.
+        task.addOnCompleteListener {
             handler.removeCallbacks(decide)
             decide.run()
         }
@@ -121,7 +124,8 @@ object ForceUpdateManager {
             showBlockingDialog(activity)
             return
         }
-        startFetch().addOnSuccessListener(activity) {
+        // Düz dinleyici (bkz. runIfAllowed); showBlockingDialog bitmiş Activity'yi atlıyor.
+        startFetch().addOnSuccessListener {
             if (isBlocked()) showBlockingDialog(activity)
         }
     }

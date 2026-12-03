@@ -49,7 +49,6 @@
 
     <!-- Öğretici 100 -->
     <string name="tutorial3_100">Bu derste iki basamaklı sayıları göreceğiz.</string>
-    <string name="tutorial1_3">Eğer konuyu biliyorsan. Sağ alttaki eğitimi atla butonuna tıklayarak direkt teste geçebilirsin.</string>
     <string name="tutorial3_101">Abaküste basamaklar normal sayılardaki gibi sola doğru artarak ilerler.</string>
     <string name="tutorial3_102">10 yazmak için onlar basamağındaki boncuklardan 1 adet birlik boncuk kullanılır.</string>
     <string name="tutorial3_103">20 yazmak için 2 adet birlik boncuk kullanılır.</string>

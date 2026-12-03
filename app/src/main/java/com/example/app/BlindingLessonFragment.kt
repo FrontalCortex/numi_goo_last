@@ -852,6 +852,7 @@ class BlindingLessonFragment : Fragment() {
                         // Tıklama işlemini gerçekleştir (cevabı tek kez hesapla)
                         hasSubmittedAnyAnswer = true
                         val isCorrect = stepAnswerAlgorithm()
+                        logAnswerEvent(isCorrect)
                         recordRuleStats(isCorrect)
                         updateProgressBar(isCorrect)
                         
@@ -1737,6 +1738,37 @@ class BlindingLessonFragment : Fragment() {
             else -> false
         }
     }
+    /**
+     * Cevabı GA4'e yazar ([AnalyticsLogger.logLessonAnswer]). Kontrol dinleyicisinden, cevap kutusu /
+     * abaküs temizlenmeden çağrılmalı. Cevap bu ekranda ya abaküsten ya klavyeden gelir; yanlışta
+     * abaküs değeri [lastWrongAnswer]'da ([controlNumber] denetimde sıfırlanıyor). Kutu boşken ya da
+     * akan sayılar daha başlamadan basıldıysa cevap yok sayılır ("bos"): o anda [controlNumber]'daki
+     * 0 çocuğun yazdığı bir sayı değil.
+     */
+    private fun logAnswerEvent(isCorrect: Boolean) {
+        if (!isLessonSuccessRateScope()) return
+        val operation = operations.getOrNull(currentIndex) ?: return
+        val fromAbacus = if (operation is MathOperation) {
+            lessonItem.isMultiplication == true && lessonItem.isBlinding != true
+        } else {
+            lessonItem.isBlinding == null
+        }
+        val given = when {
+            isCorrect -> answerNumber
+            operation is List<*> && currentSequenceIndex == 0 -> null
+            fromAbacus -> lastWrongAnswer
+            else -> binding.numberInput.text.toString().toIntOrNull()
+        }
+        AnalyticsLogger.logLessonAnswer(
+            lessonId = lessonItem.stableId,
+            step = lessonItem.currentStep,
+            questionNo = currentIndex + 1,
+            isCorrect = isCorrect,
+            expected = answerNumber,
+            given = given,
+        )
+    }
+
     private fun isRacePanelLesson(): Boolean = lessonItem.raceBusyLevel != null
 
     private fun raceLessonPassed(): Boolean =

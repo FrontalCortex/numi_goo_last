@@ -46,6 +46,7 @@ object AnalyticsLogger {
     private const val EV_LESSON_UNLOCK_KEY = "lesson_unlock_key"
     private const val EV_LESSON_UNLOCK_NO_KEYS = "lesson_unlock_no_keys"
     private const val EV_LESSON_QUESTION_ENTRY = "lesson_question_entry"
+    private const val EV_LESSON_ANSWER = "lesson_answer"
     private const val EV_LESSON_ABANDON_NO_ANSWER = "lesson_abandon_no_answer"
     private const val EV_ACQUISITION_SOURCE = "acquisition_source"
     private const val EV_SURVEY_CHOICE = "lesson_survey_choice"
@@ -64,6 +65,7 @@ object AnalyticsLogger {
     private const val EV_TUTORIAL_STEP_REACHED = "tutorial_step_reached"
     private const val EV_TUTORIAL_STEP_ANSWER = "tutorial_step_answer"
     private const val EV_TUTORIAL_STARTED = "tutorial_started"
+    private const val EV_TUTORIAL_END = "tutorial_end"
     private const val EV_ENERGY_BLOCKED = "energy_blocked"
     private const val EV_ENERGY_SPENT = "energy_spent"
     private const val EV_ENERGY_REFILL = "energy_refill"
@@ -635,6 +637,39 @@ object AnalyticsLogger {
     }
 
     /**
+     * Ders / maraton test sorusunda verilen her cevap (her "Kontrol"). Adım sonundaki
+     * [logLessonStepPass] / [logLessonStepFail] yalnızca toplamı söylüyordu: ders hunisi analizinde
+     * i02'de kalanların ortalama %60 doğru yaptığı görüldü ama hangi sayılarda yanıldıkları
+     * bilinmiyordu (ör. beşlik boncuklu birler basamağı şüphesi). Öğretici cevapları ayrı:
+     * `tutorial_step_answer`.
+     *
+     * Okuma (GA4): "Ders" × "Doğru mu" → derste soru başına doğru oranı ("Adım" ile adım adım);
+     * "Verilen yanlış cevap" → en sık yanlışlar. Biçim "beklenen>verilen" (ör. "78>73"): iki sayının
+     * farkından onlar/birler karışması ya da beşlik boncuğun unutulması (fark 5 / 50) görülür.
+     * Yeni boyut açılmadı (GA4 kotası dolu); sayılar metin olarak gider.
+     *
+     * @param expected Sorunun doğru sonucu.
+     * @param given Çocuğun gönderdiği sayı; cevap kutusu boşken gönderildiyse null ("bos" yazılır).
+     *   Abaküste hiç boncuk oynatmadan gönderim 0'dır.
+     */
+    fun logLessonAnswer(
+        lessonId: String?,
+        step: Int,
+        questionNo: Int,
+        isCorrect: Boolean,
+        expected: Int,
+        given: Int?,
+    ) = safe { fa ->
+        fa.logEvent(EV_LESSON_ANSWER) {
+            if (!lessonId.isNullOrBlank()) param(P_LESSON_ID, sanitize(lessonId))
+            param(P_STEP, step.toString())
+            param(P_QUESTION_NO, questionNo.toString())
+            param(P_IS_CORRECT, if (isCorrect) "true" else "false")
+            if (!isCorrect) param(P_WRONG_ANSWER, sanitize("$expected>${given?.toString() ?: "bos"}"))
+        }
+    }
+
+    /**
      * Kullanıcı soru ekranını hiç cevap vermeden terk etti.
      * Eski `abandonWithoutAnswerCount` sayacının karşılığı; [logLessonQuestionEntry] ile
      * oranlanarak "girilen sorunun yüzde kaçı cevapsız bırakılıyor" elde edilir.
@@ -1053,6 +1088,40 @@ object AnalyticsLogger {
     ) = safe { fa ->
         fa.logEvent(EV_TUTORIAL_STARTED) {
             param(P_TUTORIAL_NO, tutorialNumber.toString())
+            param(P_FIRST_TIME, if (firstTime) "true" else "false")
+            if (!lessonId.isNullOrBlank()) param(P_LESSON_ID, sanitize(lessonId))
+        }
+    }
+
+    /**
+     * Öğretici sona erdi / terk edildi. Yeni parametre adı eklenmedi (GA4 boyut kotası dolu):
+     * mevcut `tutorial_no`, `outcome`, `lesson_id`, `first_time` kullanılır.
+     *
+     * `outcome` değerleri ([n] = adım numarası, **1 tabanlı**; yani `_s1` ilk adımdır):
+     *  - `done`     : son adımdaki "Devam" düğmesine basıldı (öğretici tamamlandı).
+     *  - `skip_s{n}`: "Eğitimi atla" düğmesi, n. adımdayken.
+     *  - `quit_s{n}`: X düğmesi / geri tuşu ile çıkıldı, n. adımdayken.
+     *  - `bg_s{n}`: uygulama n. adımdayken arka plana atıldı (onStop). Dönüp devam eden de
+     *    olabilir; bu yüzden **bg'den sonra done/skip/quit da gelebilir**. Kullanıcı tekil
+     *    sayımda "bitirdi mi" sorusu için `done`'a bakılmalı; `bg_s{n}` yalnızca "dönmeyenlerin
+     *    nerede kaybedildiği" için ipucudur.
+     *
+     * Okuma yöntemi: bitirme oranı = `done` olay kullanıcıları / (`tutorial_started`
+     * `first_time=true`) kullanıcıları. Kopma noktası: `outcome` boyutunun `_s{n}` ekine göre
+     * dağılım. Tek öğretici örneğinde done/skip/quit en fazla bir kez gider; bg ayrıca en fazla
+     * bir kez.
+     *
+     * @param firstTime [logTutorialStarted] ile aynı değer (bu cihazda ilk açılış mı).
+     */
+    fun logTutorialEnded(
+        tutorialNumber: Int,
+        outcome: String,
+        lessonId: String?,
+        firstTime: Boolean,
+    ) = safe { fa ->
+        fa.logEvent(EV_TUTORIAL_END) {
+            param(P_TUTORIAL_NO, tutorialNumber.toString())
+            param(P_OUTCOME, sanitize(outcome))
             param(P_FIRST_TIME, if (firstTime) "true" else "false")
             if (!lessonId.isNullOrBlank()) param(P_LESSON_ID, sanitize(lessonId))
         }
