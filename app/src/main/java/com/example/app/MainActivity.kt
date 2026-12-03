@@ -285,6 +285,8 @@ class MainActivity : AppCompatActivity() {
         /** 2. ders bitince ödül bildiriminin yeniden okunduğu anlar (bkz. requestReferralRewardCheck). */
         private const val REFERRAL_NOTICE_RECHECK_1_MS = 8_000L
         private const val REFERRAL_NOTICE_RECHECK_2_MS = 30_000L
+        /** users/{uid}: kullanıcının gördüğü son davet ödülü bildiriminin atMs değeri. */
+        private const val FIELD_REFERRAL_SEEN = "referralRewardSeenAtMs"
         private const val KEY_NOTIF_PERMISSION_PROMPTED = "notif_permission_prompted"
 
         /**
@@ -5367,12 +5369,34 @@ class MainActivity : AppCompatActivity() {
             .addOnSuccessListener { doc ->
                 val n = doc.get("referralRewardNotice") as? Map<*, *> ?: return@addOnSuccessListener
                 val at = (n["atMs"] as? Number)?.toLong() ?: return@addOnSuccessListener
-                val seen = getSharedPreferences(PREFS_APP, MODE_PRIVATE).getLong("referral_reward_seen_$uid", 0L)
-                if (at <= seen) return@addOnSuccessListener
+                val localSeen = getSharedPreferences(PREFS_APP, MODE_PRIVATE).getLong("referral_reward_seen_$uid", 0L)
+                val accountSeen = doc.getLong(FIELD_REFERRAL_SEEN) ?: 0L
+                if (at <= maxOf(localSeen, accountSeen)) {
+                    // Bu cihazda görülmüş ama hesaba yazılmamış (eski sürüm): hesaba da işle.
+                    if (at > accountSeen) markReferralRewardSeen(uid, at)
+                    return@addOnSuccessListener
+                }
+                // Hediye süresi çoktan bitmiş bir "kazandın" paneli yanıltıcı: göstermeden kapat.
+                val days = (n["days"] as? Number)?.toLong() ?: 7L
+                if (System.currentTimeMillis() - at > java.util.concurrent.TimeUnit.DAYS.toMillis(days)) {
+                    markReferralRewardSeen(uid, at)
+                    return@addOnSuccessListener
+                }
                 referralNoticePending = n
                 referralNoticeDeadlineMs = android.os.SystemClock.elapsedRealtime() + WEEKLY_CARD_WAIT_MS
                 binding.root.postDelayed(referralNoticeRunnable, WEEKLY_CARD_FIRST_DELAY_MS)
             }
+    }
+
+    /**
+     * Ödül panelini "görüldü" diye hem cihaza hem hesaba yazar. Yalnızca cihazda tutulurken
+     * uygulama silinip kurulunca ya da hesaba başka cihazdan girilince panel yeniden çıkıyordu.
+     */
+    private fun markReferralRewardSeen(uid: String, atMs: Long) {
+        getSharedPreferences(PREFS_APP, MODE_PRIVATE).edit().putLong("referral_reward_seen_$uid", atMs).apply()
+        com.google.firebase.firestore.FirebaseFirestore.getInstance().collection("users").document(uid)
+            .update(FIELD_REFERRAL_SEEN, atMs)
+            .addOnFailureListener { e -> Log.w("MainActivity", "davet ödülü görüldü kaydı yazılamadı", e) }
     }
 
     private fun tryShowReferralReward() {
@@ -5391,7 +5415,7 @@ class MainActivity : AppCompatActivity() {
         }
         referralNoticePending = null
         val at = (n["atMs"] as? Number)?.toLong() ?: 0L
-        getSharedPreferences(PREFS_APP, MODE_PRIVATE).edit().putLong("referral_reward_seen_$uid", at).apply()
+        markReferralRewardSeen(uid, at)
         AnalyticsLogger.logSimpleEvent("referral_reward_shown")
         referralRewardDialogShowing = true
         androidx.appcompat.app.AlertDialog.Builder(this)
