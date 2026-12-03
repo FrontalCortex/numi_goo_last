@@ -1790,7 +1790,7 @@ class BlindingLessonFragment : Fragment() {
                 }
                 val successRate = if (totalQuestions > 0) (correctAnswer.toFloat() / totalQuestions.toFloat()) * 100 else 0f
                 val (carpan, toplamPuan) = calculateChestScore(successRate, currentTime)
-                if (toplamPuan >= 500) {
+                if (toplamPuan >= ChestTypeProgressHelper.PASS_SCORE) {
                     showChestResult(carpan, toplamPuan)
                 } else {
                     showLessonResultFalse(true)

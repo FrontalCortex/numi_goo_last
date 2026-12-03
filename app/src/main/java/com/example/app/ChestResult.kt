@@ -628,7 +628,7 @@ class ChestResult : Fragment() {
     private fun setupStarMarkerPositions() {
         binding.scoreProgressZone.post {
             val width = binding.scoreProgressZone.width.toFloat().coerceAtLeast(1f)
-            placeStarMarker(binding.starMarker1, threshold = 500, zoneWidth = width)
+            placeStarMarker(binding.starMarker1, threshold = ChestTypeProgressHelper.PASS_SCORE, zoneWidth = width)
             placeStarMarker(binding.starMarker2, threshold = cupPoint2Threshold, zoneWidth = width)
             placeStarMarker(binding.starMarker3, threshold = scoreCap, zoneWidth = width)
         }
@@ -647,9 +647,9 @@ class ChestResult : Fragment() {
     }
 
     private fun maybeTriggerStarMarkers(previousScore: Int, currentScore: Int) {
-        val wasAtOrAbove500 = previousScore >= 500
-        val isAtOrAbove500 = currentScore >= 500
-        if (!star1Played && !wasAtOrAbove500 && isAtOrAbove500) {
+        val wasAtOrAbovePass = previousScore >= ChestTypeProgressHelper.PASS_SCORE
+        val isAtOrAbovePass = currentScore >= ChestTypeProgressHelper.PASS_SCORE
+        if (!star1Played && !wasAtOrAbovePass && isAtOrAbovePass) {
             playStarSoundForTier(1)
             playStarOnceAndHold(binding.starMarker1)
             star1Played = true

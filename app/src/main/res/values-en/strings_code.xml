@@ -343,7 +343,7 @@
     <string name="ui_sayi_gosterilme_periyodu_x_saniye">A number every %1$s sec</string>
     <string name="ui_baslat">START</string>
 
-    <string name="ui_puan_500_den_dusuk">Score is below 500!</string>
+    <string name="ui_puan_baraj_altinda">Score is below %1$d!</string>
     <string name="ui_basari_orani_75_ten_dusuk" formatted="false">Success rate is below 75%!</string>
 
     <string name="ui_lutfen_e_posta_girin">Please enter an email</string>

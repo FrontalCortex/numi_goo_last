@@ -390,7 +390,7 @@
     <string name="ui_baslat">ابدأ</string>
 
     <!-- LessonResultFalse.kt -->
-    <string name="ui_puan_500_den_dusuk">النقاط أقل من 500!</string>
+    <string name="ui_puan_baraj_altinda">النقاط أقل من %1$d!</string>
     <string name="ui_basari_orani_75_ten_dusuk" formatted="false">نسبة النجاح أقل من 75%!</string>
 
     <!-- LoginActivity.kt -->

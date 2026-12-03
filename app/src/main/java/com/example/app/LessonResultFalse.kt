@@ -188,7 +188,7 @@ class LessonResultFalse : Fragment() {
         binding.totalScore.text = lessonScore.toString()
         
         if (isChestFailure) {
-            binding.resultTitleComment.text = appString(R.string.ui_puan_500_den_dusuk)
+            binding.resultTitleComment.text = appString(R.string.ui_puan_baraj_altinda, ChestTypeProgressHelper.PASS_SCORE)
         } else {
             binding.resultTitleComment.text = appString(R.string.ui_basari_orani_75_ten_dusuk)
         }

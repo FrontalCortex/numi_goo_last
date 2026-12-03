@@ -556,7 +556,7 @@ class ChestFragment : Fragment() {
         var resolvedIcon = when {
             p1 != null && record >= p1 -> R.drawable.chest_stars_tier3
             p2 != null && record >= p2 -> R.drawable.chest_stars_tier2
-            record >= 500 -> R.drawable.chest_stars_tier1
+            record >= ChestTypeProgressHelper.PASS_SCORE -> R.drawable.chest_stars_tier1
             else -> R.drawable.chest_stars_tier0
         }
         if(lessonItem.isBlinding == true && globalPartId != 6){

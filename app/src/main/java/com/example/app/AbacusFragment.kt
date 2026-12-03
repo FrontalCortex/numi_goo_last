@@ -3340,7 +3340,7 @@ class AbacusFragment : Fragment() {
         stopTimer() // Sonuç ekranındayken timer çalışmasın diye durduruyoruz.
         if (lessonItem.type == LessonItem.TYPE_CHEST) {
             val (carpan, toplamPuan) = calculateChestScore(currentSuccessRate(), currentTime)
-            if (toplamPuan < 500) {
+            if (toplamPuan < ChestTypeProgressHelper.PASS_SCORE) {
                 showLessonResultFalseOnly(true)
             } else {
                 showChestResult(carpan, toplamPuan)
