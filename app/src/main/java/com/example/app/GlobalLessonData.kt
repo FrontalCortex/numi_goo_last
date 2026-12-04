@@ -1296,6 +1296,22 @@ object GlobalLessonData {
                     lessonHint = str(R.string.lesson_p1_i18_10_luk_toplama_elde_mantigi_hint)
 
                 ),
+                // i18 ile i19 arasına sonradan eklendi (04.12.2026): i19 doğrudan 3 sütunun üçünde 10'luk ve
+                // zincir eldeyle başlıyordu. Kimlikteki "i18b" yalnızca ad; kalıcı, sonradan değişmez.
+                // Mevcut kullanıcılar: [LessonInsertions].
+                LessonItem(
+                    stableId = LessonInsertions.TEN_PRACTICE,
+                    type = LessonItem.TYPE_LESSON,
+                    title = str(R.string.lesson_p1_i18b_10_luk_pekistirme_title),
+                    offset = -45,
+                    isCompleted = false,
+                    stepCount = 2,
+                    currentStep = 1,
+                    startStepNumber = 1202,
+                    finishStepNumber = 1203,
+                    tutorialIsFinish = true,
+                    lessonHint = str(R.string.lesson_p1_i18b_10_luk_pekistirme_hint),
+                ),
                 LessonItem(
                     stableId = "p1_i19_10_luk_toplama_3_basamakli",
                     type = LessonItem.TYPE_LESSON,

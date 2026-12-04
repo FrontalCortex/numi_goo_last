@@ -1118,8 +1118,8 @@ class BlindingLessonFragment : Fragment() {
         if (usesRulesTablePicker()) return
         val index = lessonItem.mapFragmentIndex ?: return
         rulesPanel.activeTable = when {
-            index > 29 && globalPartId == 1 -> LessonRulesPanel.Table.BEAD
-            index > 23 && globalPartId == 1 -> LessonRulesPanel.Table.TEN
+            index > 30 && globalPartId == 1 -> LessonRulesPanel.Table.BEAD
+            index > 24 && globalPartId == 1 -> LessonRulesPanel.Table.TEN
             index > 17 && globalPartId == 1 -> LessonRulesPanel.Table.TEN_FIVE
             index >= 12 && globalPartId == 1 -> LessonRulesPanel.Table.FIVE
             index > 10 && globalPartId == 2 -> LessonRulesPanel.Table.TEN_EXTRACTION
@@ -1211,8 +1211,8 @@ class BlindingLessonFragment : Fragment() {
         val (view1, view2, view3) = when {
             globalPartId == 1 && index > 11 -> Triple(
                 if (index > 17) View.VISIBLE else View.INVISIBLE,
-                if (index > 23) View.VISIBLE else View.INVISIBLE,
-                if (index > 29) View.VISIBLE else View.INVISIBLE
+                if (index > 24) View.VISIBLE else View.INVISIBLE,
+                if (index > 30) View.VISIBLE else View.INVISIBLE
             )
             globalPartId == 2 && index in 11..15 -> Triple(
                 View.VISIBLE,

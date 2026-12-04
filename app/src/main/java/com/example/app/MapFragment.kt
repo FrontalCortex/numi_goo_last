@@ -62,6 +62,15 @@ class MapFragment : Fragment() {
         private const val PRACTICE_RULE_RATE = 0.5
         private const val I14_RULE_RATE = 0.5
 
+        /**
+         * Sütunların ne kadarında 10'luk kural gereksin ([MathOperationGenerator.generateTenRuleMix]).
+         * [TEN_PRACTICE_RATE]: "10'luk Toplama Pekiştirme". i19 eskiden her sütunda 10'luktu (%100);
+         * artık [I19_FIRST_RATE] ile başlayıp [I19_SECOND_RATE] ve son adımda yine %100'e çıkıyor.
+         */
+        private const val TEN_PRACTICE_RATE = 0.5
+        private const val I19_FIRST_RATE = 0.55
+        private const val I19_SECOND_RATE = 0.75
+
         fun getLessonOperations(lessonId: Int): List<MathOperation> {
             return when (lessonId) {
                 1 -> listOf(
@@ -118,16 +127,17 @@ class MapFragment : Fragment() {
                     MathOperationGenerator.generateRelatedNumbers(2, 2),
 
                 )
-                1010 -> MathOperationGenerator.generateRelatedNumbersList(6, 3, 3)
+                // i08: ilk 2 soru 3+2 basamakla ısınma, sonra 3+3. 8 soru: baraj (%75) 2 yanlışa izin versin.
+                1010 -> MathOperationGenerator.generateRelatedNumbersList(2, 3, 2) +
+                        MathOperationGenerator.generateRelatedNumbersList(6, 3, 3)
 
-                1013 -> listOf(
-                    MathOperationGenerator.generateRelatedNumbers(4, 4),
-                    MathOperationGenerator.generateRelatedNumbers(5, 5),
-                    MathOperationGenerator.generateRelatedNumbers(4, 4),
-                    MathOperationGenerator.generateRelatedNumbers(5, 5),
-                    MathOperationGenerator.generateRelatedNumbers(4, 4),
-                    MathOperationGenerator.generateRelatedNumbers(5, 5),
-                )
+                // i09: eskiden iki adımda da 4+4 / 5+5 dönüşümlüydü (GA4: en güvenilir takılma). Artık uzunluk
+                // kademeli: 1. adım 4+3 → 4+4, 2. adım 4+4 → 5+5.
+                1013 -> MathOperationGenerator.generateRelatedNumbersList(4, 4, 3) +
+                        MathOperationGenerator.generateRelatedNumbersList(4, 4, 4)
+                1014 -> MathOperationGenerator.generateRelatedNumbersList(3, 4, 4) +
+                        MathOperationGenerator.generateRelatedNumbersList(3, 5, 4) +
+                        MathOperationGenerator.generateRelatedNumbersList(2, 5, 5)
                 7 -> listOf(
                     MathOperationGenerator.generateRelatedNumbers0(1, 1),
                     MathOperationGenerator.generateRelatedNumbers0(1, 1),
@@ -152,42 +162,21 @@ class MapFragment : Fragment() {
                     MathOperation(4,"+", 2),
                     MathOperation(2,"+", 3),
                     MathOperation(3,"+", 3))
-                9-> listOf(
-                    generateRandomMathOperation1(),
-                    generateRandomMathOperation1(),
-                    generateRandomMathOperation1(),
-                    generateRandomMathOperation1(),
-                    generateRandomMathOperation1(),
-                    generateRandomMathOperation1(),
-                    generateRandomMathOperation1(),
-                    generateRandomMathOperation1(),
-                    generateRandomMathOperation1(),
-                    generateRandomMathOperation1()
+                // i12 2. adım: tek basamak (kural zaten yeni) + 2+1 basamak. Eskiden doğrudan her sorusu
+                // kurallı 2+2'ye çıkılıyordu: yeni kural, basamak ve yoğunluk aynı anda artıyordu.
+                9 -> MathOperationGenerator.generateFiveRuleMix(
+                    List(4) { 1 to 1 } + List(6) { 2 to 1 },
+                    PRACTICE_RULE_RATE,
                 )
-                12 -> listOf(
-                    generateRelatedNumbers2(2, 3),
-                    generateRelatedNumbers2(2, 2),
-                    generateRelatedNumbers2(3, 2),
-                    generateRelatedNumbers2(2, 3),
-                    generateRelatedNumbers2(3, 3),
-                    generateRelatedNumbers2(2, 2),
-                    generateRelatedNumbers2(3, 3),
-                    generateRelatedNumbers2(3, 2),
-                    generateRelatedNumbers2(3, 3),
-                    generateRelatedNumbers2(2, 2),
-                    )
-                13 -> listOf(
-                    generateRelatedNumbers2(3, 3),
-                    generateRelatedNumbers2(3, 3),
-                    generateRelatedNumbers2(3, 3),
-                    generateRelatedNumbers2(3, 3),
-                    generateRelatedNumbers2(3, 3),
-                    generateRelatedNumbers2(3, 3),
-                    generateRelatedNumbers2(3, 3),
-                    generateRelatedNumbers2(3, 3),
-                    generateRelatedNumbers2(3, 3),
-                    generateRelatedNumbers2(3, 3),
-                    )
+                // i12 3. adım: 2+2.
+                10 -> MathOperationGenerator.generateFiveRuleMix(List(10) { 2 to 2 }, PRACTICE_RULE_RATE)
+                // i13: basamak adım adım 2 → 3, adım başı 8 soru (eskiden 3 × 10 soru, sütun başına ~%60 kural).
+                12 -> MathOperationGenerator.generateFiveRuleMix(List(8) { 2 to 2 }, PRACTICE_RULE_RATE)
+                13 -> MathOperationGenerator.generateFiveRuleMix(
+                    listOf(2 to 2, 2 to 2, 3 to 2, 2 to 3, 3 to 2, 2 to 3, 3 to 3, 3 to 3),
+                    PRACTICE_RULE_RATE,
+                )
+                14 -> MathOperationGenerator.generateFiveRuleMix(List(8) { 3 to 3 }, PRACTICE_RULE_RATE)
                 // i14: kural yoğunluğu [I14_RULE_RATE]; 5+5 basamak yalnızca son adımda ve en fazla 2 tane.
                 // Neden: GA4'te derse giren 13 kişiden 7'si bitirdi; 18 tanımsız olduğu için son adım 17'ye
                 // düşüyor, 2. ve 3. adım aynı zorluktaydı.
@@ -223,6 +212,7 @@ class MapFragment : Fragment() {
                     generateRelatedNumbers2(5, 4),
                     generateRelatedNumbers2(5, 5),
                 )
+                // i17 (10'luk ilk ders) 1. adım: yalnız tek basamaklı 10'luk sorular; iki basamaklılar 2. adımda.
                 20 -> listOf(
                     MathOperation(7,"+", 3),
                     MathOperation(8,"+", 2),
@@ -230,35 +220,30 @@ class MapFragment : Fragment() {
                     MathOperation(6,"+", 4),
                     MathOperation(7,"+", 5),
                     MathOperation(9,"+", 1),
-                    MathOperation(80,"+", 50),
+                    MathOperation(8,"+", 3),
+                    MathOperation(6,"+", 5),
+                    MathOperation(9,"+", 4),
+                    MathOperation(7,"+", 4))
+                // i17 2. (ve aynı setle 3.) adım: iki basamaklı 10'luk sorular.
+                21 -> MathOperationGenerator.generateMathOperationList(5) + listOf(
                     MathOperation(17,"+", 4),
                     MathOperation(19,"+", 1),
                     MathOperation(29,"+", 3),
-                    MathOperation(3,"+", 2),
-                    MathOperation(4,"+", 4))
-                21 -> MathOperationGenerator.generateMathOperationList(9)
-                24 -> listOf(
-                    MathOperationGenerator.generateMathOperation2(),
-                    MathOperationGenerator.generateMathOperation2(),
-                    MathOperationGenerator.generateMathOperation2(),
-                    MathOperationGenerator.generateMathOperation2(),
-                    MathOperationGenerator.generateMathOperation2(),
-                    MathOperationGenerator.generateMathOperation2(),
-                    MathOperationGenerator.generateMathOperation2(),
-                    MathOperationGenerator.generateMathOperation2(),
-                    MathOperationGenerator.generateMathOperation2(),
-                    MathOperationGenerator.generateMathOperation2(),
+                    MathOperation(80,"+", 50),
                 )
-                28 -> listOf(
-                    MathOperationGenerator.generateMathOperationWithDigits(3,3),
-                    MathOperationGenerator.generateMathOperationWithDigits(3,3),
-                    MathOperationGenerator.generateMathOperationWithDigits(3,3),
-                    MathOperationGenerator.generateMathOperationWithDigits(3,3),
-                    MathOperationGenerator.generateMathOperationWithDigits(3,3),
-                    MathOperationGenerator.generateMathOperationWithDigits(3,3),
-                    MathOperationGenerator.generateMathOperationWithDigits(3,3),
-                    MathOperationGenerator.generateMathOperationWithDigits(3,3),
-                )
+                // i18 (elde mantığı): iki yeni durum ayrı ayrı. Onlar 4 → elde 5'lik kural ister,
+                // onlar 9 → elde yeniden 10'luk ister (zincir). 3. adım karışık + 2 kolay soru.
+                24 -> MathOperationGenerator.generateCarryList(4, 8)
+                25 -> MathOperationGenerator.generateCarryList(9, 8)
+                26 -> MathOperationGenerator.generateCarryMix()
+                // "10'luk Toplama Pekiştirme" (i18 ile i19 arası): sütunların yarısı 10'luk, kalanı doğrudan
+                // ya da 5'lik. 1. adım 2+2, 2. adım 3+3.
+                1202 -> MathOperationGenerator.generateTenRuleMix(List(8) { 2 }, TEN_PRACTICE_RATE)
+                1203 -> MathOperationGenerator.generateTenRuleMix(List(8) { 3 }, TEN_PRACTICE_RATE)
+                // i19: 3+3. 1. adım sütunların ~%55'i, 2. adım ~%75'i 10'luk; 3. adım hepsi.
+                28 -> MathOperationGenerator.generateTenRuleMix(List(8) { 3 }, I19_FIRST_RATE)
+                29 -> MathOperationGenerator.generateTenRuleMix(List(8) { 3 }, I19_SECOND_RATE)
+                30 -> List(8) { MathOperationGenerator.generateMathOperationWithDigits(3,3) }
                 32 -> listOf(
                     MathOperationGenerator.generateMathOperationWithDigits(4,4),
                     MathOperationGenerator.generateMathOperationWithDigits(4,3),

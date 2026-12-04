@@ -46,6 +46,8 @@
     <string name="lesson_p1_i17_10_luk_toplama_kurallar_hint">Tambah 10. Kurangi teman besarnya.</string>
     <string name="lesson_p1_i18_10_luk_toplama_elde_mantigi_title">Penjumlahan Teman Besar - Logika Simpan</string>
     <string name="lesson_p1_i18_10_luk_toplama_elde_mantigi_hint">Saat melakukan langkah \'tambah 10\', pakai rumus teman kecil atau teman besar.</string>
+    <string name="lesson_p1_i18b_10_luk_pekistirme_title">Penjumlahan Teman Besar - Latihan</string>
+    <string name="lesson_p1_i18b_10_luk_pekistirme_hint">Pakai rumus langsung, teman kecil, dan teman besar.</string>
     <string name="lesson_p1_i19_10_luk_toplama_3_basamakli_title">Penjumlahan Teman Besar - 3 Digit</string>
     <string name="lesson_p1_i19_10_luk_toplama_3_basamakli_hint">Pakai rumus langsung, teman kecil, dan teman besar.</string>
     <string name="lesson_p1_i20_10_luk_toplama_3_4_basamakli_title">Penjumlahan Teman Besar - 3, 4 Digit</string>

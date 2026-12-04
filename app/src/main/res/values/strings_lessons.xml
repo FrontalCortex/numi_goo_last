@@ -46,6 +46,8 @@
     <string name="lesson_p1_i17_10_luk_toplama_kurallar_hint">10 gelir. Büyük kardeş gider.</string>
     <string name="lesson_p1_i18_10_luk_toplama_elde_mantigi_title">10\'luk toplama - Elde Mantığı</string>
     <string name="lesson_p1_i18_10_luk_toplama_elde_mantigi_hint">\'10 gelir\' adımını uygularken 5\'lik veya 10\'luk kuralı kullan.</string>
+    <string name="lesson_p1_i18b_10_luk_pekistirme_title">10\'luk Toplama Pekiştirme</string>
+    <string name="lesson_p1_i18b_10_luk_pekistirme_hint">Kuralsız, 5\'lik toplama ve 10\'luk toplama kurallarını kullan.</string>
     <string name="lesson_p1_i19_10_luk_toplama_3_basamakli_title">10\'luk Toplama - 3 Basamaklı</string>
     <string name="lesson_p1_i19_10_luk_toplama_3_basamakli_hint">Kuralsız, 5\'lik toplama ve 10\'luk toplama kurallarını kullan.</string>
     <string name="lesson_p1_i20_10_luk_toplama_3_4_basamakli_title">10\'luk Toplama - 3, 4 Basamaklı</string>

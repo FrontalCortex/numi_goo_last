@@ -39,6 +39,8 @@
     <string name="lesson_p1_i17_10_luk_toplama_kurallar_hint">Add 10. Take away the big friend.</string>
     <string name="lesson_p1_i18_10_luk_toplama_elde_mantigi_title">Big Friends Addition - Carrying</string>
     <string name="lesson_p1_i18_10_luk_toplama_elde_mantigi_hint">While doing the \'add 10\' step, use small friends or big friends.</string>
+    <string name="lesson_p1_i18b_10_luk_pekistirme_title">Big Friends Addition - Practice</string>
+    <string name="lesson_p1_i18b_10_luk_pekistirme_hint">Use direct, small friends and big friends addition.</string>
     <string name="lesson_p1_i19_10_luk_toplama_3_basamakli_title">Big Friends Addition - 3 Digits</string>
     <string name="lesson_p1_i19_10_luk_toplama_3_basamakli_hint">Use direct, small friends and big friends addition.</string>
     <string name="lesson_p1_i20_10_luk_toplama_3_4_basamakli_title">Big Friends Addition - 3, 4 Digits</string>

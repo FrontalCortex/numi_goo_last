@@ -254,6 +254,77 @@ object MathOperationGenerator {
         a to (1..9 - a).filter { b -> a % 5 + b % 5 <= 4 }
     }
 
+    /**
+     * "1-2-3-4-5 ekleme" bölümünün 10'luk karışımı: soru başına [digitCounts] basamaklı iki sayı
+     * (eşit uzunlukta). Sütunların **kesin** [tenRate] kadarı 10'luk kural ister (eklenen rakam 1-5,
+     * abaküsteki 5-9); kalanı doğrudan eklenir ya da 5'lik kural ister. Boncuk (5'lik-10'luk birleşik)
+     * kuralı hiç çıkmaz: o i28'de öğreniliyor. Eldenin sol sütunda istediği 5'lik ya da zincir 10'luk
+     * i18'de öğrenildiği için serbest ve orana sayılmaz.
+     *
+     * 10'luk sütunlarda eklenen rakam karıştırılmış 1-5 torbasından çekiliyor: 5 veya daha çok 10'luk
+     * sütun olan her çağrıda bütün büyük kardeşler gelir.
+     */
+    fun generateTenRuleMix(digitCounts: List<Int>, tenRate: Double): List<MathOperation> {
+        val columnCount = digitCounts.sum()
+        val tenCount = Math.round(columnCount * tenRate).toInt().coerceIn(0, columnCount)
+        var operations: List<MathOperation> = emptyList()
+        repeat(20) {
+            val isTen = (List(tenCount) { true } + List(columnCount - tenCount) { false }).shuffled()
+            var column = 0
+            var bag = emptyList<Int>()
+            operations = digitCounts.map { count ->
+                var first = 0
+                var second = 0
+                var place = 1
+                repeat(count) {
+                    val a: Int
+                    val b: Int
+                    if (isTen[column++]) {
+                        if (bag.isEmpty()) bag = (1..5).toList().shuffled()
+                        b = bag.first()
+                        bag = bag.drop(1)
+                        a = (10 - b..9).random()
+                    } else if (Math.random() < FIVE_SHARE_IN_TEN_MIX) {
+                        b = (1..4).random()
+                        a = (5 - b..4).random()
+                    } else {
+                        val direct = directColumns.random()
+                        a = direct.first
+                        b = direct.second.random()
+                    }
+                    first += a * place
+                    second += b * place
+                    place *= 10
+                }
+                MathOperation(first, "+", second)
+            }
+            if (operations.distinct().size == operations.size) return operations
+        }
+        return operations
+    }
+
+    /** [generateTenRuleMix]'te 10'luk olmayan sütunların 5'lik kural isteme olasılığı. */
+    private const val FIVE_SHARE_IN_TEN_MIX = 0.3
+
+    /**
+     * [generateMathOperation2] ailesinden, onlar basamağı SABİT [tensDigit] (4 ya da 9) olan [count]
+     * farklı soru. Birler 5-9, eklenen (10 − birler)..5: birler her zaman 10'luk, elde onlara gider.
+     */
+    fun generateCarryList(tensDigit: Int, count: Int): List<MathOperation> =
+        (5..9).flatMap { ones ->
+            (10 - ones..5).map { second -> MathOperation(tensDigit * 10 + ones, "+", second) }
+        }.shuffled().take(count)
+
+    /**
+     * i18'in son adımı: onlar 4 ve onlar 9 sorularından üçer tane, araya 2 kolay soru
+     * ([generateMathOperation]: elde onlara doğrudan eklenir). İlk soru kolay.
+     */
+    fun generateCarryMix(): List<MathOperation> {
+        val easy = generateMathOperationList(2)
+        val hard = (generateCarryList(4, 3) + generateCarryList(9, 3)).shuffled()
+        return listOf(easy[0]) + hard.take(3) + easy[1] + hard.drop(3)
+    }
+
     fun generateRelatedNumbers2Blinding(count: Int, digitsOne: Int): List<Int> {
         if (count <= 0) return emptyList()
         val digitCount = digitsOne.coerceAtLeast(1)

@@ -1300,12 +1300,12 @@ class AbacusFragment : Fragment() {
     }
 
     private fun updateActiveRulesPanelTable() {
-        // Bölüm 1 eşikleri liste konumu: i13 ile i14 arasına ders girince 14'ten sonrakiler 1 kaydı.
+        // Bölüm 1 eşikleri liste konumu: araya ders girince (i13–i14, i18–i19) sonrakiler 1 kayar.
         if (globalPartId == 3) return
         val index = lessonItem.mapFragmentIndex!!
         activeRulesPanelTable = when {
-            index > 29 && globalPartId == 1 -> RulesPanelTableType.BEAD
-            index > 23 && globalPartId == 1 -> RulesPanelTableType.TEN
+            index > 30 && globalPartId == 1 -> RulesPanelTableType.BEAD
+            index > 24 && globalPartId == 1 -> RulesPanelTableType.TEN
             index > 17 && globalPartId == 1 -> RulesPanelTableType.TEN_FIVE
             index >= 12 && globalPartId == 1 -> RulesPanelTableType.FIVE
             index > 15 && globalPartId == 2 -> RulesPanelTableType.BEAD_EXTRACTION
@@ -1444,10 +1444,10 @@ class AbacusFragment : Fragment() {
             rulesFragment?.updateTenRuleTableVisibility(View.GONE)
             rulesFragment?.updateBeadRuleTableVisibility(View.GONE)
         }
-         if(lessonItem.mapFragmentIndex!! > 23 && globalPartId == 1) {
+         if(lessonItem.mapFragmentIndex!! > 24 && globalPartId == 1) {
             rulesFragment?.updateTenRuleTableVisibility(View.VISIBLE)
          }
-        if(lessonItem.mapFragmentIndex!! > 29 && globalPartId == 1) {
+        if(lessonItem.mapFragmentIndex!! > 30 && globalPartId == 1) {
             rulesFragment?.updateBeadRuleTableVisibility(View.VISIBLE)
         }
         if(lessonItem.mapFragmentIndex!! > 5 && globalPartId == 2){
@@ -1493,8 +1493,8 @@ class AbacusFragment : Fragment() {
         val (view1, view2, view3) = when {
             globalPartId == 1 && index > 11 -> Triple(
                 if (index > 17) View.VISIBLE else View.INVISIBLE,
-                if (index > 23) View.VISIBLE else View.INVISIBLE,
-                if (index > 29) View.VISIBLE else View.INVISIBLE
+                if (index > 24) View.VISIBLE else View.INVISIBLE,
+                if (index > 30) View.VISIBLE else View.INVISIBLE
             )
             globalPartId == 2 && index in 11..15 -> Triple(
                 View.VISIBLE,

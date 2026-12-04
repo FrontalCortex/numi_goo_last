@@ -77,4 +77,60 @@ class LessonInsertionsTest {
         val positions = LessonInsertions.legacyPositions(list(item(i13), item(i14), item(i15)))
         assertEquals(mapOf(i13 to 0, i14 to 1, i15 to 2), positions)
     }
+
+    // ── "10'luk Toplama Pekiştirme" (i18 ile i19 arası) ──────────────────────
+
+    private val i18 = "p1_i18_10_luk_toplama_elde_mantigi"
+    private val i19 = "p1_i19_10_luk_toplama_3_basamakli"
+    private val i20 = "p1_i20_10_luk_toplama_3_4_basamakli"
+
+    private fun tenList(a: LessonItem, b: LessonItem, c: LessonItem) =
+        listOf(a, item(LessonInsertions.TEN_PRACTICE), b, c)
+
+    private fun adaptTen(items: List<LessonItem>) = LessonInsertions.adaptExistingProgress(
+        1, items, items.map { it.stableId }.toSet() - LessonInsertions.TEN_PRACTICE,
+    )!!
+
+    @Test
+    fun i19uBitirmisKullanicidaOnlukDersBitmis() {
+        val r = adaptTen(tenList(item(i18, open = true, done = true), item(i19, open = true, done = true), item(i20, open = true)))
+        assertTrue(r.items[1].stepIsFinish)
+        assertEquals(listOf(true, true), r.items[1].stepCompletionStatus)
+    }
+
+    @Test
+    fun i18iBitirmisKullanicidaOnlukDersAcikI19AcikKalir() {
+        val r = adaptTen(tenList(item(i18, open = true, done = true), item(i19), item(i20)))
+        assertTrue(r.items[1].isCompleted)
+        assertFalse(r.items[1].stepIsFinish)
+        assertTrue(r.items[2].isCompleted)
+        assertEquals(listOf(LessonInsertions.TEN_PRACTICE, i19), r.changed.map { it.stableId })
+    }
+
+    @Test
+    fun i18eGelmemisKullanicidaOnlukDersSablonHali() {
+        val r = adaptTen(tenList(item(i18, open = true), item(i19), item(i20)))
+        assertFalse(r.items[1].isCompleted)
+        assertFalse(r.items[2].isCompleted)
+    }
+
+    /** İki ders birden eksik (eski sürümden gelen hesap) ya da yalnız yenisi eksik (04.12 sürümü). */
+    @Test
+    fun ikiDersBirlikteUyarlanirDokumaniOlanaDokunulmaz() {
+        val items = list(item(i13, open = true, done = true), item(i14, open = true, done = true), item(i15, open = true)) +
+            tenList(item(i18, open = true, done = true), item(i19), item(i20))
+        val old = items.map { it.stableId }.toSet() - LessonInsertions.ADDED
+        val both = LessonInsertions.adaptExistingProgress(1, items, old)!!
+        assertEquals(
+            listOf(LessonInsertions.FIVE_PRACTICE, LessonInsertions.TEN_PRACTICE, i19),
+            both.changed.map { it.stableId },
+        )
+        assertTrue(both.items[1].stepIsFinish)
+
+        val onlyTen = LessonInsertions.adaptExistingProgress(1, items, old + LessonInsertions.FIVE_PRACTICE)!!
+        assertEquals(listOf(LessonInsertions.TEN_PRACTICE, i19), onlyTen.changed.map { it.stableId })
+        assertEquals(items[1], onlyTen.items[1])
+
+        assertNull(LessonInsertions.adaptExistingProgress(1, items, old + LessonInsertions.ADDED))
+    }
 }
