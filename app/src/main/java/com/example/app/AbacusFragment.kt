@@ -1300,12 +1300,13 @@ class AbacusFragment : Fragment() {
     }
 
     private fun updateActiveRulesPanelTable() {
+        // Bölüm 1 eşikleri liste konumu: i13 ile i14 arasına ders girince 14'ten sonrakiler 1 kaydı.
         if (globalPartId == 3) return
         val index = lessonItem.mapFragmentIndex!!
         activeRulesPanelTable = when {
-            index > 28 && globalPartId == 1 -> RulesPanelTableType.BEAD
-            index > 22 && globalPartId == 1 -> RulesPanelTableType.TEN
-            index > 16 && globalPartId == 1 -> RulesPanelTableType.TEN_FIVE
+            index > 29 && globalPartId == 1 -> RulesPanelTableType.BEAD
+            index > 23 && globalPartId == 1 -> RulesPanelTableType.TEN
+            index > 17 && globalPartId == 1 -> RulesPanelTableType.TEN_FIVE
             index >= 12 && globalPartId == 1 -> RulesPanelTableType.FIVE
             index > 15 && globalPartId == 2 -> RulesPanelTableType.BEAD_EXTRACTION
             index > 10 && globalPartId == 2 -> RulesPanelTableType.TEN_EXTRACTION
@@ -1412,7 +1413,7 @@ class AbacusFragment : Fragment() {
         if (lessonItem.mapFragmentIndex!! < 12 && globalPartId == 1) {
             rulesPanelButton.visibility = View.GONE
             rulesBookButton.visibility = View.GONE
-        }else if (lessonItem.mapFragmentIndex!! < 17 && globalPartId == 1) {
+        }else if (lessonItem.mapFragmentIndex!! < 18 && globalPartId == 1) {
             rulesBookButton.visibility = View.INVISIBLE
         }
         else if (lessonItem.mapFragmentIndex!! < 5 && globalPartId == 2) {
@@ -1435,7 +1436,7 @@ class AbacusFragment : Fragment() {
             rulesPanelButton.visibility = View.VISIBLE
             rulesFragment?.updateMultiplicationTablesVisibility(View.GONE)
         }
-        if(lessonItem.mapFragmentIndex!! > 16 && globalPartId == 1){
+        if(lessonItem.mapFragmentIndex!! > 17 && globalPartId == 1){
             rulesBookButton.visibility = View.VISIBLE
             rulesFragment?.setActiveRulesContentSection(RulesFragment.RulesContentSection.ADDITION)
             rulesFragment?.updateFiveRuleTableVisibility(View.VISIBLE)
@@ -1443,10 +1444,10 @@ class AbacusFragment : Fragment() {
             rulesFragment?.updateTenRuleTableVisibility(View.GONE)
             rulesFragment?.updateBeadRuleTableVisibility(View.GONE)
         }
-         if(lessonItem.mapFragmentIndex!! > 22 && globalPartId == 1) {
+         if(lessonItem.mapFragmentIndex!! > 23 && globalPartId == 1) {
             rulesFragment?.updateTenRuleTableVisibility(View.VISIBLE)
          }
-        if(lessonItem.mapFragmentIndex!! > 28 && globalPartId == 1) {
+        if(lessonItem.mapFragmentIndex!! > 29 && globalPartId == 1) {
             rulesFragment?.updateBeadRuleTableVisibility(View.VISIBLE)
         }
         if(lessonItem.mapFragmentIndex!! > 5 && globalPartId == 2){
@@ -1491,9 +1492,9 @@ class AbacusFragment : Fragment() {
         val index = lessonItem.mapFragmentIndex!!
         val (view1, view2, view3) = when {
             globalPartId == 1 && index > 11 -> Triple(
-                if (index > 16) View.VISIBLE else View.INVISIBLE,
-                if (index > 22) View.VISIBLE else View.INVISIBLE,
-                if (index > 28) View.VISIBLE else View.INVISIBLE
+                if (index > 17) View.VISIBLE else View.INVISIBLE,
+                if (index > 23) View.VISIBLE else View.INVISIBLE,
+                if (index > 29) View.VISIBLE else View.INVISIBLE
             )
             globalPartId == 2 && index in 11..15 -> Triple(
                 View.VISIBLE,

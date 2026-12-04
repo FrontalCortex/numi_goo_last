@@ -54,6 +54,14 @@ class MapFragment : Fragment() {
             return fragment
         }
         
+        /**
+         * Sütunların ne kadarında 5'lik kural gereksin ([MathOperationGenerator.generateFiveRuleMix]).
+         * Karşılaştırma: i14'ün eski üreticisi sütun başına ~%60 üretiyordu (parametresi 0.8).
+         * i14 pekiştirme dersiyle aynı yoğunlukta: ondan seyrek olmasın, zorluğu basamak sayısı artırsın.
+         */
+        private const val PRACTICE_RULE_RATE = 0.5
+        private const val I14_RULE_RATE = 0.5
+
         fun getLessonOperations(lessonId: Int): List<MathOperation> {
             return when (lessonId) {
                 1 -> listOf(
@@ -180,23 +188,28 @@ class MapFragment : Fragment() {
                     generateRelatedNumbers2(3, 3),
                     generateRelatedNumbers2(3, 3),
                     )
-                16 -> listOf(
-                    generateRelatedNumbers2(4, 4),
-                    generateRelatedNumbers2(4, 4),
-                    generateRelatedNumbers2(4, 4),
-                    generateRelatedNumbers2(4, 4),
-                    generateRelatedNumbers2(4, 4),
-                    generateRelatedNumbers2(4, 4),
-                    generateRelatedNumbers2(4, 4)
+                // i14: kural yoğunluğu [I14_RULE_RATE]; 5+5 basamak yalnızca son adımda ve en fazla 2 tane.
+                // Neden: GA4'te derse giren 13 kişiden 7'si bitirdi; 18 tanımsız olduğu için son adım 17'ye
+                // düşüyor, 2. ve 3. adım aynı zorluktaydı.
+                16 -> MathOperationGenerator.generateFiveRuleMix(List(7) { 4 to 4 }, I14_RULE_RATE)
+                17 -> MathOperationGenerator.generateFiveRuleMix(
+                    listOf(4 to 4, 5 to 4, 4 to 4, 4 to 5, 4 to 4, 5 to 4),
+                    I14_RULE_RATE,
                 )
-                17 -> listOf(
-                    generateRelatedNumbers2(4, 4),
-                    generateRelatedNumbers2(5, 4),
-                    generateRelatedNumbers2(4, 4),
-                    generateRelatedNumbers2(4, 5),
-                    generateRelatedNumbers2(5, 5),
-                    generateRelatedNumbers2(4, 4),
-                    )
+                18 -> MathOperationGenerator.generateFiveRuleMix(
+                    listOf(4 to 4, 4 to 5, 5 to 4, 5 to 5, 4 to 4, 5 to 5),
+                    I14_RULE_RATE,
+                )
+                // "5'lik Toplama Pekiştirme" (i13 ile i14 arası), 1. adım: kardeş ezberi + "kural gerekiyor
+                // mu?" kararı. İki grup ayrı üretiliyor ki tek basamaklılar önce gelsin ve ikisi de yarı yarıya olsun.
+                1200 -> MathOperationGenerator.generateFiveRuleMix(List(4) { 1 to 1 }, PRACTICE_RULE_RATE) +
+                        MathOperationGenerator.generateFiveRuleMix(List(4) { 2 to 2 }, PRACTICE_RULE_RATE)
+                // 2. adım: i14'ün 4-5 basamağına köprü.
+                1201 -> MathOperationGenerator.generateFiveRuleMix(List(4) { 3 to 3 }, PRACTICE_RULE_RATE) +
+                        MathOperationGenerator.generateFiveRuleMix(
+                            listOf(3 to 4, 4 to 3, 3 to 4, 4 to 3),
+                            PRACTICE_RULE_RATE,
+                        )
                 19 -> listOf(
                     generateRandomMathOperation1(),
                     generateRandomMathOperation1(),

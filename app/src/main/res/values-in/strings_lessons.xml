@@ -34,6 +34,8 @@
     <string name="lesson_p1_i12_5_lik_toplama_kurallar_hint">Tambah 5. Kurangi teman dari angka yang ditambahkan.</string>
     <string name="lesson_p1_i13_5_lik_toplama_kuralsiz_topla_title">Penjumlahan Teman Kecil - Bedanya dengan Langsung</string>
     <string name="lesson_p1_i13_5_lik_toplama_kuralsiz_topla_hint">Coba tambah langsung dulu. Kalau tidak bisa, pakai rumus teman kecil.</string>
+    <string name="lesson_p1_i13b_5_lik_pekistirme_title">Penjumlahan Teman Kecil - Latihan</string>
+    <string name="lesson_p1_i13b_5_lik_pekistirme_hint">Coba tambah langsung dulu. Kalau tidak bisa, pakai rumus teman kecil.</string>
     <string name="lesson_p1_i14_5_lik_toplama_3_4_basamakli_title">Penjumlahan Teman Kecil - 3, 4 Digit</string>
     <string name="lesson_p1_i14_5_lik_toplama_3_4_basamakli_hint">Coba tambah langsung dulu. Kalau tidak bisa, pakai rumus teman kecil.</string>
     <string name="lesson_p1_i15_unite_maratonu_title">Maraton Unit</string>

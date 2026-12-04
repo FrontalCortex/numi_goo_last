@@ -186,6 +186,74 @@ object MathOperationGenerator {
 
         return MathOperation(firstNumber, "+", secondNumber)
     }
+    /**
+     * 5'lik toplama soruları, kural yoğunluğu **kesin** olarak: ortak sütunların [ruleRate] kadarı
+     * 5'lik kural ister, kalanı doğrudan eklenir. Hiçbir sütunda toplam 9'u geçmez (10'luk kural ve
+     * elde yok).
+     *
+     * Neden [generateRelatedNumbers2]'den ayrı: GA4'te i14'e giren 13 kişiden 7'si bitirdi, kalanlar
+     * soruların ~%55'ini doğru yaptı. Kural tek basamakta yalnızca 8 sabit soruyla çalışılıp hızla 4-5
+     * basamağa çıkılıyordu. Eski üreticide yoğunluk şansa bağlı (parametresi 0.8, sütun başına
+     * gerçekleşen ~%60) ve oran adımdan adıma kayıyor; burada sayı önceden dağıtılıyor. Eski üretici
+     * i12/i13/i15 için olduğu gibi duruyor.
+     *
+     * Kural sütunlarında eklenen rakam karıştırılmış 1-4 torbasından çekiliyor: 4 veya daha çok kural
+     * sütunu olan her çağrıda dört kardeş (1↔4, 2↔3) mutlaka geliyor.
+     *
+     * [digitPairs]: her soru için (ilk sayı basamağı, ikinci sayı basamağı). Uzun sayının fazla
+     * basamakları 0'a eklenir; yoğunluk hesabına girmez.
+     */
+    fun generateFiveRuleMix(digitPairs: List<Pair<Int, Int>>, ruleRate: Double): List<MathOperation> {
+        val columnCount = digitPairs.sumOf { minOf(it.first, it.second) }
+        val ruleCount = Math.round(columnCount * ruleRate).toInt().coerceIn(0, columnCount)
+        var operations: List<MathOperation> = emptyList()
+        // Tek basamaklı sorularda aynı işlem iki kez çıkabiliyor; birkaç kez yeniden dağıtılır.
+        repeat(20) {
+            val isRule = (List(ruleCount) { true } + List(columnCount - ruleCount) { false }).shuffled()
+            var column = 0
+            var bag = emptyList<Int>()
+            operations = digitPairs.map { (firstCount, secondCount) ->
+                var first = 0
+                var second = 0
+                var place = 1
+                for (i in 0 until maxOf(firstCount, secondCount)) {
+                    var a = 0
+                    var b = 0
+                    if (i < firstCount && i < secondCount) {
+                        if (isRule[column++]) {
+                            if (bag.isEmpty()) bag = (1..4).toList().shuffled()
+                            b = bag.first()
+                            bag = bag.drop(1)
+                            a = (5 - b..4).random()
+                        } else {
+                            val direct = directColumns.random()
+                            a = direct.first
+                            b = direct.second.random()
+                        }
+                    } else if (i < firstCount) {
+                        a = (1..9).random()
+                    } else {
+                        b = (1..9).random()
+                    }
+                    first += a * place
+                    second += b * place
+                    place *= 10
+                }
+                MathOperation(first, "+", second)
+            }
+            if (operations.distinct().size == operations.size) return operations
+        }
+        return operations
+    }
+
+    /**
+     * Doğrudan eklenebilen sütunlar: (abaküsteki rakam, eklenebilecek rakamlar). Alt boncuklar yetiyor
+     * (`a % 5 + b % 5 <= 4`) ve toplam 9'u geçmiyor. Rakam başına eşit ağırlık; 9'a eklenecek şey yok.
+     */
+    private val directColumns: List<Pair<Int, List<Int>>> = (1..8).map { a ->
+        a to (1..9 - a).filter { b -> a % 5 + b % 5 <= 4 }
+    }
+
     fun generateRelatedNumbers2Blinding(count: Int, digitsOne: Int): List<Int> {
         if (count <= 0) return emptyList()
         val digitCount = digitsOne.coerceAtLeast(1)

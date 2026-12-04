@@ -75,6 +75,23 @@ Ders içi oranlardan büyük kayıp **dersler arasında**: i03 bitiren 55 → i0
 - Yeni `lesson_answer` olayı: her ders/maraton cevabı, yanlışta `wrong_answer` = "beklenen>verilen".
 - Ölçüm planı: i02 geçme oranı (%86), en az bir kez kalan (%31) ve `tutorial_end` t100 dağılımı `app_version` ile eski/yeni sürüm karşılaştırılacak; yeni sürümde i02'ye 60-80 kişi girince (~2-3 hafta).
 
+## 4c. Sonraya bırakılan notlar
+- (03.12) Kullanıcı: başarısız denemede öğreticinin baştan oynaması asıl sorun olmayabilir — kalan çocuk "Eğitimi atla" ile doğrudan teste geçebiliyor. İleri derslerdeki azalmanın başka nedeni olabilir; `tutorial_end` (skip/quit/bg) ve `lesson_answer` verisi geldikten sonra yeniden bakılacak.
+
+## 4d. Bırakanlar geri dönüyor mu? (GA4 huni, 17 Kas–3 Ara)
+- i04'ü cevapsız kapatan 20 kişiden 15'i sonra yeni oturum açtı, 14'ü i04'ü bitirdi → geçici çıkış (bitirenlerin dönüşü ~%66).
+- Derse girenlerin sonra yeni oturum açma oranı: i02 %59, i03 %61, i09 %76, i12 %77, i13 %89, i14 %93. i02'de kalanlar %54 (girenlerin geneline yakın).
+- Yorum: kalıcı kayıp ilk günlerde (i02–i03 civarı, ~%40 dönmüyor) ve dersi geçip geçmemekten bağımsız görünüyor → ders zorluğundan çok erken dönem bağlılık sorunu. İleri derslerde bırakmalar çoğunlukla geçici. Sınır: 3 Aralık'a yakın gelenlerin dönmeye zamanı olmadı; "bitirmeyenler" ayrı segmentlenemedi.
+- i03 tek adıma indirildi (2×8 → 1×8; eski 1. adımı bitiren dersi bitirmiş sayılır), commit edilmedi.
+
+## 4e. i02'ye girip dönmeyenler kim? (GA4, 91 giren / 54 dönen)
+- Kayıtta beyan edilen yaş: 18+ %52,5 döner (40 kişi; dönmeyen 37'nin 19'u). Çocuklar (4–6, 9–10, 11–14) ~%71–75 (küçük örneklemler). 15–17 %37,5 (8 kişi).
+- Nereden duydu: Instagram %68, Facebook %50, TikTok %44 (küçük).
+- Abaküs bilgisi: some %51 (35 kişi), none %65, good %77 (küçük).
+- Fark yok: ülke, kanal grubu, cihaz. Okunamayan: rol, bildirim izni, cinsiyet, son çıkış ekranı.
+- Yorum: kaybın yarısı yetişkin (18+) kullanıcılardan; çocuklarda dönüş ~%73. Yetişkin ve "biraz bilen" kullanıcı temel sayı kurma derslerinde sıkılıyor olabilir.
+- Karar (04.12): hedef kitle çocuklar. Yetişkinler için seviye testi yapılmayacak; yetişkin kaybı reklam/kitle sorunu. Sonraki huni analizleri yaşı ≤14 olanlara bakmalı.
+
 ## 5. Onay bekleyenler (öncelik sırasıyla)
 1. Maraton geçme koşulunu süreden ayırmak (K1).
 2. Başarısız denemede öğreticiyi tekrar oynatmamak (K2a).

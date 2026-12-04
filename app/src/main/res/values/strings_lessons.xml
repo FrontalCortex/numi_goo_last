@@ -34,6 +34,8 @@
     <string name="lesson_p1_i12_5_lik_toplama_kurallar_hint">5 gelir. Eklenecek sayının kardeşi gider.</string>
     <string name="lesson_p1_i13_5_lik_toplama_kuralsiz_topla_title">5\'lik Toplama - Kuralsız Toplama Farkı</string>
     <string name="lesson_p1_i13_5_lik_toplama_kuralsiz_topla_hint">Önce doğrudan eklemeyi dene. Olmuyorsa 5\'lik kuralı kullan.</string>
+    <string name="lesson_p1_i13b_5_lik_pekistirme_title">5\'lik Toplama Pekiştirme</string>
+    <string name="lesson_p1_i13b_5_lik_pekistirme_hint">Önce doğrudan eklemeyi dene. Olmuyorsa 5\'lik kuralı kullan.</string>
     <string name="lesson_p1_i14_5_lik_toplama_3_4_basamakli_title">5\'lik Toplama - 3, 4 Basamaklı</string>
     <string name="lesson_p1_i14_5_lik_toplama_3_4_basamakli_hint">Önce doğrudan eklemeyi dene. Olmuyorsa 5\'lik kuralı kullan.</string>
     <string name="lesson_p1_i15_unite_maratonu_title">Ünite Maratonu</string>

@@ -195,7 +195,8 @@ object ParentReportRepository {
         val templates: Map<Int, List<LessonItem>> =
             REPORT_PARTS.associateWith { GlobalLessonData.createLessonItems(it) }
         val stableIdOfPosition: (Int, Int) -> String? = { partId, position ->
-            templates[partId]?.getOrNull(position)?.stableId
+            // Eski anahtardaki konum, araya sonradan giren dersler sayılmadan.
+            templates[partId]?.filterNot { it.stableId in LessonInsertions.ADDED }?.getOrNull(position)?.stableId
         }
 
         var totalTimeSeconds = 0L

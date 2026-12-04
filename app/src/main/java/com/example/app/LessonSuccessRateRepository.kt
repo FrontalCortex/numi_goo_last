@@ -70,6 +70,9 @@ object LessonSuccessRateRepository {
     private fun stableIdOf(partId: Int, position: Int): String? =
         GlobalLessonData.createLessonItems(partId).getOrNull(position)?.stableId
 
+    private fun legacyPositionOf(partId: Int, stableId: String): Int? =
+        LessonInsertions.legacyPositions(GlobalLessonData.createLessonItems(partId))[stableId]
+
     /** Yeni biçim: `{partId}_{stableId}_{step}`. */
     private fun userStepStateRef(uid: String, partId: Int, stableId: String, step: Int) =
         stateCollection(uid).document("${partId}_${stableId}_${step.coerceAtLeast(1)}")
@@ -97,7 +100,9 @@ object LessonSuccessRateRepository {
         val stableId = stableIdOf(partId, position)
         val targetRef = if (stableId != null) userStepStateRef(uid, partId, stableId, step)
                         else legacyUserStepStateRef(uid, partId, position, step)
-        val legacyRef = if (stableId != null) legacyUserStepStateRef(uid, partId, position, step) else null
+        // Eski anahtar, araya ders girmeden önceki sırayı taşıyor; sonradan eklenen dersin eskisi yok.
+        val legacyRef = stableId?.let { id -> legacyPositionOf(partId, id) }
+            ?.let { legacyUserStepStateRef(uid, partId, it, step) }
 
         FirebaseFirestore.getInstance().runTransaction { tx ->
             // Firestore kuralı: tüm okumalar yazmalardan önce.
@@ -150,7 +155,9 @@ object LessonSuccessRateRepository {
         val stableId = stableIdOf(partId, position)
         val targetRef = if (stableId != null) userStepStateRef(uid, partId, stableId, step)
                         else legacyUserStepStateRef(uid, partId, position, step)
-        val legacyRef = if (stableId != null) legacyUserStepStateRef(uid, partId, position, step) else null
+        // Eski anahtar, araya ders girmeden önceki sırayı taşıyor; sonradan eklenen dersin eskisi yok.
+        val legacyRef = stableId?.let { id -> legacyPositionOf(partId, id) }
+            ?.let { legacyUserStepStateRef(uid, partId, it, step) }
 
         FirebaseFirestore.getInstance().runTransaction { tx ->
             // Firestore kuralı: tüm okumalar yazmalardan önce.

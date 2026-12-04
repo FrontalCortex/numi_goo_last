@@ -27,6 +27,8 @@
     <string name="lesson_p1_i12_5_lik_toplama_kurallar_hint">Add 5. Take away the friend of the number you\'re adding.</string>
     <string name="lesson_p1_i13_5_lik_toplama_kuralsiz_topla_title">Small Friends Addition - vs. Direct Addition</string>
     <string name="lesson_p1_i13_5_lik_toplama_kuralsiz_topla_hint">Try adding directly first. If that doesn\'t work, use small friends.</string>
+    <string name="lesson_p1_i13b_5_lik_pekistirme_title">Small Friends Addition - Practice</string>
+    <string name="lesson_p1_i13b_5_lik_pekistirme_hint">Try adding directly first. If that doesn\'t work, use small friends.</string>
     <string name="lesson_p1_i14_5_lik_toplama_3_4_basamakli_title">Small Friends Addition - 3, 4 Digits</string>
     <string name="lesson_p1_i14_5_lik_toplama_3_4_basamakli_hint">Try adding directly first. If that doesn\'t work, use small friends.</string>
     <string name="lesson_p1_i15_unite_maratonu_title">Unit Marathon</string>

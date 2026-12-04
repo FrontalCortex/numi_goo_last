@@ -333,10 +333,11 @@ object GlobalLessonData {
                     val byLegacyIndex = snapshot.documents.mapNotNull { d ->
                         d.id.toIntOrNull()?.let { it to d.data }
                     }.toMap()
-                    val parsed = template.mapIndexed { index, item ->
+                    val legacyPositions = LessonInsertions.legacyPositions(template)
+                    val parsed = template.map { item ->
                         val data = byStableId[item.stableId]
-                            ?: byLegacyIndex[index]
-                            ?: return@mapIndexed item
+                            ?: legacyPositions[item.stableId]?.let { byLegacyIndex[it] }
+                            ?: return@map item
                         applyProgressFields(item, data)
                     }
                     val merged = if (_lessonItems.isEmpty()) {
@@ -855,6 +856,35 @@ object GlobalLessonData {
             cupPoint1 = int("cupPoint1") ?: template.cupPoint1,
             cupPoint2 = int("cupPoint2") ?: template.cupPoint2,
             progressBarLevel = int("progressBarLevel") ?: template.progressBarLevel,
+        ).let(::normalizeReducedSteps)
+    }
+
+    /**
+     * Adım sayısı sonradan AZALTILAN derslerde (ör. p1_i03: 2 → 1) buluttaki eski ilerlemeyi yeni
+     * şablona uydurur.
+     *
+     * Neden gerekli: `stepCount` saklanmıyor, `currentStep` ve `stepCompletionStatus` saklanıyor.
+     * Eski 1. adımı bitirmiş kullanıcıda `currentStep = 2` > `stepCount = 1` kalır; ders sonu
+     * "bitti" koşulu (`stepCount == currentStep`) bir daha hiç tutmaz ve sonraki ders açılmaz.
+     * Yeni adım sayısı kadarını zaten geçmiş kullanıcı dersi bitirmiş sayılır; sonraki dersin
+     * kilidi [withDerivedUnlocks] ile açılır. Hiç adım bitirmemiş olanda yalnızca fazla liste
+     * elemanları atılır.
+     */
+    private fun normalizeReducedSteps(item: LessonItem): LessonItem {
+        if (item.type != LessonItem.TYPE_LESSON) return item
+        val extraStatus = item.stepCompletionStatus.size > item.stepCount
+        if (item.currentStep <= item.stepCount && !extraStatus) return item
+        val finished = item.stepIsFinish ||
+            item.currentStep > item.stepCount ||
+            item.stepCompletionStatus.take(item.stepCount).all { it }
+        return item.copy(
+            stepIsFinish = finished,
+            currentStep = item.currentStep.coerceAtMost(item.stepCount),
+            stepCompletionStatus = if (finished) {
+                List(item.stepCount) { true }
+            } else {
+                item.stepCompletionStatus.take(item.stepCount)
+            },
         )
     }
 
@@ -883,12 +913,16 @@ object GlobalLessonData {
                         d.id.toIntOrNull()?.let { it to d.data }
                     }.toMap()
 
-                    val merged = template.mapIndexed { index, item ->
+                    val legacyPositions = LessonInsertions.legacyPositions(template)
+                    val parsed = template.map { item ->
                         val data = byStableId[item.stableId]
-                            ?: byLegacyIndex[index]
-                            ?: return@mapIndexed item
+                            ?: legacyPositions[item.stableId]?.let { byLegacyIndex[it] }
+                            ?: return@map item
                         applyProgressFields(item, data)
                     }
+                    // Araya sonradan giren dersin buluta henüz hiç yazılmadığı hesap: bir kerelik uyarlama.
+                    val insertion = LessonInsertions.adaptExistingProgress(partId, parsed, byStableId.keys)
+                    val merged = insertion?.items ?: parsed
                     onResult(merged, null)
 
                     // Eski anahtarlı doküman görüldüyse bir kereliğine taşı. Okuma sonucu zaten
@@ -896,6 +930,16 @@ object GlobalLessonData {
                     // okumada yeniden denenir (idempotent).
                     if (byLegacyIndex.isNotEmpty()) {
                         migrateLegacyItemKeys(uid, partId, merged, byLegacyIndex.keys)
+                    }
+                    // Uyarlama kalıcı yazılıyor: yeni dersin dokümanı oluşunca bir daha çalışmaz. Yalnızca
+                    // kendi hesabında (öğretmen öğrencininkini de okuyor) ve sunucu cevabında: önbellekten
+                    // gelen eksik bir listeye bakıp buluttaki ilerlemenin üstüne yazılmasın.
+                    if (insertion != null && !snapshot.metadata.isFromCache &&
+                        FirebaseAuth.getInstance().currentUser?.uid == uid
+                    ) {
+                        writeAllItemsToFirestore(uid, partId, insertion.changed) { e ->
+                            if (e != null) Log.w(LOG_TAG, "Araya giren ders uyarlaması yazılamadı part=$partId", e)
+                        }
                     }
                 } catch (e: Exception) {
                     onResult(null, e)
@@ -924,8 +968,9 @@ object GlobalLessonData {
     ) {
         val col = itemsCollectionRef(uid, partId)
         val batch = firestore.batch()
-        merged.forEachIndexed { index, item ->
-            if (index in legacyIndexes) {
+        val legacyPositions = LessonInsertions.legacyPositions(merged)
+        merged.forEach { item ->
+            if (legacyPositions[item.stableId] in legacyIndexes) {
                 batch.set(col.document(item.stableId), progressFieldsOf(item))
             }
         }
@@ -1017,9 +1062,12 @@ object GlobalLessonData {
                     title = str(R.string.lesson_p1_i03_3_4_5_basamakli_sayilar_title),
                     offset = 30,
                     isCompleted = false,
-                    stepCount = 2,
+                    // Tek adım: GA4'te derse giren 69 kişiden 55'i bitirdi; kalan yalnız 6, ~8 kişi
+                    // kalmadan yarıda bıraktı. Ders öğreticiyle ~8 dk sürüyordu ve 2. adım aynı soru
+                    // türünün tekrarıydı. Eski 2 adımlı ilerleme [normalizeReducedSteps]'te çevriliyor.
+                    stepCount = 1,
                     currentStep = 1,
-                    finishStepNumber = 1004,
+                    finishStepNumber = 1003,
                     tutorialNumber = 101,
                     startStepNumber = 1003,
                     lessonHint = str(R.string.lesson_p1_i03_3_4_5_basamakli_sayilar_hint)
@@ -1160,6 +1208,22 @@ object GlobalLessonData {
                     lessonHint = str(R.string.lesson_p1_i13_5_lik_toplama_kuralsiz_topla_hint),
 
                     ),
+                // i13 ile i14 arasına sonradan eklendi (04.12.2026): GA4'te i14 en zayıf dersti, çocuklar o
+                // seviyeye hazır gelmiyordu. Kimlikteki "i13b" yalnızca ad; kalıcı, sonradan değişmez.
+                // Mevcut kullanıcılar: [LessonInsertions].
+                LessonItem(
+                    stableId = LessonInsertions.FIVE_PRACTICE,
+                    type = LessonItem.TYPE_LESSON,
+                    title = str(R.string.lesson_p1_i13b_5_lik_pekistirme_title),
+                    offset = -45,
+                    isCompleted = false,
+                    stepCount = 2,
+                    currentStep = 1,
+                    startStepNumber = 1200,
+                    finishStepNumber = 1201,
+                    tutorialIsFinish = true,
+                    lessonHint = str(R.string.lesson_p1_i13b_5_lik_pekistirme_hint),
+                ),
                 LessonItem(
                     stableId = "p1_i14_5_lik_toplama_3_4_basamakli",
                     type = LessonItem.TYPE_LESSON,
