@@ -103,6 +103,12 @@ object LessonProgressMerge {
             },
         )
 
+        // currentStep kaybeden taraftan gelmiş olabilir; soru seti id'si onunla birlikte kaymalı.
+        val firstStepNumber = winner.startStepNumber?.let {
+            it - (winner.currentStep.coerceIn(1, stepCount.coerceAtLeast(1)) - 1)
+        }
+        merged = merged.withStartStepResumed(firstStepNumber)
+
         if (merged.type == LessonItem.TYPE_CHEST) {
             merged = mergeChestFields(merged, local, remote)
         } else {

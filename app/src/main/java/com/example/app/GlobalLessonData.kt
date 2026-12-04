@@ -857,6 +857,8 @@ object GlobalLessonData {
             cupPoint2 = int("cupPoint2") ?: template.cupPoint2,
             progressBarLevel = int("progressBarLevel") ?: template.progressBarLevel,
         ).let(::normalizeReducedSteps)
+            // startStepNumber saklanmıyor: azaltılmış adım düzeltmesinden SONRAKİ currentStep'ten türetilir.
+            .withStartStepResumed(template.startStepNumber)
     }
 
     /**

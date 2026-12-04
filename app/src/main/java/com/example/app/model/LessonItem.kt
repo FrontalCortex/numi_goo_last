@@ -91,6 +91,23 @@ data class LessonItem(
         return finish - stepCount + 1
     }
 
+    /**
+     * [startStepNumber]'ı (sıradaki adımın soru seti id'si) [currentStep]'ten yeniden hesaplar.
+     *
+     * `startStepNumber` buluta yazılmıyor, yalnızca adım bitince bellekte bir artıyor; buluttan okunan
+     * item'da şablondaki 1. adımın değeri kalıyordu. [firstStepNumber] 1. adımın id'sidir ve sonuç ondan
+     * mutlak hesaplanır, yani tekrar çağırmak çift artış yapmaz. [currentStep] 1 tabanlıdır.
+     *
+     * Sınır [finishStepNumber] değil [stepCount]: bazı derslerde (p4_i11, p6_i08) `finish == start`
+     * yazılı ve finish ile sınırlamak onları hep 1. adımın setinde tutardı. Karşılığı olmayan id'yi
+     * MapFragment.resolveLessonOperationsId zaten bir alttaki dolu sete indiriyor.
+     */
+    fun withStartStepResumed(firstStepNumber: Int?): LessonItem {
+        val first = firstStepNumber ?: return this
+        val completedSteps = currentStep.coerceIn(1, stepCount.coerceAtLeast(1)) - 1
+        return copy(startStepNumber = first + completedSteps)
+    }
+
     fun leaderboardSubmitScore(season: Int): Int? {
         if (type != TYPE_CHEST) return null
         val sid = leaderboardSeasonId ?: return null
