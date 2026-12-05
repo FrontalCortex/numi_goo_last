@@ -209,6 +209,7 @@ class ProfileFragment : Fragment() {
         super.onResume()
         (activity as? MainActivity)?.setStatusBarTint(headerColor)
         resumeCupAnimations()
+        bindMasteryLeague()
         if (!isDataLoaded && !isUserDataLoading) {
             reloadUserData()
         }
@@ -223,6 +224,55 @@ class ProfileFragment : Fragment() {
         }
     }
     
+    /**
+     * Ustalık göstergesi (yalnız kendi profilimizde): ünitelerin en yüksek liginin kupası ve toplam
+     * ustalık kupası. Hiç ustalık oynanmadıysa gizli (diğer satırlar gibi boşken görünmüyor).
+     * Cihaz kaydından okunur; bulut kayıtları arka planda birleşir, sonraki açılışta görünür.
+     * Dokununca ünite → lig listesi. Tasarım: docs/UNITE_SONU_DONGUSU_TASARIM.md 19.
+     */
+    private fun bindMasteryLeague() {
+        if (_binding == null) return
+        val row = binding.masteryLeagueRow
+        if (isOtherUser) {
+            row.visibility = View.GONE
+            return
+        }
+        val ctx = requireContext().applicationContext
+        // 26 ünitenin eşitlemesi ve cihaz kayıtlarının okunması arka planda; gösterge hazır olunca.
+        com.example.app.mastery.MasteryWork.load({
+            com.example.app.mastery.MasteryLeagueRepository.syncAll(ctx)
+            com.example.app.mastery.MasteryProgressRepository.syncOnce(ctx, com.example.app.mastery.MasteryUnit.ADDITION_DIRECT)
+            com.example.app.mastery.MasteryLeagueRepository.allLocal(ctx).values to
+                com.example.app.mastery.MasteryProgressRepository.totalCups(ctx)
+        }) { (leagues, cups) ->
+            if (_binding != null && isAdded) showMasteryLeague(leagues, cups)
+        }
+    }
+
+    private fun showMasteryLeague(leagues: Collection<com.example.app.mastery.LeagueState>, cups: Int) {
+        val row = binding.masteryLeagueRow
+        // Eski tek ligden gelen hesapta kupa var ama bütün üniteler Bronz ve oynanmamış olabilir:
+        // gösterge Bronz + kupa, liste boş olduğundan dokunma kapalı.
+        val anyLeague = leagues.any { !com.example.app.mastery.MasteryLeague.isUntouched(it) }
+        val played = cups > 0 || anyLeague
+        if (!played) {
+            row.visibility = View.GONE
+            return
+        }
+        val tier = com.example.app.mastery.MasteryLeague.highestTier(leagues)
+        binding.masteryLeagueIcon.setImageResource(com.example.app.mastery.MasteryLeagueDialogs.badgeRes(tier))
+        binding.tvMasteryCups.text = cups.toString()
+        row.contentDescription = appString(com.example.app.mastery.MasteryLeagueDialogs.nameRes(tier)) + ", " +
+            appString(R.string.ui_ustalik_kupasi_x, cups)
+        row.visibility = View.VISIBLE
+        if (anyLeague) {
+            row.setOnClickListener { com.example.app.mastery.MasteryLeagueDialogs.showUnitLeagues(requireContext()) }
+        } else {
+            row.setOnClickListener(null)
+            row.isClickable = false
+        }
+    }
+
     private fun showLoadingState() {
         binding.tvCompletedLessons.visibility = View.GONE
         binding.tvTotalTime.visibility = View.GONE

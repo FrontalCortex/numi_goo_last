@@ -18,6 +18,8 @@ import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.core.view.GravityCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.drawerlayout.widget.DrawerLayout
 import androidx.fragment.app.Fragment
 import androidx.recyclerview.widget.ItemTouchHelper
@@ -178,6 +180,8 @@ class SobiChatFragment : Fragment() {
 
     override fun onDestroyView() {
         stopTyping()
+        openReview?.let { typingHandler.removeCallbacks(it) }
+        openReview = null
         speaker?.shutdown()
         speaker = null
         mascot = null
@@ -441,10 +445,31 @@ class SobiChatFragment : Fragment() {
             ServerSobi.ACTION_LESSON -> a.part?.let { (activity as? MainActivity)?.openLessonPart(it) }
             ServerSobi.ACTION_SHOW, ServerSobi.ACTION_PRACTICE -> {
                 val nums = operationNumbers(a) ?: return
-                val fm = activity?.supportFragmentManager ?: return
-                MistakeReviewDialog.newInstance(nums, a.result, emptyList(), null).show(fm, "SobiTabReview")
+                showReview(nums, a.result)
             }
         }
+    }
+
+    /** Klavyenin kapanmasını bekleyen abaküs ekranı; art arda dokunuşta tek ekran açılsın. */
+    private var openReview: Runnable? = null
+
+    /**
+     * Abaküs ekranını açar. Klavye açıksa önce yazı alanından odak kaldırılıp klavye kapatılır, ekran
+     * kapanma animasyonu bitince açılır: yoksa abaküs klavyenin arkasında kalıyordu.
+     */
+    private fun showReview(nums: List<Int>, result: Int) {
+        if (openReview != null) return
+        val open = Runnable {
+            openReview = null
+            val fm = activity?.supportFragmentManager ?: return@Runnable
+            if (!fm.isStateSaved) MistakeReviewDialog.newInstance(nums, result, emptyList(), null).show(fm, "SobiTabReview")
+        }
+        val keyboardOpen = ViewCompat.getRootWindowInsets(input)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+        if (!keyboardOpen) { open.run(); return }
+        openReview = open
+        hideKeyboard()
+        input.clearFocus()
+        typingHandler.postDelayed(open, KEYBOARD_CLOSE_MS)
     }
 
     private fun openCredits() {
@@ -565,6 +590,8 @@ class SobiChatFragment : Fragment() {
 
     companion object {
         private val LOCALE: java.util.Locale get() = java.util.Locale.getDefault()
+        /** Klavye kapanma animasyonunun süresi (biraz payla). */
+        private const val KEYBOARD_CLOSE_MS = 300L
         private const val TYPING_TICK_MS = 30L
         /** Yazının bölündüğü adım sayısı: her cevap ~1 saniyede (30 ms × ~40) açılır. */
         private const val TYPING_STEPS = 40

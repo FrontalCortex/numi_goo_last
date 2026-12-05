@@ -889,4 +889,38 @@
     <!-- serverErrorText: sunucu hatası -->
     <string name="ui_server_too_many">محاولات كثيرة جدًا. يُرجى المحاولة بعد قليل.</string>
     <string name="ui_x_birazdan_tekrar_dene">%1$s حاول مجددًا بعد قليل.</string>
+    <!-- Ünite sonu ustalık döngüsü (mastery/) -->
+    <string name="ui_ustalik">الإتقان</string>
+    <string name="ui_ustalik_kupasi_x">كؤوس الإتقان: %1$s</string>
+    <string name="ui_ustalik_aciklama">ستظهر الأعداد واحدًا تلو الآخر. اجمعها على المعداد ثم اضغط تحقّق.</string>
+    <string name="ui_ustalik_oyna">العب</string>
+    <string name="ui_ustalik_devam">متابعة</string>
+    <string name="ui_ustalik_kilitli">أكمل الدرس السابق أولًا.</string>
+    <string name="ui_ustalik_birlikte_bakalim">لنُلقِ نظرة معًا</string>
+    <string name="ui_ustalik_tur_gecildi">رائع، اكتملت الجولة!</string>
+    <string name="ui_ustalik_tur_bitti">تدريب جميل!</string>
+    <string name="ui_ustalik_dogru_x">%1$s / %2$s صحيحة</string>
+    <string name="ui_ustalik_seri_x">سلسلة ×%1$s!</string>
+    <string name="ui_ustalik_kupa">الكؤوس</string>
+    <string name="ui_ustalik_en_iyi_seri">أفضل سلسلة</string>
+    <string name="ui_lig_bronz">دوري البرونز</string>
+    <string name="ui_lig_gumus">الدوري الفضي</string>
+    <string name="ui_lig_altin">الدوري الذهبي</string>
+    <string name="ui_lig_safir">دوري الياقوت الأزرق</string>
+    <string name="ui_lig_yakut">دوري الياقوت الأحمر</string>
+    <string name="ui_lig_elmas">دوري الماس</string>
+    <string name="ui_lig_sen">أنت</string>
+    <string name="ui_lig_tebrikler">تهانينا!</string>
+    <string name="ui_lig_yeni_lig_x">دوريك الجديد: %1$s</string>
+    <string name="ui_lig_tamam">حسناً</string>
+    <string name="ui_lig_tum_siralama">الترتيب الكامل</string>
+    <string name="ui_lig_bilgi">ترتيبك حسب الكؤوس التي تفوز بها في هذا الدوري.</string>
+    <string name="ui_lig_kural_lider">تجاوز الجميع لتتصدر وتصعد فوراً!</string>
+    <string name="ui_lig_kural_zirve">أعلى دوري! حاول أن تتصدر وواصل اللعب.</string>
+    <string name="ui_lig_lidere_x">%1$s كأس للصدارة</string>
+    <string name="ui_lig_zirvedesin">أنت في القمة!</string>
+    <string name="ui_lig_herkesi_gectin">تجاوزت كل منافسيك!</string>
+    <string name="ui_lig_elmas_lider">أنت متصدر دوري الماس!</string>
+    <string name="ui_lig_yukseldin_x">صعدت إلى %1$s!</string>
+    <string name="ui_lig_siralama_yukseldi">تقدّمت في الترتيب!</string>
 </resources>

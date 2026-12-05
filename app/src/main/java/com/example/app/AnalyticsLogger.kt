@@ -124,6 +124,16 @@ object AnalyticsLogger {
     private const val EV_AVATAR_PART_CHANGED = "avatar_part_changed"
     private const val EV_AVATAR_SAVED = "avatar_saved"
     private const val EV_DEVICE_CLOCK_SKEW = "device_clock_skew"
+    private const val EV_MASTERY_MEDAL_VIEW = "mastery_medal_view"
+    private const val EV_MASTERY_MEDAL_TAP = "mastery_medal_tap"
+    private const val EV_MASTERY_ROUND_START = "mastery_round_start"
+    private const val EV_MASTERY_ROUND_END = "mastery_round_end"
+    private const val EV_MASTERY_STREAK = "mastery_streak"
+    private const val EV_MASTERY_LEAGUE_VIEW = "mastery_league_view"
+    private const val EV_MASTERY_LEAGUE_PROMOTE = "mastery_league_promote"
+    private const val EV_MASTERY_LEAGUE_TOP = "mastery_league_top"
+    private const val EV_MASTERY_RANK_CHANGE = "mastery_rank_change"
+    private const val EV_MASTERY_SYNC_MERGE = "mastery_sync_merge"
 
     // ── Parametre isimleri ──────────────────────────────────────────────────
     //
@@ -659,6 +669,8 @@ object AnalyticsLogger {
         isCorrect: Boolean,
         expected: Int,
         given: Int?,
+        /** Ustalıkta ünitenin ligi (`cup_mode`); derslerde null. */
+        cupMode: String? = null,
     ) = safe { fa ->
         fa.logEvent(EV_LESSON_ANSWER) {
             if (!lessonId.isNullOrBlank()) param(P_LESSON_ID, sanitize(lessonId))
@@ -666,6 +678,7 @@ object AnalyticsLogger {
             param(P_QUESTION_NO, questionNo.toString())
             param(P_IS_CORRECT, if (isCorrect) "true" else "false")
             if (!isCorrect) param(P_WRONG_ANSWER, sanitize("$expected>${given?.toString() ?: "bos"}"))
+            if (!cupMode.isNullOrBlank()) param(P_CUP_MODE, sanitize(cupMode))
         }
     }
 
@@ -2226,6 +2239,149 @@ object AnalyticsLogger {
             Firebase.crashlytics.recordException(error)
         } catch (e: Throwable) {
             Log.w(TAG, "Crashlytics'e yazılamadı", e)
+        }
+    }
+
+    /**
+     * Ustalık turu sürerken Crashlytics özel anahtarları (çökme raporunda hangi ünite / seviye / lig);
+     * tur bitince [unit] null ile temizlenir (boş metin).
+     */
+    fun setMasteryCrashKeys(unit: String?, level: Int?, league: String?) {
+        try {
+            Firebase.crashlytics.setCustomKey("mastery_unit", unit.orEmpty())
+            Firebase.crashlytics.setCustomKey("mastery_level", level ?: 0)
+            Firebase.crashlytics.setCustomKey("mastery_league", league.orEmpty())
+        } catch (e: Throwable) {
+            Log.w(TAG, "Crashlytics anahtarı yazılamadı", e)
+        }
+    }
+
+    // ── Ustalık döngüsü ve ligi (docs/UNITE_SONU_DONGUSU_TASARIM.md 15) ─────────
+    //
+    // Yeni parametre YOK (özel boyut kotası dolu): yalnız yukarıda tanımlı adlar. Boyut olanlar
+    // metin (lesson_id, step, outcome, first_time, source, position, cup_mode, cup_question,
+    // streak_stage, wait_hours, question_no), toplananlar sayı (reward_amount, amount, elapsed_ms,
+    // attempt_no). `lesson_id` ünitenin ustalık kimliği (`p1_i10_ustalik` … `p1_i32_ustalik`).
+
+    /** Madalyon haritada göründü (ünite başına uygulama açılışında bir kez). [outcome]: open / locked. */
+    fun logMasteryMedalView(lessonId: String, locked: Boolean, firstTime: Boolean) = safe { fa ->
+        fa.logEvent(EV_MASTERY_MEDAL_VIEW) {
+            param(P_LESSON_ID, sanitize(lessonId))
+            param(P_OUTCOME, if (locked) "locked" else "open")
+            param(P_FIRST_TIME, if (firstTime) "true" else "false")
+        }
+    }
+
+    /** Madalyona dokunuldu. Kilitliyse yalnız uyarı gösterildi. */
+    fun logMasteryMedalTap(lessonId: String, locked: Boolean, firstTime: Boolean) = safe { fa ->
+        fa.logEvent(EV_MASTERY_MEDAL_TAP) {
+            param(P_LESSON_ID, sanitize(lessonId))
+            param(P_OUTCOME, if (locked) "locked" else "open")
+            param(P_FIRST_TIME, if (firstTime) "true" else "false")
+        }
+    }
+
+    /** Tur başladı. [source]: panel ("Oyna") / continue (tur sonu "Devam"). [step]: gizli seviye. */
+    fun logMasteryRoundStart(lessonId: String, step: Int, source: String, cupMode: String) = safe { fa ->
+        fa.logEvent(EV_MASTERY_ROUND_START) {
+            param(P_LESSON_ID, sanitize(lessonId))
+            param(P_STEP, step.toString())
+            param(P_SOURCE, sanitize(source))
+            param(P_CUP_MODE, sanitize(cupMode))
+        }
+    }
+
+    /**
+     * Tur bitti ya da yarıda bırakıldı. [outcome]: pass (≥4/5) / fail / quit. [correct] doğru
+     * sayısı (`amount`), [answered] cevaplanan soru (`question_no`), [gained] kazanılan kupa
+     * (`reward_amount`), [bestStreak] en iyi seri (`streak_stage`), [elapsedMs] tur süresi, [endLevel]
+     * tur sonundaki gizli seviye (`position`, metin), [leagueRounds] o ünitenin liginde (o ligde) oynanan
+     * tur (`attempt_no`, sayı; bu tur dahil).
+     */
+    fun logMasteryRoundEnd(
+        lessonId: String,
+        step: Int,
+        outcome: String,
+        correct: Int,
+        answered: Int,
+        gained: Int,
+        bestStreak: Int,
+        elapsedMs: Long?,
+        cupMode: String,
+        endLevel: Int? = null,
+        leagueRounds: Int? = null,
+    ) = safe { fa ->
+        fa.logEvent(EV_MASTERY_ROUND_END) {
+            param(P_LESSON_ID, sanitize(lessonId))
+            param(P_STEP, step.toString())
+            param(P_OUTCOME, sanitize(outcome))
+            param(P_AMOUNT, correct.toLong())
+            param(P_QUESTION_NO, answered.toString())
+            param(P_REWARD_AMOUNT, gained.toLong())
+            param(P_STREAK_STAGE, bestStreak.toString())
+            if (elapsedMs != null) param(P_ELAPSED_MS, elapsedMs)
+            param(P_CUP_MODE, sanitize(cupMode))
+            if (endLevel != null) param(P_POSITION, endLevel.toString())
+            if (leagueRounds != null) param(P_ATTEMPT_NO, leagueRounds.toLong())
+        }
+    }
+
+    /** Seri eşiği (3, 5, 7) bu cevapla ulaşıldı; [firstTime]: kullanıcı bu eşiğe ilk kez ulaştı. */
+    fun logMasteryStreak(lessonId: String, stage: Int, firstTime: Boolean) = safe { fa ->
+        fa.logEvent(EV_MASTERY_STREAK) {
+            param(P_LESSON_ID, sanitize(lessonId))
+            param(P_STREAK_STAGE, stage.toString())
+            param(P_FIRST_TIME, if (firstTime) "true" else "false")
+        }
+    }
+
+    /**
+     * Ünitenin lig ekranı açıldı ([lessonId]: ünitenin `lesson_id`). [source]: panel_row / panel_all /
+     * debug. [position]: kullanıcının sırası.
+     */
+    fun logMasteryLeagueView(lessonId: String, tier: String, rank: Int, source: String) = safe { fa ->
+        fa.logEvent(EV_MASTERY_LEAGUE_VIEW) {
+            param(P_LESSON_ID, sanitize(lessonId))
+            param(P_CUP_MODE, sanitize(tier))
+            param(P_POSITION, rank.toString())
+            param(P_SOURCE, sanitize(source))
+        }
+    }
+
+    /**
+     * Terfi ([top] false: `outcome` "eski>yeni") ya da Elmas liderliği ([top] true: `outcome`
+     * "diamond_top"). [rounds] o ligde oynanan tur (`attempt_no`), [hours] ligde geçen saat
+     * (`wait_hours`; gün = saat / 24), [points] lig puanı (`reward_amount`). Lig ünite başına:
+     * [lessonId] ünitenin `lesson_id`'si.
+     */
+    fun logMasteryLeagueUp(lessonId: String, outcome: String, rounds: Int, hours: Long, points: Int, top: Boolean) = safe { fa ->
+        fa.logEvent(if (top) EV_MASTERY_LEAGUE_TOP else EV_MASTERY_LEAGUE_PROMOTE) {
+            param(P_LESSON_ID, sanitize(lessonId))
+            param(P_OUTCOME, sanitize(outcome))
+            param(P_ATTEMPT_NO, rounds.toLong())
+            param(P_WAIT_HOURS, hours.toString())
+            param(P_REWARD_AMOUNT, points.toLong())
+        }
+    }
+
+    /** Tur sonunda ligdeki sıra: `outcome` "önceki>sonraki" (terfide sonraki "up"), `cup_mode` lig. */
+    fun logMasteryRankChange(lessonId: String, tier: String, before: Int, after: String) = safe { fa ->
+        fa.logEvent(EV_MASTERY_RANK_CHANGE) {
+            param(P_LESSON_ID, sanitize(lessonId))
+            param(P_CUP_MODE, sanitize(tier))
+            param(P_OUTCOME, sanitize("$before>$after"))
+        }
+    }
+
+    /**
+     * Cihaz ve bulut kaydı birleştirilince yerel kayıt değişti (hata ayıklama, düşük hacim).
+     * [source]: league / progress; [outcome]: ünite kodu + ne değişti (`u2_tier_bronze>silver`,
+     * `u2_points`, `u2_anon`, `u2_level`, `u2_cups`…).
+     */
+    fun logMasterySyncMerge(source: String, outcome: String) = safe { fa ->
+        fa.logEvent(EV_MASTERY_SYNC_MERGE) {
+            param(P_SOURCE, sanitize(source))
+            param(P_OUTCOME, sanitize(outcome))
         }
     }
 }

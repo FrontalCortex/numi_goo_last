@@ -44,6 +44,14 @@ import com.example.app.databinding.FragmentBlindingLessonBinding
 import com.example.app.model.LessonItem
 import com.example.app.model.RulesFragment
 import androidx.core.view.isInvisible
+import androidx.core.content.ContextCompat
+import com.example.app.mastery.MasteryDialogs
+import com.example.app.mastery.MasteryHud
+import com.example.app.mastery.MasteryProgressRepository
+import com.example.app.mastery.MasteryResultPanel
+import com.example.app.mastery.MasterySequenceGenerator
+import com.example.app.mastery.MasteryRoundSession
+import com.example.app.mastery.MasteryUnit
 
 class BlindingLessonFragment : Fragment() {
     companion object {
@@ -57,6 +65,21 @@ class BlindingLessonFragment : Fragment() {
         private const val ARG_DAILY_TITLE_UNIT = "daily_title_unit"
         private const val ARG_DAILY_ITEM_INDEX = "daily_item_index"
         private const val PRACTICE_TOUCH_BLOCKER_TAG = "practice_touch_blocker"
+        private const val ARG_MASTERY_UNIT = "mastery_unit"
+        private const val ARG_MASTERY_LEVEL = "mastery_level"
+        private const val ARG_MASTERY_SOURCE = "mastery_source"
+
+        /** Ustalık döngüsünün bir turu: [operations] sırayla gösterilecek sayı dizileri. */
+        fun newMasteryInstance(operations: List<Any>, unitId: String, level: Int, source: String): BlindingLessonFragment {
+            return BlindingLessonFragment().apply {
+                arguments = Bundle().apply {
+                    putSerializable("operations", ArrayList(operations))
+                    putString(ARG_MASTERY_UNIT, unitId)
+                    putInt(ARG_MASTERY_LEVEL, level)
+                    putString(ARG_MASTERY_SOURCE, source)
+                }
+            }
+        }
 
         fun newDailyQuestionInstance(
             operations: List<Any>,
@@ -122,7 +145,12 @@ class BlindingLessonFragment : Fragment() {
 
     private lateinit var rulesPanel: LessonRulesPanel
 
-    private fun usesRulesTablePicker(): Boolean = globalPartId in 4..9 || isDailyQuestionMode
+    // Ustalıkta seçici, ünitenin maratonunda varsa (p3–p6: [MasteryRulesTable.usesPicker]).
+    private fun usesRulesTablePicker(): Boolean = mastery?.let { com.example.app.mastery.MasteryRulesTable.usesPicker(it.unit) }
+        ?: (globalPartId in 4..9 || isDailyQuestionMode)
+
+    /** Kural kitabının bölümü: ustalıkta ünitenin bölümü (maratonuyla aynı içerik), yoksa haritanınki. */
+    private val rulesPartId: Int get() = mastery?.unit?.partId ?: globalPartId
     private var resultDialog: Dialog? = null
 
     private var seconds = 0
@@ -163,6 +191,25 @@ class BlindingLessonFragment : Fragment() {
     private var dailyQuestionSlotIndex: Int = 0
     private var dailyQuestionPartId: Int = -1
     private var lessonStarted = false
+
+    /**
+     * Ünite sonu ustalık turu (haritadaki madalyon); null = başka mod. Ders ilerlemesine, kupa
+     * yoluna ve cana dokunmaz, ders sonu harita dönüş akışına girmez: kendi sonuç penceresi ve
+     * kendi kapanışı var.
+     */
+    private var mastery: MasteryRoundSession? = null
+    private val isMasteryMode: Boolean get() = mastery != null
+    /**
+     * Ustalık turunda sihirli değneğin tablosu: ünitenin maratonundaki ([MasteryRulesTable]); geçici
+     * ders kaydının konumu yok, maratonun (çapa) konumu kullanılıyor. NONE: düğme gizli.
+     */
+    private val masteryRulesTable: LessonRulesPanel.Table by lazy {
+        val unit = mastery?.unit ?: return@lazy LessonRulesPanel.Table.NONE
+        val index = GlobalLessonData.createLessonItems(unit.partId).indexOfFirst { it.stableId == unit.anchorId }
+        com.example.app.mastery.MasteryRulesTable.forUnit(unit, index)
+    }
+    private var masteryHud: MasteryHud? = null
+    private var masteryResult: MasteryResultPanel? = null
 
     /**
      * Kupa sonucu bu tur için gönderildi mi.
@@ -268,6 +315,8 @@ class BlindingLessonFragment : Fragment() {
 
     private fun finishSequencePlayback() {
         isShowingSequence = false
+        // Ustalık: cevap süresi sayılar bitince başlar (hızlı tırmanış, [MasteryRoundSession.onPromptShown]).
+        mastery?.onPromptShown()
         // Renk arka planın durumundan (bg_depth_hw_control); setBackgroundColor göçen düğmeyi düz dikdörtgene çeviriyordu.
         controlButton.isEnabled = true
         controlButton.setTextColor(resources.getColor(R.color.button_text_enabled, null))
@@ -275,7 +324,15 @@ class BlindingLessonFragment : Fragment() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        GlobalValues.shouldShowAdOnReturn = true
+        mastery = MasteryUnit.byId(arguments?.getString(ARG_MASTERY_UNIT))?.let { unit ->
+            MasteryRoundSession(
+                unit,
+                unit.level(arguments?.getInt(ARG_MASTERY_LEVEL, 1) ?: 1),
+                arguments?.getString(ARG_MASTERY_SOURCE) ?: "panel",
+            )
+        }
+        // Ustalık turu rahatlatma için: dönüşünde reklam istenmiyor.
+        if (!isMasteryMode) GlobalValues.shouldShowAdOnReturn = true
         isDailyQuestionMode = arguments?.getBoolean(ARG_DAILY_MODE, false) == true
         val intervalMs = if (arguments?.containsKey(ARG_DAILY_INTERVAL_MS) == true) {
             arguments?.getLong(ARG_DAILY_INTERVAL_MS)
@@ -294,7 +351,27 @@ class BlindingLessonFragment : Fragment() {
         // Initialize operations first so we can check it
         operations = arguments?.getSerializable("operations") as? List<Any> ?: emptyList()
         
-        lessonItem = if (isDailyQuestionMode) {
+        val masteryRound = mastery
+        lessonItem = if (masteryRound != null) {
+            LessonItem(
+                // Haritada böyle bir item yok; kimlik yalnızca ölçüm için, ilerleme buradan saklanmaz.
+                stableId = masteryRound.unit.analyticsId,
+                type = LessonItem.TYPE_LESSON,
+                title = appString(R.string.ui_ustalik),
+                offset = 0,
+                isCompleted = false,
+                stepCount = 1,
+                currentStep = masteryRound.level.number,
+                tutorialIsFinish = true,
+                timePeriod = masteryRound.level.intervalMs,
+                // Körleme ünitesi (Bölüm 4–6): abaküs gizli, cevap klavyeden ([blindingOrRace]); null: abaküs açık.
+                isBlinding = if (masteryRound.unit.blind) true else null,
+                // Çarpma ünitesi (Bölüm 3 / 6): soru MathOperation ([showCurrentOperation]); Bölüm 3'te cevap
+                // abaküsten (isMultiplication), Bölüm 6'da klavyeden (blindingMultiplication).
+                isMultiplication = masteryRound.unit.multiplication != null && !masteryRound.unit.blind,
+                blindingMultiplication = masteryRound.unit.multiplication != null && masteryRound.unit.blind,
+            )
+        } else if (isDailyQuestionMode) {
             val hasMathOperation = operations.firstOrNull() is MathOperation
             LessonItem(
                 // Günlük soru bir ders item'ı değil, ilerlemesi saklanmaz — ama kaynağı
@@ -341,9 +418,9 @@ class BlindingLessonFragment : Fragment() {
         uploadLessonData()
     }
 
-    /** Günlük soru ve Kupa Modu (part 9) lessonSuccessRate'e dahil değil — bkz. [LessonSuccessRateRepository]. */
+    /** Günlük soru, ustalık turu ve Kupa Modu (part 9) lessonSuccessRate'e dahil değil — bkz. [LessonSuccessRateRepository]. */
     private fun isLessonSuccessRateScope(): Boolean =
-        !isDailyQuestionMode && globalPartId != 9 &&
+        !isDailyQuestionMode && !isMasteryMode && globalPartId != 9 &&
             (lessonItem.type == LessonItem.TYPE_LESSON || lessonItem.type == LessonItem.TYPE_CHEST)
 
     override fun onCreateView(
@@ -367,7 +444,7 @@ class BlindingLessonFragment : Fragment() {
             binding.rulesBookButton.visibility = View.GONE
             binding.rulesPanelButton.visibility = View.GONE
         }
-        setupAskQuestionButton()
+        if (!isMasteryMode) setupAskQuestionButton()
         controlButtonAnim()
         setupStartButton()
         setupQuitButton()
@@ -385,6 +462,40 @@ class BlindingLessonFragment : Fragment() {
         setupKeyboardVisibilityListener()
         abacusModeVisibility()
         cupWay()
+        if (isMasteryMode) setupMasteryScreen()
+    }
+
+    /**
+     * Ustalık turunda ders yardımcıları (ipucu, soru sor) yok; yanlış ekranı yumuşak.
+     * Sihirli değnek ve kural kitabı ünitenin maratonundaki gibi ([MasteryRulesTable]): p1 / p2 kurallı
+     * ünitelerde sabit tablo (kuralsızda düğme yok), p3–p6'da değnek + kitap seçicisi. Tablo / kitap turu
+     * durdurmuyor (maratonda da).
+     */
+    private fun setupMasteryScreen() {
+        binding.hintContainer.visibility = View.GONE
+        binding.fabHintTouchArea.visibility = View.GONE
+        val picker = usesRulesTablePicker()
+        binding.rulesBookButton.visibility = if (picker) View.VISIBLE else View.GONE
+        binding.rulesPanelButton.visibility =
+            if (picker || masteryRulesTable != LessonRulesPanel.Table.NONE) View.VISIBLE else View.GONE
+        updateActiveRulesPanelTable()
+        binding.askQuestionButton.visibility = View.GONE
+        // Çarpmada flaş dizisi yok: "sıradaki sayı" (atla) düğmesi işe yaramaz.
+        if (mastery?.unit?.multiplication != null) binding.skipStepButton.visibility = View.GONE
+        binding.incorrectIcon.visibility = View.GONE
+        binding.incorrectText.text = appString(R.string.ui_ustalik_birlikte_bakalim)
+        val soft = ContextCompat.getColor(requireContext(), R.color.lesson_center_gold)
+        binding.incorrectText.setTextColor(soft)
+        binding.correctAnswerLabel.setTextColor(soft)
+        mastery?.let {
+            val state = MasteryProgressRepository.local(requireContext(), it.unit)
+            masteryHud = MasteryHud(
+                binding.root, MasteryProgressRepository.totalCups(requireContext()), state.streak,
+                com.example.app.mastery.MasteryLeagueDialogs.badgeRes(
+                    com.example.app.mastery.MasteryLeagueRepository.tier(requireContext(), it.unit),
+                ),
+            )
+        }
     }
 
     private fun initializeGuideSystem() {
@@ -404,12 +515,19 @@ class BlindingLessonFragment : Fragment() {
             binding.skipStepButton.visibility = View.GONE
         }
 
-        val isSkipStepButtonVisible = (binding.skipStepButton.visibility == View.VISIBLE)
-        
+        // Atlama ("sıradaki sayı") rehberi (5) hesapta bir kez, ustalık turunda da: Bölüm 1–3 ustalığında
+        // düğme görünüyor ama çocuk ustalığa, düğmenin tanıtıldığı körleme derslerinden (p4) önce
+        // ulaşabiliyor. Gösterilince `skip_step_tutorial_shown` işaretleniyor (startGuideNumber), derslerde
+        // tekrar çıkmıyor. Çarpma ustalığında düğme gizli (setupMasteryScreen), rehber de yok.
+        val isSkipStepButtonVisible = mastery?.unit?.multiplication == null &&
+            binding.skipStepButton.visibility == View.VISIBLE
+
         if (isSkipStepButtonVisible) {
             val authManager = AuthManager().also { it.initialize(requireContext()) }
             authManager.checkSkipStepTutorialShown { shown ->
-                if (!shown) {
+                // Ustalıkta cevap gelmeden tur başladıysa rehber araya girmesin (sayı akışı, seri);
+                // işaretlenmediği için sonraki turda gösterilir.
+                if (!shown && !(isMasteryMode && lessonStarted)) {
                     startGuideNumber(5)
                 } else {
                     startNormalGuide()
@@ -527,10 +645,14 @@ class BlindingLessonFragment : Fragment() {
         com.example.app.homework.DepthPress.attach(binding.startButton)
         binding.startButton.setOnClickListener {
             if (lessonStarted) return@setOnClickListener
+            // Ustalıkta rehber (atlama tanıtımı) açıkken tur başlamasın: sayı akışı ve seri rehber
+            // bitince başlar (örtü düğmeyi zaten kapatıyor; bu ek güvence).
+            if (isMasteryMode && binding.overlay.visibility == View.VISIBLE) return@setOnClickListener
             lessonStarted = true
             binding.startButton.visibility = View.INVISIBLE
             controlButton.visibility = View.VISIBLE
             startTimerIfNeeded()
+            mastery?.start(requireContext())
             showCurrentOperation()
         }
     }
@@ -712,7 +834,26 @@ class BlindingLessonFragment : Fragment() {
 
     private fun fillIncorrectPanelAnswers() {
         correctAnswerLabel.text = appString(R.string.ui_dogru_cevap_x, answerNumber)
-        correctAnswerText.text = appString(R.string.ui_senin_cevabin_x, controlNumber)
+        val current = operations.getOrNull(currentIndex)
+        val shown = (current as? List<*>)?.takeIf { isMasteryMode }
+        val shownOp = (current as? MathOperation)?.takeIf { isMasteryMode }
+        // Ustalık turunda "senin cevabın" yerine sorunun kendisi: birlikte bakılsın. U+200E sağdan
+        // sola dillerde sayıların sırası ters görünmesin diye.
+        // Çıkarılanlar dizide eksi ([742, -315, -26]): "742 − 315 − 26 = 401" yazılıyor, "+ -315" değil.
+        // Çarpma: "23 × 4 = 92".
+        correctAnswerText.text = if (shownOp != null) {
+            "\u200E" + shownOp.firstNumber + " \u00D7 " + shownOp.secondNumber + " = " + answerNumber
+        } else if (shown != null) {
+            "\u200E" + shown.filterIsInstance<Int>().mapIndexed { i, n ->
+                when {
+                    i == 0 -> n.toString()
+                    n < 0 -> " \u2212 ${-n}"
+                    else -> " + $n"
+                }
+            }.joinToString("") + " = " + answerNumber
+        } else {
+            appString(R.string.ui_senin_cevabin_x, controlNumber)
+        }
         lastWrongAnswer = controlNumber
         // Kontrol Et anındaki kayıt: panel açıkken oynanan boncuklar analize karışmasın.
         lastFlashLog = flashLog.toList()
@@ -780,7 +921,8 @@ class BlindingLessonFragment : Fragment() {
         (operations.getOrNull(currentIndex) as? MathOperation)?.let { op ->
             val a = op.firstNumber ?: return
             val b = op.secondNumber ?: return
-            if (isCorrect && !isDailyQuestionMode) {
+            // Ustalık turu bir ders değil: haftalık kartın "çözdüğü işlem"ine yazılmıyor (dizide de öyle).
+            if (isCorrect && !isDailyQuestionMode && !isMasteryMode) {
                 LessonMilestones.noteCorrect(
                     globalPartId, lessonItem.stableId, lessonItem.currentStep,
                     LessonMilestoneRules.binary(a, op.operator, b),
@@ -794,7 +936,7 @@ class BlindingLessonFragment : Fragment() {
         @Suppress("UNCHECKED_CAST")
         val numbers = (operations.getOrNull(currentIndex) as? List<*>)?.filterIsInstance<Int>() ?: return
         // Haftalık kartın "çözdüğü bir işlem"i (günlük soru bir ders bitişi değil).
-        if (isCorrect && !isDailyQuestionMode) {
+        if (isCorrect && !isDailyQuestionMode && !isMasteryMode) {
             LessonMilestones.noteCorrect(
                 globalPartId, lessonItem.stableId, lessonItem.currentStep, LessonMilestoneRules.sequence(numbers),
             )
@@ -820,6 +962,62 @@ class BlindingLessonFragment : Fragment() {
             binding.hintContainer.visibility = View.GONE
             binding.fabHintTouchArea.visibility = View.GONE
         }
+    }
+
+    private fun recordMasteryAnswer(isCorrect: Boolean) {
+        val session = mastery ?: return
+        // Beklenen cevap: dizide toplam (çıkarılanlar eksi), çarpmada a × b (3×2 en çok 98.901, Int'e sığar).
+        val expected = when (val op = operations.getOrNull(currentIndex)) {
+            is List<*> -> op.filterIsInstance<Int>().sum()
+            is MathOperation -> (op.firstNumber ?: return) * (op.secondNumber ?: return)
+            else -> return
+        }
+        val answer = session.onAnswer(
+            requireContext(), isCorrect,
+            expected = expected,
+            given = if (isCorrect) expected else lastWrongAnswer,
+        ) ?: return
+        masteryHud?.onAnswer(answer.gained, answer.state.streak, MasteryProgressRepository.totalCups(requireContext()))
+        // Seri sürdü, seviye arttı: kalan sorular tur sonunu beklemeden yeni seviyeden.
+        val remaining = operations.size - currentIndex - 1
+        if (answer.boosted && remaining > 0) {
+            val level = session.level
+            operations = operations.take(currentIndex + 1) +
+                session.unit.round(level, remaining)
+        }
+    }
+
+    /** Beş soru bitti: tur işlenir ve ders sonu görünümündeki sonuç paneli açılır. */
+    private fun finishMasteryRound() {
+        val session = mastery ?: return
+        val result = session.finish(requireContext()) ?: return
+        // Sıralama tur bitince hesaplanır (tur başı ↔ şimdi); ekran sonuç paneli sayınca açılır.
+        val climb = session.leagueClimb(requireContext())
+        masteryResult = MasteryResultPanel.show(
+            root = binding.root,
+            passed = result.passed,
+            correct = session.correctCount,
+            gained = session.gainedCups,
+            bestStreak = session.bestStreak,
+            totalCups = MasteryProgressRepository.totalCups(requireContext()),
+            onRevealed = {
+                // Sıra yükseldiyse (ya da terfi) ilerleme ekranı; terfi kutlaması da orada (bir kez).
+                if (isAdded) {
+                    com.example.app.mastery.MasteryLeagueClimbScreen.showClimb(requireActivity(), session.unit, climb) {}
+                }
+            },
+        ) {
+            if (isAdded) (activity as? MainActivity)?.let { MasteryDialogs.startRound(it, session.unit, source = "continue") }
+        }
+    }
+
+    /** Çıkış düğmesi / geri tuşu: son soru cevaplandıysa tur sayılır, yoksa yalnızca bırakılmış olur. */
+    private fun leaveMastery() {
+        val session = mastery ?: return
+        if (lessonStarted) {
+            if (session.answered >= operations.size) session.finish(requireContext()) else session.quit(requireContext())
+        }
+        closeFragment()
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -854,7 +1052,9 @@ class BlindingLessonFragment : Fragment() {
                         val isCorrect = stepAnswerAlgorithm()
                         logAnswerEvent(isCorrect)
                         recordRuleStats(isCorrect)
-                        updateProgressBar(isCorrect)
+                        recordMasteryAnswer(isCorrect)
+                        // Ustalık turunda çubuk yanlışta kızarmıyor.
+                        updateProgressBar(isCorrect || isMasteryMode)
                         
                         if (globalPartId == 9) {
                             val winDelta = lessonItem.cupWinDelta ?: 10
@@ -892,6 +1092,8 @@ class BlindingLessonFragment : Fragment() {
         if (lessonItem.blindingMultiplication == true || lessonItem.isMultiplication == true) {
             if (currentIndex < operations.size) {
                 val currentOperation = operations[currentIndex] as MathOperation
+                // Ustalık çarpması: cevap süresi soru görününce başlar (hedef süre, hızlı tırmanış).
+                mastery?.onPromptShown()
                 currentOperation.firstNumber?.let { number ->
                     firstNumberText2.text = number.toString()
                 }
@@ -910,6 +1112,7 @@ class BlindingLessonFragment : Fragment() {
                 val currentOperation = operations[currentIndex]
                 when (currentOperation) {
                     is List<*> -> {
+                        mastery?.let { lessonItem.timePeriod = it.beginQuestion() }
                         @Suppress("UNCHECKED_CAST")
                         startShowingSequence(currentOperation as List<Int>)
                     }
@@ -959,6 +1162,10 @@ class BlindingLessonFragment : Fragment() {
 
     private fun setupQuitButton() {
         binding.quitButton.setOnClickListener {
+            if (isMasteryMode) {
+                leaveMastery()
+                return@setOnClickListener
+            }
             if (isDailyQuestionMode && lessonStarted) {
                 handleDailyQuestionWrongAnswer()
                 return@setOnClickListener
@@ -984,6 +1191,10 @@ class BlindingLessonFragment : Fragment() {
                     val rulesFragment = childFragmentManager.findFragmentByTag("rules_fragment")
                     if (rulesFragment is RulesFragment && rulesFragment.isVisible) {
                         rulesFragment.closeWithAnimation()
+                        return
+                    }
+                    if (isMasteryMode) {
+                        leaveMastery()
                         return
                     }
                     if (isDailyQuestionMode && lessonStarted) {
@@ -1019,6 +1230,14 @@ class BlindingLessonFragment : Fragment() {
         // (200 ms) çıkarsa fragment önce kalkıyor, sonra geri çağrı çalışıyor ve
         // `parentFragmentManager` "fragment manager'a bağlı değil" diye patlıyordu.
         if (!isAdded || isBlindingClosing) return
+
+        // Ustalık turu ders sonu harita dönüşüne girmiyor: yalnızca katman kayarak kalkıyor.
+        if (isMasteryMode) {
+            isBlindingClosing = true
+            (activity as? MainActivity)?.finishMasteryOverlay(this)
+                ?: parentFragmentManager.popBackStack()
+            return
+        }
 
         if (isDailyQuestionMode) {
             (activity as? MainActivity)
@@ -1116,6 +1335,10 @@ class BlindingLessonFragment : Fragment() {
 
     private fun updateActiveRulesPanelTable() {
         if (usesRulesTablePicker()) return
+        if (isMasteryMode) {
+            rulesPanel.activeTable = masteryRulesTable
+            return
+        }
         val index = lessonItem.mapFragmentIndex ?: return
         rulesPanel.activeTable = when {
             index > 30 && globalPartId == 1 -> LessonRulesPanel.Table.BEAD
@@ -1137,6 +1360,7 @@ class BlindingLessonFragment : Fragment() {
 
     /** 5'li tablonun başlığı çıkarma diliyle mi; ders sırası bilinmiyorsa null (başlık değişmez). */
     private fun rulesPanelFiveIsSubtraction(): Boolean? {
+        mastery?.let { return com.example.app.mastery.MasteryRulesTable.fiveIsSubtraction(it.unit) }
         val index = lessonItem.mapFragmentIndex ?: return null
         return (globalPartId == 2 && index > 5) || globalPartId == 5
     }
@@ -1184,13 +1408,14 @@ class BlindingLessonFragment : Fragment() {
         if (!usesRulesTablePicker()) {
             updateActiveRulesPanelTable()
         }
-        if(globalPartId == 5 || globalPartId == 8 || (isDailyQuestionMode && dailyQuestionPartId == 2)){
+        if(rulesPartId == 5 || rulesPartId == 8 || (isDailyQuestionMode && dailyQuestionPartId == 2)){
             rulesFragment?.setActiveRulesContentSection(RulesFragment.RulesContentSection.EXTRACTION)
             rulesFragment?.updateExtractionFiveRuleTableVisibility(View.VISIBLE)
             rulesFragment?.updateTenRuleExtractionTableLayout(View.VISIBLE)
             rulesFragment?.updateBeadRuleExtractionTableLayout(View.VISIBLE)
         }
-        if(globalPartId == 6 || (isDailyQuestionMode && (dailyQuestionPartId == 1 || dailyQuestionPartId == 3))){
+        // p3 ustalığı: abaküslü çarpma maratonunun (AbacusFragment) kitabıyla aynı içerik.
+        if(rulesPartId == 6 || (isMasteryMode && rulesPartId == 3) || (isDailyQuestionMode && (dailyQuestionPartId == 1 || dailyQuestionPartId == 3))){
             rulesFragment?.setActiveRulesContentSection(RulesFragment.RulesContentSection.ADDITION)
             rulesFragment?.updateFiveRuleTableVisibility(View.VISIBLE)
             rulesFragment?.updateTenRuleFiveTableVisibility(View.VISIBLE)
@@ -1231,7 +1456,7 @@ class BlindingLessonFragment : Fragment() {
 
     private fun changeRulesTableText() {
         val rulesFragment = childFragmentManager.findFragmentByTag("rules_fragment") as? RulesFragment
-        rulesFragment?.applyRulesTableHeaderTexts(globalPartId == 2)
+        rulesFragment?.applyRulesTableHeaderTexts(rulesPartId == 2)
     }
 
 
@@ -1746,6 +1971,7 @@ class BlindingLessonFragment : Fragment() {
      * 0 çocuğun yazdığı bir sayı değil.
      */
     private fun logAnswerEvent(isCorrect: Boolean) {
+        // Ustalık turunun cevabı oturumdan yazılıyor ([recordMasteryAnswer]).
         if (!isLessonSuccessRateScope()) return
         val operation = operations.getOrNull(currentIndex) ?: return
         val fromAbacus = if (operation is MathOperation) {
@@ -1808,6 +2034,10 @@ class BlindingLessonFragment : Fragment() {
     }
 
     private fun finishLessonAfterLastQuestion() {
+        if (isMasteryMode) {
+            finishMasteryRound()
+            return
+        }
         when {
             isDailyQuestionMode -> handleDailyQuestionLessonComplete()
             // Kupa modu: doğru tamamlandı — +5 delta bırak ve kapat
@@ -2138,6 +2368,16 @@ class BlindingLessonFragment : Fragment() {
         navBarPanelExtension?.hiddenTranslation(panel) ?: panel.height.toFloat()
 
     override fun onDestroyView() {
+        // Ustalık turu yarıda kaldıysa (ekran kapandı, uygulama kapatıldı) bir kez `quit`; çıkış düğmesi
+        // / geri tuşu zaten işlediyse oturum kapalı, ikinci kez atılmaz. Arka plana alma (onStop) turu
+        // bitirmiyor: dönünce tur sürer. Yapılandırma değişiminde (döndürme) de bitirilmiyor.
+        if (activity?.isChangingConfigurations != true) {
+            mastery?.let { if (lessonStarted && !it.isClosed) it.quit(requireContext()) }
+        }
+        masteryResult?.destroy()
+        masteryResult = null
+        masteryHud?.destroy()
+        masteryHud = null
         navBarPanelExtension?.detach()
         navBarPanelExtension = null
         if (!hasSubmittedAnyAnswer && ::lessonItem.isInitialized && isLessonSuccessRateScope()) {

@@ -841,4 +841,38 @@
     <!-- serverErrorText: sunucu hatası -->
     <string name="ui_server_too_many">Terlalu banyak percobaan. Coba lagi sebentar lagi.</string>
     <string name="ui_x_birazdan_tekrar_dene">%1$s Coba lagi sebentar lagi.</string>
+    <!-- Ünite sonu ustalık döngüsü (mastery/) -->
+    <string name="ui_ustalik">Penguasaan</string>
+    <string name="ui_ustalik_kupasi_x">Piala penguasaan: %1$s</string>
+    <string name="ui_ustalik_aciklama">Angka akan muncul satu per satu. Jumlahkan di sempoa, lalu ketuk Periksa.</string>
+    <string name="ui_ustalik_oyna">Main</string>
+    <string name="ui_ustalik_devam">Lanjut</string>
+    <string name="ui_ustalik_kilitli">Selesaikan pelajaran sebelumnya dulu.</string>
+    <string name="ui_ustalik_birlikte_bakalim">Ayo lihat bersama</string>
+    <string name="ui_ustalik_tur_gecildi">Hebat, ronde selesai!</string>
+    <string name="ui_ustalik_tur_bitti">Latihan yang bagus!</string>
+    <string name="ui_ustalik_dogru_x">%1$s / %2$s benar</string>
+    <string name="ui_ustalik_seri_x">Beruntun x%1$s!</string>
+    <string name="ui_ustalik_kupa">Piala</string>
+    <string name="ui_ustalik_en_iyi_seri">Beruntun terbaik</string>
+    <string name="ui_lig_bronz">Liga Perunggu</string>
+    <string name="ui_lig_gumus">Liga Perak</string>
+    <string name="ui_lig_altin">Liga Emas</string>
+    <string name="ui_lig_safir">Liga Safir</string>
+    <string name="ui_lig_yakut">Liga Rubi</string>
+    <string name="ui_lig_elmas">Liga Berlian</string>
+    <string name="ui_lig_sen">Kamu</string>
+    <string name="ui_lig_tebrikler">Selamat!</string>
+    <string name="ui_lig_yeni_lig_x">Liga barumu: %1$s</string>
+    <string name="ui_lig_tamam">Oke</string>
+    <string name="ui_lig_tum_siralama">Lihat semua peringkat</string>
+    <string name="ui_lig_bilgi">Peringkatmu dihitung dari piala yang kamu menangkan di liga ini.</string>
+    <string name="ui_lig_kural_lider">Lewati semua, jadi pemimpin, dan langsung naik liga!</string>
+    <string name="ui_lig_kural_zirve">Liga tertinggi! Coba jadi pemimpin dan terus bermain.</string>
+    <string name="ui_lig_lidere_x">%1$s piala lagi untuk memimpin</string>
+    <string name="ui_lig_zirvedesin">Kamu di puncak!</string>
+    <string name="ui_lig_herkesi_gectin">Kamu melewati semua lawanmu!</string>
+    <string name="ui_lig_elmas_lider">Kamu memimpin Liga Berlian!</string>
+    <string name="ui_lig_yukseldin_x">Kamu naik ke %1$s!</string>
+    <string name="ui_lig_siralama_yukseldi">Peringkatmu naik!</string>
 </resources>

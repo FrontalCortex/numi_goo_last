@@ -841,4 +841,38 @@
     <!-- serverErrorText: sunucu hatası, Türkçe dışındaki dillerde kodundan -->
     <string name="ui_server_too_many">Çok fazla deneme yapıldı. Lütfen biraz sonra tekrar deneyin.</string>
     <string name="ui_x_birazdan_tekrar_dene">%1$s Birazdan tekrar dene.</string>
+    <!-- Ünite sonu ustalık döngüsü (mastery/) -->
+    <string name="ui_ustalik">Ustalık</string>
+    <string name="ui_ustalik_kupasi_x">Ustalık kupası: %1$s</string>
+    <string name="ui_ustalik_aciklama">Sayılar sırayla gelecek. Abaküste topla, sonra Kontrol Et.</string>
+    <string name="ui_ustalik_oyna">Oyna</string>
+    <string name="ui_ustalik_devam">Devam</string>
+    <string name="ui_ustalik_kilitli">Önce önceki dersi bitir.</string>
+    <string name="ui_ustalik_birlikte_bakalim">Birlikte bakalım</string>
+    <string name="ui_ustalik_tur_gecildi">Harika, tur tamam!</string>
+    <string name="ui_ustalik_tur_bitti">Güzel çalıştın!</string>
+    <string name="ui_ustalik_dogru_x">%1$s / %2$s doğru</string>
+    <string name="ui_ustalik_seri_x">Seri x%1$s!</string>
+    <string name="ui_ustalik_kupa">Kupa</string>
+    <string name="ui_ustalik_en_iyi_seri">En iyi seri</string>
+    <string name="ui_lig_bronz">Bronz Lig</string>
+    <string name="ui_lig_gumus">Gümüş Lig</string>
+    <string name="ui_lig_altin">Altın Lig</string>
+    <string name="ui_lig_safir">Safir Lig</string>
+    <string name="ui_lig_yakut">Yakut Lig</string>
+    <string name="ui_lig_elmas">Elmas Lig</string>
+    <string name="ui_lig_sen">Sen</string>
+    <string name="ui_lig_tebrikler">Tebrikler!</string>
+    <string name="ui_lig_yeni_lig_x">Yeni ligin: %1$s</string>
+    <string name="ui_lig_tamam">Tamam</string>
+    <string name="ui_lig_tum_siralama">Tüm sıralama</string>
+    <string name="ui_lig_bilgi">Bu ligde kazandığın kupalarla sıralanırsın.</string>
+    <string name="ui_lig_kural_lider">Herkesi geçip lider ol, hemen üst lige çık!</string>
+    <string name="ui_lig_kural_zirve">En üst lig! Lider olmaya çalış, oynamaya devam et.</string>
+    <string name="ui_lig_lidere_x">Lidere %1$s kupa</string>
+    <string name="ui_lig_zirvedesin">Zirvedesin!</string>
+    <string name="ui_lig_herkesi_gectin">Bütün rakiplerini geçtin!</string>
+    <string name="ui_lig_elmas_lider">Elmas Ligin lideri oldun!</string>
+    <string name="ui_lig_yukseldin_x">%1$s\'e yükseldin!</string>
+    <string name="ui_lig_siralama_yukseldi">Sıralamada yükseldin!</string>
 </resources>

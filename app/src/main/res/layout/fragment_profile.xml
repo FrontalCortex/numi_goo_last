@@ -355,6 +355,39 @@
                             android:visibility="gone"
                             tools:text="En uzun seri: 7 gün" />
 
+                        <!-- Ustalık: ünitelerin en yüksek liginin kupası + toplam ustalık kupası
+                             (yalnız kendi profilimizde ve en az bir ustalık turu oynandıysa). -->
+                        <LinearLayout
+                            android:id="@+id/masteryLeagueRow"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:visibility="gone"
+                            tools:visibility="visible">
+
+                            <ImageView
+                                android:id="@+id/masteryLeagueIcon"
+                                android:layout_width="26dp"
+                                android:layout_height="26dp"
+                                android:contentDescription="@null"
+                                android:scaleType="fitCenter"
+                                tools:src="@drawable/league_gold" />
+
+                            <TextView
+                                android:id="@+id/tvMasteryCups"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp"
+                                android:textColor="@color/white"
+                                android:textSize="16sp"
+                                tools:text="1250" />
+                        </LinearLayout>
+
                     </LinearLayout>
 
                     <!-- Sağ: Kullanıcı Abaküsü önizlemesi (rastgele bir boncuk kartı) -->

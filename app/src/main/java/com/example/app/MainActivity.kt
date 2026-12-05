@@ -3136,6 +3136,28 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
+     * Ustalık turunun (harita madalyonu, [showAbacusOverlayFragment] ile açılıyor) kapanışı. Ders sonu
+     * harita dönüşünü (prepare/finalizeMapReturnAfterLessonClaim) bilerek KULLANMIYOR: tur ders
+     * ilerlemesine dokunmuyor, ardından rozet / sandık / reklam gelmiyor; altta harita duruyor.
+     */
+    fun finishMasteryOverlay(overlay: Fragment) {
+        if (!::binding.isInitialized || isFinishing || isDestroyed) return
+        supportFragmentManager.beginTransaction()
+            .setCustomAnimations(R.anim.slide_in_left, R.anim.slide_out_right)
+            .remove(overlay)
+            .commitAllowingStateLoss()
+        // Host kayma bitince gizleniyor; hemen gizlenseydi kapanış animasyonu görünmezdi.
+        binding.root.postDelayed({
+            if (isFinishing || isDestroyed) return@postDelayed
+            if (liveOverlayIn(R.id.abacusFragmentContainer) == null) {
+                binding.abacusFragmentContainer.visibility = View.GONE
+            }
+            releasePracticeTouchBlocker()
+            ensureChromeUnlockedAfterOverlayDismiss("finishMasteryOverlay")
+        }, HOMEWORK_OVERLAY_CLOSE_MS)
+    }
+
+    /**
      * Görevler overlay'i (abaküs pratik, günlük soru / BlindingLesson) sağa kayarak kapatır.
      *
      * @param fromDailyQuestion Kapanan ekran günlük soru. Görevler'e bu dönüşte de yeni seri

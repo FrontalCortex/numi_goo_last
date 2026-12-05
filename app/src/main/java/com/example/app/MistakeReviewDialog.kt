@@ -394,6 +394,7 @@ class MistakeReviewDialog : DialogFragment() {
     }
 
     override fun onDestroyView() {
+        pendingShow = null
         speaker?.shutdown()
         speaker = null
         player?.cancel()
@@ -430,9 +431,30 @@ class MistakeReviewDialog : DialogFragment() {
             val shown = if (typing) View.GONE else View.VISIBLE
             abacusContainer.visibility = shown
             buttonsRow.visibility = shown
-            if (typing) scrollToEnd()
+            if (typing) scrollToEnd() else runPendingShow()
             WindowInsetsCompat.CONSUMED
         }
+    }
+
+    /** Klavye kapanınca yapılacak abaküs gösterimi ([afterKeyboardClosed]). */
+    private var pendingShow: (() -> Unit)? = null
+
+    /**
+     * Gösterim düğmeleri: klavye açıkken abaküs gizli ([setupKeyboard]). Önce yazı alanından odak
+     * kaldırılıp klavye kapatılır; gösterim abaküs geri gelip klavye kapanma animasyonu bitince başlar.
+     */
+    private fun afterKeyboardClosed(show: () -> Unit) {
+        if (abacusContainer.visibility == View.VISIBLE) { show(); return }
+        val from = page
+        pendingShow = { if (page == from) show() }
+        hideKeyboard()
+        dialog?.window?.let { WindowCompat.getInsetsController(it, input).hide(WindowInsetsCompat.Type.ime()) }
+    }
+
+    private fun runPendingShow() {
+        val show = pendingShow ?: return
+        pendingShow = null
+        abacusContainer.postDelayed({ if (isAdded && view != null) show() }, KEYBOARD_CLOSE_MS)
     }
 
     // ── Sayfalar ────────────────────────────────────────────────────────────
@@ -896,7 +918,7 @@ class MistakeReviewDialog : DialogFragment() {
         val items = ArrayList<Pair<String, () -> Unit>>()
         // Adımı abaküste görmek için Sobi'ye yazıp cevabı beklemek uzun yoldu (kullanıcı isteği
         // 02.11.2026): adım sayfasında ilk seçenek doğrudan gösterim, ücretsiz.
-        if (currentStep() != null) items += appString(R.string.sobi_suggest_show_abacus) to { showCurrentStep() }
+        if (currentStep() != null) items += appString(R.string.sobi_suggest_show_abacus) to { afterKeyboardClosed { showCurrentStep() } }
         currentStep()?.move?.takeIf { SubStepExplainer.hasParts(it) }?.let { m ->
             val parts = m.steps.map { st -> SubStepExplainer.question(st, m) to { SubStepExplainer.explain(st, m) } }
                 .distinctBy { it.first } + (appString(R.string.review_why_rule) to { SubStepExplainer.whyRule(m) })
@@ -1012,8 +1034,8 @@ class MistakeReviewDialog : DialogFragment() {
 
     private fun onSuggestion(key: String) {
         when (key) {
-            KEY_WATCH, SobiSuggestions.KEY_SHOW_AGAIN -> pageShow[page]?.let { play(it) } ?: showCurrentStep()
-            SobiSuggestions.KEY_SHOW -> showCurrentStep()
+            KEY_WATCH, SobiSuggestions.KEY_SHOW_AGAIN -> afterKeyboardClosed { pageShow[page]?.let { play(it) } ?: showCurrentStep() }
+            SobiSuggestions.KEY_SHOW -> afterKeyboardClosed { showCurrentStep() }
             // Sobi'nin açtığı örneğin sonunda: Sobi sonuca bakıp sıradakini seçer (zorlaştırır ya da kolaylaştırır).
             KEY_NEXT -> send(appString(R.string.sobi_next_question_message))
             else -> send(SobiSuggestions.labelOf(key) ?: return, suggestion = key)
@@ -1102,6 +1124,8 @@ class MistakeReviewDialog : DialogFragment() {
         const val TAG = "MistakeReview"
         /** Ekran kapanınca açan ekrana giden bildirim (setFragmentResult). */
         const val RESULT_CLOSED = "MistakeReview.closed"
+        /** Klavye kapanma animasyonunun süresi (biraz payla). */
+        private const val KEYBOARD_CLOSE_MS = 300L
         private const val REWIND_DELAY_MS = 700L
         private const val REWIND_SETTLE_MS = 500L
         private const val NEXT_STEP_DELAY_MS = 900L

@@ -181,6 +181,8 @@ object AccountDeletionHelper {
         // Haftalık ilerleme kartının verisi (sunucunun anlık kayıtları ve ders kilometre taşları).
         deleteAllDocsInCollection(firestore, userDoc.collection("weeklyStats"))
         deleteAllDocsInCollection(firestore, userDoc.collection("lessonMilestones"))
+        // Ünite sonu ustalık döngüsünün ilerlemesi.
+        deleteAllDocsInCollection(firestore, userDoc.collection(com.example.app.mastery.MasteryProgressRepository.COLLECTION))
     }
 
     private suspend fun deleteAllDocsInCollection(firestore: FirebaseFirestore, collection: CollectionReference) {

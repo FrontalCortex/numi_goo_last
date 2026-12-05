@@ -49,6 +49,13 @@ import com.google.android.material.button.MaterialButton
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import java.util.Locale
+import com.example.app.mastery.MasteryAnalytics
+import com.example.app.mastery.MasteryDialogs
+import com.example.app.mastery.MasteryLeagueDialogs
+import com.example.app.mastery.MasteryLeagueRepository
+import com.example.app.mastery.MasteryProgressRepository
+import com.example.app.mastery.MasteryUnit
+import com.example.app.mastery.MasteryWork
 
 class LessonAdapter(
     private val context: Context,
@@ -111,15 +118,47 @@ class LessonAdapter(
     /** bind/layout sırasında notifyItemChanged patlamasın diye tutulur. */
     private var attachedRecyclerView: RecyclerView? = null
 
+    /**
+     * Ustalık kaydı değişince madalyonlar yeniden çizilsin. Toplam kupa bütün ünitelerde ortak
+     * (kuralsız toplamanın belgesinde), o değişince bütün madalyonlar; yoksa yalnız o ünitenin satırı.
+     */
+    private val masteryListener: (MasteryUnit) -> Unit = { unit ->
+        if (unit == MasteryUnit.ADDITION_DIRECT) {
+            redrawAllMedals()
+        } else {
+            redrawMedal(unit)
+        }
+    }
+
+    /** Bir ünitenin ligi değişince (terfi, buluttan gelen) yalnız o ünitenin madalyonu yeni kupayı göstersin. */
+    private val leagueListener: (MasteryUnit) -> Unit = { unit -> redrawMedal(unit) }
+
+    private fun redrawMedal(unit: MasteryUnit) {
+        if (unit.partId == globalPartId) notifyItemChangedSafe(items.indexOfFirst { it.stableId == unit.anchorId })
+    }
+
+    private fun redrawAllMedals() {
+        items.forEachIndexed { i, item ->
+            if (MasteryUnit.forAnchor(globalPartId, item.stableId) != null) notifyItemChangedSafe(i)
+        }
+    }
+
     override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
         super.onAttachedToRecyclerView(recyclerView)
         attachedRecyclerView = recyclerView
+        MasteryProgressRepository.onChanged = masteryListener
+        MasteryLeagueRepository.onTierChanged = leagueListener
+        // Madalyonların cihaz kayıtları ve rozetleri arka planda hazırlansın: bağlama diske inmesin.
+        val badgePx = (38 * context.resources.displayMetrics.density).toInt()
+        MasteryWork.prewarmMap(context, globalPartId, badgePx) {}
     }
 
     override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
         if (attachedRecyclerView === recyclerView) {
             attachedRecyclerView = null
         }
+        if (MasteryProgressRepository.onChanged === masteryListener) MasteryProgressRepository.onChanged = null
+        if (MasteryLeagueRepository.onTierChanged === leagueListener) MasteryLeagueRepository.onTierChanged = null
         super.onDetachedFromRecyclerView(recyclerView)
     }
 
@@ -1349,6 +1388,10 @@ class LessonAdapter(
         private var progressIncreaseStepCount: Int = 0
         private var progressIncreaseTargetFilled: Int = 0
         private var finalGoldAnimator: AnimatorSet? = null
+        private val masteryMedal: View = itemView.findViewById(R.id.masteryMedal)
+        private val masteryMedalIcon: ImageView = itemView.findViewById(R.id.masteryMedalIcon)
+        private val masteryMedalCups: TextView = itemView.findViewById(R.id.masteryMedalCups)
+        private var masteryMedalAnimator: ValueAnimator? = null
 
         private val white = ContextCompat.getColor(context, android.R.color.white)
         private val openBg = ContextCompat.getColor(context, R.color.lesson_center_blue)
@@ -1678,6 +1721,91 @@ class LessonAdapter(
             }
         }
 
+        fun stopMasteryMedalAnimation() {
+            masteryMedalAnimator?.cancel()
+            masteryMedalAnimator = null
+            masteryMedal.scaleX = 1f
+            masteryMedal.scaleY = 1f
+        }
+
+        /**
+         * Ünite sonu ustalık madalyonu, maraton kartının yanında. Maraton kartı açıksa (önceki ders
+         * bitti) açık, değilse gri kilit. Hiç açılmadıysa nazikçe büyüyüp küçülüyor. Maraton
+         * olmayan satırlarda gizli ve kart tam genişlikte (holder'lar geri dönüştürülüyor).
+         */
+        private fun bindMasteryMedal(item: LessonItem) {
+            stopMasteryMedalAnimation()
+            val unit = MasteryUnit.forAnchor(globalPartId, item.stableId)
+            val density = context.resources.displayMetrics.density
+            val cardEnd = if (unit == null) 0 else (70 * density).toInt()
+            val params = lessonCard.layoutParams as ViewGroup.MarginLayoutParams
+            if (params.marginEnd != cardEnd) {
+                params.marginEnd = cardEnd
+                lessonCard.layoutParams = params
+            }
+            if (unit == null) {
+                masteryMedal.visibility = View.GONE
+                masteryMedal.setOnClickListener(null)
+                return
+            }
+            // Bulut okuması (ünite başına oturumda bir kez) arka planda başlatılıyor; bağlama beklemiyor.
+            MasteryWork.run { MasteryProgressRepository.syncOnce(context, unit) }
+            val state = MasteryProgressRepository.local(context, unit)
+            val open = item.isCompleted
+            masteryMedal.visibility = View.VISIBLE
+            masteryMedal.contentDescription = appString(R.string.ui_ustalik)
+            masteryMedal.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(ContextCompat.getColor(context, if (open) R.color.lesson_center_blue else R.color.lesson_locked))
+                if (open) setStroke((2f * density).toInt(), ContextCompat.getColor(context, R.color.lesson_center_gold))
+            }
+            // Açıkken bu ünitenin ligindeki kupa (her ünitenin ayrı ligi; eski kupa ikonu kullanılmıyor).
+            // Bulut kaydı ünite başına oturumda bir kez; farklıysa onTierChanged satırı yeniden çizer.
+            if (open) MasteryWork.run { MasteryLeagueRepository.syncOnce(context, unit) }
+            val badgeRes = if (open) MasteryLeagueDialogs.badgeRes(MasteryLeagueRepository.tier(context, unit)) else R.drawable.lock_ic
+            // Lig rozeti 512 px; önden küçültülmüş hali hazırsa o ([MasteryWork.prewarmMap]).
+            val badgeBitmap = if (open) MasteryWork.badge(badgeRes) else null
+            if (badgeBitmap != null) {
+                masteryMedalIcon.setImageBitmap(badgeBitmap)
+            } else {
+                masteryMedalIcon.setImageResource(badgeRes)
+            }
+            val iconSize = ((if (open) 38 else 24) * density).toInt()
+            val iconParams = masteryMedalIcon.layoutParams
+            if (iconParams.width != iconSize || iconParams.height != iconSize) {
+                masteryMedalIcon.layoutParams = iconParams.apply { width = iconSize; height = iconSize }
+            }
+            masteryMedalIcon.imageTintList =
+                if (open) null else android.content.res.ColorStateList.valueOf(lockedText)
+            val totalCups = MasteryProgressRepository.totalCups(context)
+            masteryMedalCups.visibility = if (open && totalCups > 0) View.VISIBLE else View.GONE
+            masteryMedalCups.text = totalCups.toString()
+            // Ölçüm: bağlanınca "görüldü" (açılışta bir kez), dokununca "dokunuldu" (kilitliyken de).
+            MasteryAnalytics.medalViewed(context, unit, locked = !open)
+            masteryMedal.setOnClickListener {
+                MasteryAnalytics.medalTapped(context, unit, locked = !open)
+                if (!open) {
+                    Toast.makeText(context, appString(R.string.ui_ustalik_kilitli), Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                val main = itemView.context as? MainActivity ?: return@setOnClickListener
+                main.requireOnlineAndLoggedInOrLogin { MasteryDialogs.showEntry(main, unit) }
+            }
+            if (open && !state.opened) {
+                masteryMedalAnimator = ValueAnimator.ofFloat(1f, 1.1f, 1f).apply {
+                    duration = 1600L
+                    repeatCount = ValueAnimator.INFINITE
+                    interpolator = AccelerateDecelerateInterpolator()
+                    addUpdateListener { animation ->
+                        val scale = animation.animatedValue as Float
+                        masteryMedal.scaleX = scale
+                        masteryMedal.scaleY = scale
+                    }
+                    start()
+                }
+            }
+        }
+
         fun stopProgressBreathingAnimation() {
             progressBreathingAnimator?.cancel()
             progressBreathingAnimator = null
@@ -1749,6 +1877,7 @@ class LessonAdapter(
                 bindChestStars(chestEarned, unlocked)
             }
             applyBaseLook(unlocked)
+            bindMasteryMedal(item)
 
             lessonCard.setOnClickListener {
                 // Karta tıklanınca internet + giriş kontrolü, sonra ders paneli.
@@ -1842,6 +1971,7 @@ class LessonAdapter(
     override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
         if (holder is LessonViewHolder) {
             holder.stopProgressBreathingAnimation()
+            holder.stopMasteryMedalAnimation()
         }
         super.onViewRecycled(holder)
     }
