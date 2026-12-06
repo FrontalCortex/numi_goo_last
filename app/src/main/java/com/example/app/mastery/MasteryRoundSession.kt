@@ -23,7 +23,7 @@ class MasteryRoundSession(
     private val source: String = "panel",
 ) {
 
-    /** Sıradaki sorunun gizli seviyesi; seri sürerse tur içinde artar. */
+    /** Sıradaki sorunun gizli seviyesi; son cevaplar penceresiyle tur içinde değişebilir. */
     var level = startLevel
         private set
     var answered = 0
@@ -36,7 +36,6 @@ class MasteryRoundSession(
     /** Bu turda görülen en uzun seri (önceki turdan süren dahil). */
     var bestStreak = 0
         private set
-    private var lastBoosted = false
     private var previousWrong = false
     private var startedAtMs: Long? = null
     /** Tur başındaki lig ve sıra (tur sonunda sıra değişimi ölçülür). */
@@ -104,7 +103,7 @@ class MasteryRoundSession(
         }
         promptAt = null
         if (!isCorrect || fast != true) allFast = false
-        // Çarpmada 15+ seviyede hedef süreyi aşan doğru seri atlaması vermez (kupa/seri yine sayılır).
+        // Çarpmada 15+ seviyede hedef süreyi aşan doğru seviye artırmaz (kupa/seri/pencere yine sayılır).
         val allowBoost = !(multiplication && level.number > MasteryLadder.BASE_TOP && fast == false)
         // Seviye oturumdan: tur sürerken buluttan gelen kayıt gizli seviyeyi değiştirmiş olabilir.
         val state = MasteryProgressRepository.local(context, unit).copy(playLevel = level.number)
@@ -124,7 +123,6 @@ class MasteryRoundSession(
         )
         gainedCups += answer.gained
         bestStreak = maxOf(bestStreak, answer.state.streak)
-        lastBoosted = answer.boosted
         MasteryAnalytics.streak(context, unit, answer.state.streak)
         level = unit.level(answer.state.playLevel)
         AnalyticsLogger.setMasteryCrashKeys(unit.analyticsId, level.number, startRank?.first?.key)
@@ -137,8 +135,13 @@ class MasteryRoundSession(
         isClosed = true
         val state = MasteryProgressRepository.local(context, unit).copy(playLevel = level.number)
         val fast = allFast && answered >= MasteryRules.ROUND_QUESTIONS
-        val result = MasteryRules.applyRound(state, startLevel.number, correctCount, lastBoosted, fast)
+        val result = MasteryRules.applyRound(state, startLevel.number, correctCount, fast)
         MasteryProgressRepository.save(context, unit, result.state)
+        // Bir tur tamamlandı: tanıtım balonu artık çıkmaz (paylaşılan belgede, cihazlar arası).
+        val shared = MasteryProgressRepository.local(context, MasteryUnit.ADDITION_DIRECT)
+        if (!shared.roundCompleted) {
+            MasteryProgressRepository.save(context, MasteryUnit.ADDITION_DIRECT, shared.copy(roundCompleted = true))
+        }
         logResult(if (result.passed) AnalyticsLogger.CUP_RESULT_WIN else AnalyticsLogger.CUP_RESULT_LOSS)
         logRoundEnd(context, if (result.passed) "pass" else "fail")
         result.firstPassFails?.let { fails ->

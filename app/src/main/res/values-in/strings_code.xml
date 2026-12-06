@@ -875,4 +875,5 @@
     <string name="ui_lig_elmas_lider">Kamu memimpin Liga Berlian!</string>
     <string name="ui_lig_yukseldin_x">Kamu naik ke %1$s!</string>
     <string name="ui_lig_siralama_yukseldi">Peringkatmu naik!</string>
+    <string name="ui_ustalik_tanitim_balonu">Penguasaan terbuka! Jawab soal, kumpulkan piala, naik liga 🏆</string>
 </resources>

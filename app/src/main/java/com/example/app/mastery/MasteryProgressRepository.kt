@@ -32,6 +32,20 @@ object MasteryProgressRepository {
     private val synced = ConcurrentHashMap.newKeySet<String>()
 
     /**
+     * Bulut cevabı bu oturumda gelmiş kayıtlar (belge var ya da sunucuda yok). Tanıtım balonu bunu
+     * bekliyor: silip kurunca bulutta "gösterildi" yazıyorsa yeniden çıkmasın.
+     */
+    private val checked = ConcurrentHashMap.newKeySet<String>()
+
+    /** Bir ünitenin bulut cevabı ilk kez geldi (değişiklik olmasa da); ana iş parçacığında. */
+    var onChecked: ((MasteryUnit) -> Unit)? = null
+
+    fun cloudChecked(unit: MasteryUnit): Boolean {
+        val uid = uid() ?: return false
+        return checked.contains(key(uid, unit))
+    }
+
+    /**
      * Cihaz kaydının çözülmüş hali (`uid:unitId` → durum). Harita her madalyonda JSON çözmesin;
      * yazılınca ([writeLocal]) güncelleniyor. Kayıt yalnız bu nesneden yazıldığı için bayatlamıyor.
      */
@@ -104,9 +118,11 @@ object MasteryProgressRepository {
                 // Belge yoksa ve cevap önbellektense sunucu henüz görülmedi: sonra yeniden denensin.
                 if (data == null) {
                     if (doc.metadata.isFromCache) synced.remove(key)
+                    else if (checked.add(key)) onChecked?.invoke(unit)
                     return@addOnSuccessListener
                 }
                 if (uid() != uid) return@addOnSuccessListener
+                val firstCheck = checked.add(key)
                 val before = local(app, unit)
                 val merged = MasteryRules.merge(before, fromMap(data))
                 if (merged != before) {
@@ -120,6 +136,8 @@ object MasteryProgressRepository {
                         AnalyticsLogger.logMasterySyncMerge("progress", "${unit.code}_$what")
                     }
                     writeLocal(app, uid, unit, merged)
+                } else if (firstCheck) {
+                    onChecked?.invoke(unit)
                 }
             }
             .addOnFailureListener {
@@ -144,7 +162,13 @@ object MasteryProgressRepository {
         "levelFails" to s.levelFails.mapKeys { it.key.toString() },
         "roundsPlayed" to s.roundsPlayed,
         "fastRounds" to s.fastRounds,
+        "recent" to s.recent,
+        "sinceChange" to s.sinceChange,
+        "calibrated" to s.calibrated,
         "opened" to s.opened,
+        "introShown" to s.introShown,
+        "introShows" to s.introShows,
+        "roundCompleted" to s.roundCompleted,
         "updatedAtMs" to s.updatedAtMs,
     )
 
@@ -164,7 +188,14 @@ object MasteryProgressRepository {
             levelFails = levels("levelFails"),
             roundsPlayed = int("roundsPlayed", 0),
             fastRounds = int("fastRounds", 0),
+            // Eski kayıtta pencere yok: boş pencereyle başlar (ilk değişiklik en az 6 cevap sonra).
+            recent = (data["recent"] as? String).orEmpty().filter { it == '0' || it == '1' }.takeLast(MasteryRules.ADAPT.window),
+            sinceChange = int("sinceChange", 0),
+            calibrated = data["calibrated"] as? Boolean ?: false,
             opened = data["opened"] as? Boolean ?: false,
+            introShown = data["introShown"] as? Boolean ?: false,
+            introShows = int("introShows", 0),
+            roundCompleted = data["roundCompleted"] as? Boolean ?: false,
             updatedAtMs = (data["updatedAtMs"] as? Number)?.toLong() ?: 0L,
         )
     }

@@ -875,4 +875,5 @@
     <string name="ui_lig_elmas_lider">Elmas Ligin lideri oldun!</string>
     <string name="ui_lig_yukseldin_x">%1$s\'e yükseldin!</string>
     <string name="ui_lig_siralama_yukseldi">Sıralamada yükseldin!</string>
+    <string name="ui_ustalik_tanitim_balonu">Ustalık açıldı! Soruları çöz, kupa topla, ligde yüksel 🏆</string>
 </resources>

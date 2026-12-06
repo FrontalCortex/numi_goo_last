@@ -140,7 +140,13 @@ class AdManager(private val context: Context) {
         if (interstitialAd == null) preloadInterstitialAd()
     }
 
-    fun showInterstitialAd(activity: Activity, showAdSkipAfter: Boolean = true, onClosed: () -> Unit = {}) {
+    /** @param adType GA4 `ad_type` değeri (ustalık turlar arası: [AnalyticsLogger.AD_TYPE_INTERSTITIAL_MASTERY]). */
+    fun showInterstitialAd(
+        activity: Activity,
+        showAdSkipAfter: Boolean = true,
+        adType: String = AnalyticsLogger.AD_TYPE_INTERSTITIAL,
+        onClosed: () -> Unit = {},
+    ) {
         if (interstitialAd != null) {
             interstitialAd?.fullScreenContentCallback = object : FullScreenContentCallback() {
                 override fun onAdDismissedFullScreenContent() {
@@ -164,7 +170,7 @@ class AdManager(private val context: Context) {
 
                 override fun onAdFailedToShowFullScreenContent(adError: AdError) {
                     Log.d(TAG, "InterstitialAd failed to show: ${adError.message}")
-                    AnalyticsLogger.logAdShowFailed(AnalyticsLogger.AD_TYPE_INTERSTITIAL)
+                    AnalyticsLogger.logAdShowFailed(adType)
                     interstitialAd = null
                     preloadInterstitialAd() // Try to reload if it failed to show
                     onClosed()
@@ -172,7 +178,7 @@ class AdManager(private val context: Context) {
 
                 override fun onAdShowedFullScreenContent() {
                     Log.d(TAG, "InterstitialAd showed fullscreen content.")
-                    AnalyticsLogger.logAdShown(AnalyticsLogger.AD_TYPE_INTERSTITIAL)
+                    AnalyticsLogger.logAdShown(adType)
                     interstitialAd = null
                 }
             }
@@ -180,7 +186,7 @@ class AdManager(private val context: Context) {
             interstitialAd?.show(activity)
         } else {
             Log.d(TAG, "The interstitial ad wasn't ready yet.")
-            AnalyticsLogger.logAdNotReady(AnalyticsLogger.AD_TYPE_INTERSTITIAL)
+            AnalyticsLogger.logAdNotReady(adType)
             preloadInterstitialAd() // Attempt to load it again
             onClosed()
         }

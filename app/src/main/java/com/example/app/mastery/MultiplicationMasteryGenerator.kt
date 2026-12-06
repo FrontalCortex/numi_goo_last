@@ -112,7 +112,7 @@ object MultiplicationMasteryGenerator {
     /**
      * Soru başına hedef süre: biçimin basamak çarpımı sayısı (a basamak × b basamak) × basamak başına
      * süre. 14'e kadar yalnız hızlı tırmanış ölçüsü (kurallar değişmedi); 15+'da seviyeyle kısalıyor ve
-     * yavaş cevap seri atlamasını durduruyor ([MasteryRules.applyAnswer]).
+     * yavaş cevap seviye artışını durduruyor ([MasteryRules.applyAnswer]).
      */
     fun targetMs(spec: MulSpec, level: Int): Long {
         val stage = spec.stageAt(level)

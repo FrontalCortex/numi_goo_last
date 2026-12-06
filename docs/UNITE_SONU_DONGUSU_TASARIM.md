@@ -391,6 +391,7 @@ Yeni özel boyut açılmadı. Olay adları yeni, parametrelerin hepsi `Analytics
 | `mastery_league_top` | Ünitede Elmas'ta ilk liderlik | `lesson_id` (ünite), `outcome` diamond_top, `attempt_no`, `wait_hours`, `reward_amount` |
 | `mastery_rank_change` | En az bir cevaplı tur sonunda | `lesson_id` (ünite; lig de o ünitenin), `cup_mode` (tur başındaki lig), `outcome` "önceki>sonraki" (terfide sonraki "up") |
 | `mastery_sync_merge` | Bulut / hesapsız kayıt cihazdakini değiştirdi (hata ayıklama, düşük hacim) | `source` league / progress, `outcome` ünite kodlu: league için `u2_anon` / `u2_tier_x>y` / `u2_points` / `u2_flags`, progress için `u2_cups` / `u2_level` / `u2_other` |
+| `mastery_intro_bubble_shown` | Haritada ustalık tanıtım balonu gösterildi (hesap başına en çok 3; bölüm 25) | `lesson_id` (ünite, `…_ustalik`), `attempt_no` (kaçıncı gösterim 1–3). Giriş ayrı olay değil: aynı kullanıcının sonraki `mastery_medal_tap` (open) / `mastery_round_start` |
 
 Mevcut olaylar sürüyor: `lesson_question_entry`, `cup_race_result` (`cup_mode=mastery`), `lesson_step_pass`.
 
@@ -646,3 +647,79 @@ Seri atlaması (seri 3, 5, 7… her ikinci doğruda +1) zaten tur başına ~2 se
 Taşmayan ünitelerde (kuralsız, 5'lik; toplama ve çıkarma) 4–5 basamakta elde / ödünç yok, her sütun ayrı sığmalı; rastgele sayıların çok azı sığıyordu. Toplamada ilk sayının rakamları 0–4 (baş 1–4); adayların yarısı küçük rakamlı (0–4), yarısı rastgele (`RuleSequenceGenerator.firstNumber` / `candidates`). Uzman boncuk toplamada (4 basamak) ilk sayının baş olmayan rakamları çoğunlukla 5–7 (%30 serbest): boncuk kuralı beşliği inik sütunda çıktığından rastgele ilk sayıyla pay 0,46'da kalıyordu. 1–14 değişmedi (en çok 3 basamak).
 
 **Uygulama kapanınca bırakma.** `quit` (`mastery_round_end` outcome=quit, `cup_race_result` quit) artık ekran yok olunca da gidiyor: `BlindingLessonFragment.onDestroyView`, yalnız tur başladıysa ve kapanmadıysa, yapılandırma değişikliğinde (döndürme) değil. `onStop` seçilmedi: arka plana atıp dönmek canlı turu bitirmemeli; arka planda geri gelinirse tur sürüyor. Oturumdaki `isClosed` bir kez gönderilmesini sağlıyor. Arka planda süreç öldürülürse olay gitmiyor (kabul edildi; tur zaten ilerleme yazmadan bitmiş sayılır, kupa cevap başına kayıtlı).
+
+## 24. Seviye uyarlaması: kayan pencere, hedef %80 başarı (06.12.2026)
+
+Eski kural (tur 4/5 → +1, 3/5 → aynı, ≤ 2/5 → −1, seri 3, 5, 7… her ikinci doğruda +1) çocuğu fazla zorluyordu: seri atlaması tur başına ~2 seviye verip çocuğu başarının %50'sine kadar itiyor (benzetimde %48). Yeni kural `MasteryRules.applyAnswer` içinde, her cevapta:
+
+- **Pencere:** ünitenin son 10 cevabı (`MasteryState.recent`, '1' / '0', en yenisi sonda) ve son değişiklikten beri cevap (`sinceChange`). İkisi de ünite belgesinde (`users/{uid}/masteryProgress/{unit}`: `recent`, `sinceChange`) ve cihazda; birleştirmede daha yeni kayıttan (iki cihazın cevapları zaman damgasız sıralanamıyor, pencere en son oynanan cihazı anlatıyor). Eski kayıt boş pencereyle başlar.
+- **Pencere ≥ %90 doğru → +1; < %70 → −1** (ulaşılanın en çok `MAX_BEHIND` = 2 altına; görünen hiçbir şey düşmüyor), arası değişmez.
+- **Salınım freni:** son değişiklikten beri ve pencerede en az **6** cevap yoksa karar yok.
+- **Değişiklikten sonra pencere sıfırlanır** (`keepAfterChange` = 0). Yarıya indirme (son 5'i tutmak) taramada başarıyı %75'e düşürdü: eski seviyedeki cevaplar yeni seviyenin kararını kirletiyor (kolay seviyede biriken doğrular hemen ikinci bir artış veriyor). Sıfırlamak her kararı yalnız o seviyedeki cevaplara bağlıyor.
+- **Seri** yalnız kupa çarpanı (10, 10, 15 … 30, değişmedi); seviyeyi tek başına artırmıyor (`BOOST_EVERY` kaldırıldı).
+- **Hızlı tırmanış** (bölüm 23) duruyor: hatasız ve hızlı turda tur sonunda +2, üst üste +3; tur içindeki pencere artışının üstüne ekleniyor.
+- **Yanlıştan sonra +300 ms** duruyor. Yavaş çarpma (15+, hedef süre aşıldı) yine seviye artırmıyor, pencereye sayılıyor.
+- **Tur geçme** (≥ 4/5) seviyeyi artık değiştirmiyor; yalnız sonuç paneli (`passed`), `cup_race_result` win / loss, `mastery_round_end` pass / fail ve `lesson_step_pass` (ilk geçiş, `firstPassFails`) için. Ölçüm olayları ve parametreler değişmedi.
+- Tur içinde seviye değişince (artış ya da iniş) kalan sorular yeni seviyeden üretiliyor (`MasteryAnswerResult.levelChanged`; önceden yalnız seri artışında).
+
+**Benzetim** (`MasteryAdaptationSimulationTest`): sanal oyuncu soruyu `p = 1 / (1 + e^−(beceri − seviye))` olasılıkla bilir, beceri her cevapta öğrenme hızı kadar artar. Gruplar (eşit pay): hiç öğrenmeyen (beceri 3–7, öğrenme 0), yavaş (2–5, +0,015 / cevap), normal (2–5, +0,04), uzman (6–10, +0,1; cevapların %90'ı hızlı). Oyuncu başına 200 cevap, başarı ilk 20 cevaptan sonra ölçülüyor. Normal koşu 1000 oyuncu ve %76–84 aralığını denetliyor; tam koşu (10 000 oyuncu, eski ↔ yeni, ayar taraması) `MASTERY_SIM=1` ortam değişkeniyle, ~7 sn. Tohum sabit (2026).
+
+| 10 000 oyuncu | Eski: başarı ort / medyan | Yeni: başarı ort / medyan | Eski: değişim / yön dönüşü (100 cevapta) | Yeni: değişim / yön dönüşü |
+|---|---|---|---|---|
+| Hepsi | 0,477 / 0,483 | **0,793 / 0,794** | 21,4 / 11,3 | 13,0 / 7,5 |
+| Hiç öğrenmeyen | 0,403 / 0,411 | 0,763 / 0,767 | 16,0 / 9,6 | 11,8 / 7,8 |
+| Yavaş | 0,457 / 0,461 | 0,789 / 0,789 | 19,8 / 11,6 | 12,0 / 7,9 |
+| Normal | 0,496 / 0,494 | 0,828 / 0,828 | 22,5 / 12,3 | 12,4 / 6,9 |
+| Uzman | 0,552 / 0,550 | 0,792 / 0,794 | 27,2 / 11,6 | 16,0 / 7,6 |
+
+Uzman grubu 14'e: eski medyan 54 cevap, yeni 66 (hepsi ulaşıyor); 30'a 200 cevapta eski %21, yeni %5. Her cevabı doğru oyuncu (tur sayısı, 14'e / 30'a): hızlı: eski 3 / 7, yeni 5 / 10; hızlı değil: eski 5 / 10, yeni 16 / 35. Hep doğru ama yavaş çocuk artık 6 cevapta bir seviye çıkıyor; hızlı olan hızlı tırmanışla tur başına ~4.
+
+Not: benzetimdeki modelde eski kural %48'de dengeleniyor; gerçek çocukta "~%70" gözlemi beceri eğrisine bağlı. Yeni kural modele daha az duyarlı: denge noktası pencere eşiklerinden geliyor (öğrenen çocuk biraz üstünde, öğrenmeyen biraz altında kalıyor). Gerçek oran `lesson_answer` (is_correct) ile ünite başına izlenmeli.
+
+**Ayar taraması** (2000 oyuncu): pencere 8 / 10 / 12, artış 0,85 / 0,9, iniş 0,6 / 0,7 / 0,75, en az aralık 4 / 5 / 6, sıfırla / yarıya indir. Seçilen 10 / 0,9 / 0,7 / 6 / sıfırla: %79,4, en düşük salınımlılardan, brief'teki pencere ve eşiklerle aynı. Aralık 5 %77,7'de kaldı (alt sınıra yakın); 8'lik pencere + yarıya indirme %81 ve daha az dönüş verdi ama 8'lik pencerede 7/8 = %87,5 eşiği geçemiyor, artış yalnız kusursuz 8'de oluyor.
+
+### 24.1 Güçlü çocuk hızlandırıcısı (06.12.2026, telefon denemesi: "bana şu an çok kolay")
+
+Pencere tek başına hep doğru çocuğu 6 cevapta bir seviye çıkarıyordu (14'e 16 tur). Eklenen:
+
+- **Seri hızlandırıcısı:** kesintisiz 5 doğruda pencere beklenmeden +1, seri sürdükçe her 2 doğruda bir +1 daha (`Adaptation.runMin` = 5, `runGap` = 2). Seri kupası değişmedi.
+- **Yalnız "henüz zorlanmamış" çocukta:** pencere bir kez seviye indirince (`MasteryState.calibrated`, kayıtta `calibrated`, birleştirmede VEYA) hızlandırıcı o ünitede kapanır; sonrası salt pencere. Bu koşul olmadan bütün taramalar başarıyı %56–71'e düşürdü (normal çocuğun 5'lik serileri de onu itiyordu); koşulla çocuk zorlandığı yere hızlı varıyor, orada pencere dengeliyor.
+- **İniş eşiği %75** (10'luk pencerede 7/10 iner): hızlandırıcının bıraktığı fazladan itişi dengeliyor. Artış %90, en az aralık 6, değişiklikte pencere sıfırlanır (değişmedi).
+- Temiz tur ek artışı (5/5'te +1) denendi, seçilmedi (`cleanRoundBonus` = 0): hep doğru yavaş çocuğu 5 tura indiriyor ama öğrenmeyen grubu %74,5'e çekiyor; hızlı tırmanış (+2 / +3) zaten var.
+
+| 10 000 oyuncu | ESKİ (tur kuralları) | MEVCUT (pencere 10 / aralık 6) | YENİ (+ seri hızlandırıcı, iniş %75) |
+|---|---|---|---|
+| Başarı ort, hepsi | 0,477 | 0,793 | **0,794** |
+| Hiç öğrenmeyen / yavaş / normal / uzman | 0,403 / 0,457 / 0,496 / 0,552 | 0,763 / 0,789 / 0,828 / 0,792 | 0,755 / 0,797 / 0,836 / 0,789 |
+| Değişim / yön dönüşü (100 cevapta) | 21,4 / 11,3 | 13,0 / 7,5 | 14,5 / 8,4 |
+| Hep doğru, hızlı değil: 14'e / 30'a (tur) | 5 / 10 | 16 / 35 | **6 / 13** |
+| Hep doğru ve hızlı: 14'e / 30'a (tur) | 3 / 7 | 5 / 10 | **3 / 7** |
+
+Testlerin sınırları: 1000 oyuncuda ortalama %78–82, öğrenmeyen ve yavaş grup ≥ %74; hep doğru yavaş çocuk 14'e 5–7 tur, hızlı 3–4 tur (`MasteryAdaptationSimulationTest`).
+
+## 25. Ustalık tanıtım balonu ve küçük düzeltmeler (06.12.2026)
+
+**Tanıtım balonu.** Ünite maratonu ilk kez BİTTİKTEN sonra (ders ilerlemesinde `stepIsFinish`, yalnız okunuyor; madalyonun açılması değişmedi, maratonla birlikte açılıyor), ustalığa hiç girilmemiş ünitede, haritada madalyonun hemen altında balon: "Ustalık açıldı! Soruları çöz, kupa topla, ligde yüksel 🏆" (4 dil, `ui_ustalik_tanitim_balonu`), oku madalyonu gösteriyor; madalyonun çevresinde altın halka ~4 sn yumuşakça parlıyor (mevcut nabız animasyonuna ek). Balona ya da madalyona (ustalığa giriş) dokununca, liste ekrandan kalkınca kapanıyor. Hesap başına bir kez: `users/{uid}/masteryProgress/p1_addition_direct` belgesinde `introShown` (birleştirmede VEYA), cihazda kopyası. Kurallar değişmedi: `users/{uid}/{subcollection}` sahibine yazılabilir. Silip kurunca bulut cevabı gelmeden gösterilmiyor (`MasteryProgressRepository.cloudChecked`; cevap gelince satır bir kez yeniden çiziliyor). Balon içerik katmanında, her çizimde satırdaki madalyona hizalanıyor (kaydırınca satırla gider, satır görünmüyorsa gizli); bağlamada yalnız önbellekten ucuz kontrol. Kod: `mastery/MasteryIntroBubble.kt`, `LessonAdapter.bindMasteryMedal`. Ölçüm: `mastery_intro_bubble_shown` (bölüm 15); giriş mevcut `mastery_medal_tap` / `mastery_round_start` ile.
+
+**Ne zaman (rekor rehberiyle aynı gösterimde değil).** Maraton bitip haritaya dönülen gösterimde (ilk maratondan sonra) maraton / rekor rehberi çıkıyor (`MarathonGuideStore` bekleyen bayrağı, `MapFragment.maybeShowPendingMarathonGuide`, ChestFragment claim sonrası). Balon o gösterimde çıkmasın diye (`MasteryIntroRules`, test `MasteryIntroRulesTest`): bitmiş maraton listede ilk görüldüğünde yalnız "fark edildi" yazılır (cihazda kalıcı, hesap başına) ve anı bellekte tutulur; balon ancak sonraki bir ders bitişi → haritaya dönüşte (`MainActivity.finalizeMapReturnAfterLessonClaim`, fromLessonFinish; fark etmeyle 5 sn içindeki dönüş aynı gösterim sayılır) ya da uygulama yeniden açılınca çıkar. Rekor rehberi bekliyorsa hiç çıkmaz. Dönüşte madalyon satırları bir kez yeniden bağlanıyor.
+
+**Kural kitabı göstergelerin altında kalıyordu.** Ustalık göstergeleri (kupa sayacı, seri rozeti) kodla, yüksek gölgeyle (elevation 20dp) ekleniyor; kural kitabı (RulesFragment, sağ üst) onların altında kalıyordu. Yalnız kitap açıkken göstergeler gizleniyor (kullanıcı kararı: değnek tablosu açıkken görünür kalıyor) (`MasteryHud.setCovered`, BlindingLessonFragment'te yerleşim dinleyicisi), kapanınca seri sürüyorsa rozet geri geliyor. Abaküslü ustalık da aynı ekran, ikisinde de geçerli.
+
+**Tur sonunda klavye.** Körlemede cevap alanı sistem klavyesiyle yazılıyor; tur bitince klavye kapatılıp odak bırakılıyor (`hideMasteryKeyboard`, sonuç paneli ve lig ekranından önce).
+
+**Abaküs boyutu düğmesi.** Abaküslü ustalıkta (Bölüm 1–3) derslerdeki abaküs ayar düğmesi görünüyor; aynı `AbacusSettingsPanel` ve aynı tercih kaydı (ekran zaten kuruyordu, yalnız düğme gizliydi). Körleme ustalığında yok.
+
+**Bölüm 1 Ünite 1 ustalığı: sayı tanıma (06.12.2026, kullanıcı isteği).** Önceden p1_i04'te madalyon yoktu. Yeni ünite `NUMBER_RECOGNITION`: id `p1_number_recognition` (bulut belgesi `users/{uid}/masteryProgress/p1_number_recognition`), çapa `p1_i04_unite_maratonu`, GA4 `p1_i04_ustalik`, kod `u0` (u1–u5 kayıtlarda duruyor, yeniden numaralanmadı; ünite kimlikleri değişmedi). Maratondaki gibi: ekrandaki sayı abaküse kurulur (tek sayılık dizi, cevap abaküsteki değer). Merdiven `MasteryLadder.recognitionLevels`: 1–3 tek basamak, 4–7 iki, 8–12 üç, 13–18 dört, 19–30 beş basamak (abaküste 5 çubuk); bant içinde baş olmayan basamağın 0 olma payı %10 → %35 (405, 30 070; `NumberRecognitionGenerator`) ve hız sınırı. Değnek yok (maratonda da yok). Ünite ligi, toplam kupaya katkı, madalyon ve ölçüm diğer ünitelerle aynı. Bölüm 1–6'daki 27 ünite maratonunun hepsinde artık ustalık var.
+
+**Tanıtım balonu: neden görünmüyordu, ne düzeltildi.** (1) Ünite 1'de madalyon yoktu; ilk maraton p1_i04 olduğu için yeni kullanıcı balonu ancak Ünite 2 maratonundan sonra görebilirdi. (2) Girişsiz oynayan çocukta (`currentUser` yok) balon hiç çıkmıyordu: artık hesap yoksa yalnız cihazda (`shown:anon`, `noticed:anon`), bulut beklenmeden. (3) Maratonun sonuç ekranı haritayı örterken liste bağlanınca "fark edildi" erken yazılıyor, rehberden sonra aynı gösterimde balon çıkabiliyordu; ders / sonuç ekranı, rozet, seri ya da ders paneli haritayı örterken (`MainActivity.marathonGuideMapBlockReason`, `LessonPanel`) ne fark edilir ne gösterilir; örtü kalkınca (`pumpPostLessonQueue` → `MasteryIntroBubble.onMapSettled`) madalyonlar yeniden bağlanır. Balon üstüne sonradan bir ekran açılırsa gizlenir. Yeni hesapta belge yokken sunucu cevabı (`data == null`, önbellekten değil) "bakıldı" sayılıyor ve satır yeniden çiziliyor. Uçtan uca sıra testi: `MasteryIntroRulesTest.yeniHesapAkisi`.
+
+**Tanıtım balonu kuralları (güncel, 06.12.2026, ikinci telefon denemesinden sonra; yukarıdaki "hesap başına bir kez" yerine).** `MasteryIntroRules` (saf), `MasteryIntroBubble`, test `MasteryIntroRulesTest`.
+
+- **Tetikler:** (a) bir ünite maratonu bittikten sonraki ilk harita gösterimi (maratonun bittiği gösterimde rekor rehberi çıkıyor; orada değil, sonraki ders dönüşünde); (b) sürecin ilk harita gösterimi (uygulama yeni süreçle açıldı; arka plandan dönüş ya da her harita ziyareti değil). (b) ilk ders dönüşüne kadar sürer.
+- **Sayaç:** hesap başına en çok 3 gösterim; 4.den itibaren hiç. Girişliyse `introShows` paylaşılan belgede (`users/{uid}/masteryProgress/p1_addition_direct`, birleştirmeyle; birleştirmede büyük olan), girişsizde cihazda. Eski `introShown` = true 1 sayılır. Gösterim, madalyon ekranda tam görününce sayılır (önden bağlanan, hiç görünmeyen satır sayılmaz).
+- **Durdurucu:** herhangi bir ünitede ustalık turu TAMAMLANDIYSA hiç (`roundCompleted`, tur sonunda paylaşılan belgeye yazılıyor, cihazlar arası; eski hesaplarda cihazdaki ünite kayıtlarında `roundsPlayed` > 0 da sayılır). Ustalığa girip turu bitirmeden çıkmak durdurmaz.
+- **Madalyon:** maratonu bitmiş madalyonlardan kullanıcının konumuna (açılmış son ders) en yakını; eşitlikte öndeki. Liste kaydırılmaz. **Ekran dışındaysa:** aynı harita gösteriminde bekler; kullanıcı kaydırıp madalyon tam görünür olunca balon çıkar ve sayılır; ders açılıp dönülünce (gösterim bitti) bekleyen balon atılır, o gösterim sayılmaz.
+- **Çakışma:** rekor rehberi bekliyorken, haritanın üstünde ders / sonuç ekranı, rozet, seri ya da ders paneli varken yok; bir şey üstüne açılırsa balon gizlenir; ders dönüşünde kapanır.
+- **GA4:** `mastery_intro_bubble_shown` her gösterimde; `lesson_id` (ünite `…_ustalik`) ve `attempt_no` = kaçıncı gösterim (1–3). `attempt_no` kayıtlı metrik ve lig / tur sonu olaylarında zaten gidiyor; yeni boyut yok.
+
+**Ustalıkta reklam: turlar arasında (06.12.2026).** Haritaya dönüşte reklam yok (`if (!isMasteryMode) shouldShowAdOnReturn = true` aynen). Sonuç panelinde "Devam"a basınca, yeni tur başlamadan geçiş reklamı sorulur: `MainActivity.checkAndShowInterstitialAdIfAllowed("mastery_between_rounds", ignoreReturnFlag = true, showAdSkipAfter = false)`. Kapılar derslerle aynı ve ortak: giriş, Pro / öğretmen muafiyeti, 5 dk aralığı (`lastInterstitialAdShownTime` derslerle paylaşılıyor), başlangıç kapısı. Reklam hazır değilse ya da izin yoksa tur hemen başlar; reklam kapanınca ya da gösterilemezse tur başlar. Reklamdan sonra Pro paneli (AdSkip) açılmaz. "Devam" ancak kupa sayımı bitince açılıyor; sıralama / terfi ekranı modal pencere, kapanmadan Devam'a basılamıyor. Reklam tur sırasında hazır olsun diye ustalık başlarken yükleme dürtülüyor (yalnız uygun kullanıcıya). Ölçüm: `ad_shown` / `ad_not_ready` aynen (`ad_type` = interstitial); turlar arası ayrımı yalnız günlükte (`AdDiag`, logContext). GA4'te ayırmak için kayıtlı bir reklam parametresi yok, yeni boyut açılmadı.

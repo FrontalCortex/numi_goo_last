@@ -923,4 +923,5 @@
     <string name="ui_lig_elmas_lider">أنت متصدر دوري الماس!</string>
     <string name="ui_lig_yukseldin_x">صعدت إلى %1$s!</string>
     <string name="ui_lig_siralama_yukseldi">تقدّمت في الترتيب!</string>
+    <string name="ui_ustalik_tanitim_balonu">فُتح وضع الإتقان! حُلّ الأسئلة، اجمع الكؤوس، واصعد في الدوري 🏆</string>
 </resources>

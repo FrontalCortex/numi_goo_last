@@ -38,6 +38,7 @@ class MasteryRulesTableTest {
     private fun anchorIndex(unit: MasteryUnit): Int = ids.getValue(unit.partId).indexOf(unit.anchorId)
 
     private val expected: Map<MasteryUnit, Table> = mapOf(
+        MasteryUnit.NUMBER_RECOGNITION to Table.NONE,
         MasteryUnit.ADDITION_DIRECT to Table.NONE,
         MasteryUnit.ADDITION_FIVE to Table.FIVE,
         MasteryUnit.ADDITION_TEN_SMALL to Table.TEN_FIVE,

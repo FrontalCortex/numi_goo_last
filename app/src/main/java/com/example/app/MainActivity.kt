@@ -58,7 +58,20 @@ class MainActivity : AppCompatActivity() {
         super.attachBaseContext(FontScaleLimiter.wrap(newBase))
     }
 
-    fun checkAndShowInterstitialAdIfAllowed(logContext: String, onDone: () -> Unit = {}) {
+    /**
+     * @param ignoreReturnFlag true: [GlobalValues.shouldShowAdOnReturn] beklenmez ve tüketilmez (ustalıkta
+     *   turlar arası reklam, "mastery_between_rounds"); diğer kapılar (giriş, Pro / öğretmen, 5 dk aralığı,
+     *   başlangıç kapısı) aynen.
+     * @param showAdSkipAfter false: reklamdan sonra Pro satış paneli (AdSkip) açılmaz.
+     * @param adType GA4 `ad_type` değeri (ustalık turlar arası: [AnalyticsLogger.AD_TYPE_INTERSTITIAL_MASTERY]).
+     */
+    fun checkAndShowInterstitialAdIfAllowed(
+        logContext: String,
+        ignoreReturnFlag: Boolean = false,
+        showAdSkipAfter: Boolean = true,
+        adType: String = AnalyticsLogger.AD_TYPE_INTERSTITIAL,
+        onDone: () -> Unit = {},
+    ) {
         if (FirebaseAuth.getInstance().currentUser == null) {
             Log.d("AdDiag", "Skipping Ad on $logContext: User is not logged in")
             onDone()
@@ -66,8 +79,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         Log.d("AdDiag", "$logContext called. shouldShowAdOnReturn=${GlobalValues.shouldShowAdOnReturn}")
-        if (GlobalValues.shouldShowAdOnReturn) {
-            GlobalValues.shouldShowAdOnReturn = false
+        if (ignoreReturnFlag || GlobalValues.shouldShowAdOnReturn) {
+            if (!ignoreReturnFlag) GlobalValues.shouldShowAdOnReturn = false
             if (!isInfiniteEnergy() && !GlobalValues.isTeacherApproved) {
                 val now = System.currentTimeMillis()
                 // Reklam gösterim aralığı: 5 dakika (5 * 60 * 1000 ms)
@@ -78,18 +91,18 @@ class MainActivity : AppCompatActivity() {
                             // sonraki 5 dakikanın dersleri reklamsız geçiyordu); yüklemeyi başlat, bir sonraki
                             // ders sonunda gösterilsin.
                             Log.d("AdDiag", "Skipping Ad on $logContext: interstitial not loaded yet (aralık başlatılmadı)")
-                            AnalyticsLogger.logAdNotReady(AnalyticsLogger.AD_TYPE_INTERSTITIAL)
+                            AnalyticsLogger.logAdNotReady(adType)
                             adManager.ensureInterstitialLoading()
                             onDone()
                         } else if (pastGate) {
                             GlobalValues.lastInterstitialAdShownTime = System.currentTimeMillis()
                             Log.d("AdDiag", "Showing Interstitial Ad on $logContext")
-                            val shouldShowSkip = GlobalValues.pendingCupPathRevealPartId == null
-                            adManager.showInterstitialAd(this, shouldShowSkip) {
+                            val shouldShowSkip = showAdSkipAfter && GlobalValues.pendingCupPathRevealPartId == null
+                            adManager.showInterstitialAd(this, shouldShowSkip, adType) {
                                 onDone()
                             }
                         } else {
-                            Log.d("AdDiag", "Skipping Ad on $logContext: 2nd chest in part 1 is not finished")
+                            Log.d("AdDiag", "Skipping Ad on $logContext: 2nd chest in part 1 not finished and active lesson time below gate")
                             onDone()
                         }
                     }
@@ -104,11 +117,22 @@ class MainActivity : AppCompatActivity() {
         onDone()
     }
 
-    /** Geçiş reklamı 1. bölümün 2. sandığı bitmeden hiç gösterilmiyor. */
+    /**
+     * Geçiş reklamı kapısı: 1. bölümün 2. sandığı bitti YA DA toplam aktif ders süresi
+     * [ActiveLessonTime.GATE_MS]'ye ulaştı. İkinci kol, anahtarla ileri atlayıp o sandığı
+     * hiç bitirmeyen çocuğun sonsuza dek reklamsız kalmasını önlüyor.
+     */
     private fun isPastInterstitialLessonGate(onResult: (Boolean) -> Unit) {
         GlobalLessonData.loadLessonItemsForPart(this, 1) { items ->
             val chests = items.filter { it.type == com.example.app.model.LessonItem.TYPE_CHEST }
-            onResult(chests.size >= 2 && chests[1].stepIsFinish)
+            if (chests.size >= 2 && chests[1].stepIsFinish) {
+                onResult(true)
+            } else {
+                ActiveLessonTime.isPastGate(this) { pastTime ->
+                    Log.d("AdDiag", "lesson gate: chest2 not finished, activeLessonTime gate=$pastTime")
+                    onResult(pastTime)
+                }
+            }
         }
     }
 
@@ -342,6 +366,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         MainActivityTouchDiag.reportTouchDownIfSuspicious(this, ev)
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) ActiveLessonTime.onTouch()
         return super.dispatchTouchEvent(ev)
     }
 
@@ -563,6 +588,8 @@ class MainActivity : AppCompatActivity() {
         // adManager preload işlemleri bu callback'in içinde yapılır;
         // böylece Firestore'dan birthYear gelmeden reklam isteği atılmaz (Claude planı).
         GlobalValues.onAdReturnArmed = adReturnArmedHook
+        // Geçiş reklamı kapısının süre kolu: ders ekranları ön plandayken aktif süre sayılır.
+        supportFragmentManager.registerFragmentLifecycleCallbacks(ActiveLessonTime.lifecycleCallbacks, true)
         AgeConsentManager.initializeAdMobWithAgeConsent(this) {
             adsInitialized = true
             adManager.preloadAd()
@@ -3359,6 +3386,8 @@ class MainActivity : AppCompatActivity() {
         rewardScreensPossible: Boolean = true,
     ) {
         postLessonRewardScreensPossible = rewardScreensPossible
+        // Ustalık tanıtım balonu: maratonun bittiği gösterimde değil, sonraki ders dönüşünde çıksın.
+        if (fromLessonFinish) com.example.app.mastery.MasteryIntroBubble.onLessonReturn()
         // Devir teslim penceresi burada kapanıyor: artık ne gösterileceği belli (rozet
         // kontrolü başladıysa bayrağı set edilmiş durumda). Bundan sonra zeminin ömrünü
         // normal kural belirliyor: bekleyen iş varsa duruyor, yoksa iniyor.
@@ -4220,6 +4249,7 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         // Yeniden yaratılan activity kendi kancasını kurmuş olabilir; yalnızca bizimkini kaldır.
         if (GlobalValues.onAdReturnArmed === adReturnArmedHook) GlobalValues.onAdReturnArmed = null
+        supportFragmentManager.unregisterFragmentLifecycleCallbacks(ActiveLessonTime.lifecycleCallbacks)
         // Bekleyen reklam yükleme denemeleri ölü activity'nin bağlamıyla istek atmasın.
         adManager.release()
         seasonLeaderboardGateRetryLifecycleCallbacks?.let {
@@ -4354,6 +4384,8 @@ class MainActivity : AppCompatActivity() {
      * birden fazla dürtü de tek tura indiriliyor.
      */
     fun pumpPostLessonQueue(caller: String) {
+        // Ustalık tanıtım balonu harita kapalı diye ertelendiyse yeniden denensin.
+        com.example.app.mastery.MasteryIntroBubble.onMapSettled()
         if (!::binding.isInitialized) return
         postLessonQueuePendingCaller = caller
         binding.root.removeCallbacks(postLessonQueueRunnable)

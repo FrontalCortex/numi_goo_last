@@ -51,36 +51,83 @@ class MasteryRulesTest {
     }
 
     @Test
-    fun streakRaisesLevelOnThirdFifthSeventh() {
-        var state = MasteryState()
-        val boosted = (1..7).filter {
+    fun ayarlanmisCocuktaSeriTekBasinaSeviyeArtirmaz() {
+        // Kupa çarpanı aynı; çocuk bir kez zorlandıysa (calibrated) seviye yalnız pencereden: 6/6'da +1.
+        var state = MasteryState(calibrated = true)
+        val ups = (1..7).filter {
             val r = MasteryRules.applyAnswer(state, true)
             state = r.state
             r.boosted
         }
-        assertEquals(listOf(3, 5, 7), boosted)
-        assertEquals(4, state.playLevel)
-        assertEquals(4, state.topLevel)
+        assertEquals(listOf(6), ups)
+        assertEquals(2, state.playLevel)
+        assertEquals("1", state.recent) // değişiklikte pencere sıfırlandı, sonra 1 cevap
+        assertEquals(1, state.sinceChange)
     }
 
     @Test
-    fun passingRoundRaisesLevelUnlessLastAnswerAlreadyDid() {
-        assertEquals(2, MasteryRules.applyRound(MasteryState(), 1, 4, false).state.playLevel)
-        assertEquals(3, MasteryRules.applyRound(MasteryState(topLevel = 3, playLevel = 3), 1, 5, true).state.playLevel)
+    fun hizlandiriciZorlanmayanCocuktaSeriyleTirmanir() {
+        // Henüz hiç inmemiş çocuk: 5 doğru seride +1, sonra seri sürdükçe her 2 doğruda +1.
+        var state = MasteryState()
+        val ups = (1..9).filter {
+            val r = MasteryRules.applyAnswer(state, true)
+            state = r.state
+            r.boosted
+        }
+        assertEquals(listOf(5, 7, 9), ups)
+        // Pencere bir kez indirince hızlandırıcı kapanır (kayıtta calibrated).
+        var s = MasteryState(topLevel = 5, playLevel = 5)
+        repeat(6) { s = MasteryRules.applyAnswer(s, false).state }
+        assertTrue(s.calibrated)
+        assertEquals(4, s.playLevel)
+        val after = (1..5).filter {
+            val r = MasteryRules.applyAnswer(s, true)
+            s = r.state
+            r.boosted
+        }
+        assertEquals(emptyList<Int>(), after)
     }
 
     @Test
-    fun strugglingEasesAtMostTwoBelowTop() {
+    fun pencereEsikleriVeSalinimFreni() {
+        val a = MasteryRules.ADAPT
+        // En az 6 cevap ve son değişiklikten beri en az 6 cevap.
+        assertEquals(0, MasteryRules.levelStep("11111", 5, a))
+        assertEquals(1, MasteryRules.levelStep("111111", 6, a))
+        assertEquals(0, MasteryRules.levelStep("111111", 5, a))
+        // 10'luk pencerede 9/10 artış, 8/10 kalır, 7/10 iniş (eşik %75).
+        assertEquals(1, MasteryRules.levelStep("1111111110", 10, a))
+        assertEquals(0, MasteryRules.levelStep("1111111100", 10, a))
+        assertEquals(-1, MasteryRules.levelStep("1111111000", 10, a))
+        assertEquals(-1, MasteryRules.levelStep("1111110000", 10, a))
+        assertEquals(-1, MasteryRules.levelStep("110000", 6, a))
+    }
+
+    @Test
+    fun zorlanincaUlasilaninEnCokIkiAltina() {
         var state = MasteryState(topLevel = 5, playLevel = 5)
-        repeat(4) { state = MasteryRules.applyRound(state, state.playLevel, 1, false).state }
+        val downs = (1..20).filter {
+            val r = MasteryRules.applyAnswer(state, false)
+            state = r.state
+            r.eased
+        }
+        // Her 6 yanlışta bir iniş, 3'te durur (görünen hiçbir şey düşmüyor: topLevel 5).
+        assertEquals(listOf(6, 12), downs)
         assertEquals(listOf(5, 3), listOf(state.topLevel, state.playLevel))
-        assertEquals(3, MasteryRules.applyRound(state, 3, 3, false).state.playLevel)
     }
 
     @Test
-    fun topLevelRepeats() {
+    fun turSonuSeviyeyiYalnizHizliTirmanisDegistirir() {
+        val s = MasteryState(topLevel = 3, playLevel = 3, recent = "11", sinceChange = 2)
+        val pass = MasteryRules.applyRound(s, 3, 4)
+        assertTrue(pass.passed)
+        assertEquals(3, pass.state.playLevel)
+        assertEquals("11", pass.state.recent)
+        val fail = MasteryRules.applyRound(s, 3, 1)
+        assertEquals(false, fail.passed)
+        assertEquals(3, fail.state.playLevel)
         val top = MasteryState(topLevel = MasteryLadder.TOP, playLevel = MasteryLadder.TOP)
-        assertEquals(MasteryLadder.TOP, MasteryRules.applyRound(top, MasteryLadder.TOP, 5, false).state.playLevel)
+        assertEquals(MasteryLadder.TOP, MasteryRules.applyRound(top, MasteryLadder.TOP, 5, true).state.playLevel)
     }
 
     @Test
@@ -129,35 +176,39 @@ class MasteryRulesTest {
         }
     }
 
+
     @Test
     fun hizliTirmanisIkiSonraUc() {
-        val s = MasteryState(topLevel = 3, playLevel = 3)
-        val first = MasteryRules.applyRound(s, 3, 5, false, fast = true)
+        val s = MasteryState(topLevel = 3, playLevel = 3, recent = "111", sinceChange = 3)
+        val first = MasteryRules.applyRound(s, 3, 5, fast = true)
         assertEquals(5, first.state.playLevel)
         assertEquals(1, first.state.fastRounds)
-        val second = MasteryRules.applyRound(first.state, 5, 5, false, fast = true)
+        assertEquals("", first.state.recent) // seviye değişti: pencere sıfırlandı
+        assertEquals(0, first.state.sinceChange)
+        val second = MasteryRules.applyRound(first.state, 5, 5, fast = true)
         assertEquals(8, second.state.playLevel)
         assertEquals(2, second.state.fastRounds)
-        // Yavaş tur sayacı sıfırlar: eski kural (+1).
-        val slow = MasteryRules.applyRound(second.state, 8, 5, false, fast = false)
-        assertEquals(9, slow.state.playLevel)
+        // Yavaş tur sayacı sıfırlar, seviye değişmez.
+        val slow = MasteryRules.applyRound(second.state, 8, 5, fast = false)
+        assertEquals(8, slow.state.playLevel)
         assertEquals(0, slow.state.fastRounds)
         // Hızlı ama bir hata: hızlı tırmanış yok.
-        val oneWrong = MasteryRules.applyRound(first.state, 5, 4, false, fast = true)
-        assertEquals(6, oneWrong.state.playLevel)
+        val oneWrong = MasteryRules.applyRound(first.state, 5, 4, fast = true)
+        assertEquals(5, oneWrong.state.playLevel)
         assertEquals(0, oneWrong.state.fastRounds)
         // Tavanı aşmaz.
         val nearTop = MasteryState(topLevel = MasteryLadder.TOP - 1, playLevel = MasteryLadder.TOP - 1, fastRounds = 3)
-        assertEquals(MasteryLadder.TOP, MasteryRules.applyRound(nearTop, MasteryLadder.TOP - 1, 5, false, true).state.playLevel)
+        assertEquals(MasteryLadder.TOP, MasteryRules.applyRound(nearTop, MasteryLadder.TOP - 1, 5, true).state.playLevel)
     }
 
     @Test
-    fun yavasCarpmaSeriAtlamasiVermez() {
-        val s = MasteryState(streak = 2, playLevel = 16, topLevel = 16)
+    fun yavasCarpmaSeviyeArtirmaz() {
+        val s = MasteryState(streak = 4, playLevel = 16, topLevel = 16, recent = "11111", sinceChange = 5)
         val blocked = MasteryRules.applyAnswer(s, true, allowBoost = false)
         assertEquals(16, blocked.state.playLevel)
-        assertEquals(3, blocked.state.streak)
-        assertEquals(MasteryRules.cupsFor(3), blocked.gained)
+        assertEquals(5, blocked.state.streak)
+        assertEquals("111111", blocked.state.recent)
+        assertEquals(MasteryRules.cupsFor(5), blocked.gained)
         assertEquals(17, MasteryRules.applyAnswer(s, true).state.playLevel)
         // Hız sınırı: dizide 2 sn + basamak başına 1 sn; çarpmada seviyenin hedef süresi.
         assertEquals(5000L, MasteryRules.fastLimitMs(MasteryLadder.level(10), false))
@@ -165,33 +216,12 @@ class MasteryRulesTest {
         assertEquals(mul.level(20).answerTargetMs, MasteryRules.fastLimitMs(mul.level(20), true))
     }
 
-    /** Her zaman doğru cevaplayan çocuğun 14'e ve tavana kaç turda vardığı (seri atlaması dahil). */
-    private fun roundsTo(target: Int, fast: Boolean): Int {
-        var state = MasteryState()
-        var rounds = 0
-        while (state.playLevel < target) {
-            val start = state.playLevel
-            var boosted = false
-            repeat(MasteryRules.ROUND_QUESTIONS) {
-                val r = MasteryRules.applyAnswer(state, true)
-                state = r.state
-                boosted = r.boosted
-            }
-            state = MasteryRules.applyRound(state, start, MasteryRules.ROUND_QUESTIONS, boosted, fast).state
-            rounds++
-            check(rounds < 100)
-        }
-        return rounds
-    }
-
     @Test
-    fun uzmanKacTurdaTirmaniyor() {
-        val slow14 = roundsTo(14, fast = false)
-        val slowTop = roundsTo(MasteryLadder.TOP, fast = false)
-        val fast14 = roundsTo(14, fast = true)
-        val fastTop = roundsTo(MasteryLadder.TOP, fast = true)
-        println("UZMAN_SIM 14: eski=$slow14 hizli=$fast14; ${MasteryLadder.TOP}: eski=$slowTop hizli=$fastTop")
-        assertTrue(fast14 < slow14)
-        assertTrue(fastTop < slowTop)
+    fun birlestirmePencereyiYenidenAlir() {
+        val device = MasteryState(recent = "10101", sinceChange = 3, updatedAtMs = 10)
+        val cloud = MasteryState(recent = "11111", sinceChange = 7, updatedAtMs = 20)
+        val merged = MasteryRules.merge(device, cloud)
+        assertEquals("11111", merged.recent)
+        assertEquals(7, merged.sinceChange)
     }
 }

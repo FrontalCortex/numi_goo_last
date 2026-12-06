@@ -795,4 +795,5 @@
     <string name="ui_lig_elmas_lider">You lead the Diamond League!</string>
     <string name="ui_lig_yukseldin_x">You moved up to %1$s!</string>
     <string name="ui_lig_siralama_yukseldi">You moved up the leaderboard!</string>
+    <string name="ui_ustalik_tanitim_balonu">Mastery unlocked! Solve, collect cups, climb the league 🏆</string>
 </resources>

@@ -18,6 +18,7 @@ import kotlin.random.Random
 class MasteryUnitTest {
 
     private val anchors = mapOf(
+        "p1_number_recognition" to "p1_i04_unite_maratonu",
         "p1_addition_direct" to "p1_i10_unite_maratonu",
         "p1_addition_five" to "p1_i15_unite_maratonu",
         "p1_addition_ten_small" to "p1_i21_unite_maratonu",
@@ -61,7 +62,8 @@ class MasteryUnitTest {
             assertSame(unit, MasteryUnit.byId(unit.id))
             assertNull(MasteryUnit.forAnchor(unit.partId + 10, unit.anchorId))
         }
-        assertNull(MasteryUnit.forAnchor(1, "p1_i04_unite_maratonu"))
+        assertSame(MasteryUnit.NUMBER_RECOGNITION, MasteryUnit.forAnchor(1, "p1_i04_unite_maratonu"))
+        assertNull(MasteryUnit.forAnchor(1, "p1_i03_3_4_5_basamakli_sayilar"))
         // Madalyonun durduğu maraton derslerde gerçekten var (kaynak ucuzca okunabiliyorsa).
         val source = listOf(
             File("src/main/java/com/example/app/GlobalLessonData.kt"),
@@ -75,10 +77,12 @@ class MasteryUnitTest {
     @Test
     fun bolumBirDegismedi() {
         val p1 = MasteryUnit.all.filter { it.partId == 1 }
-        assertEquals(listOf("u1", "u2", "u3", "u4", "u5"), p1.map { it.code })
-        assertEquals(listOf(3, 3, 5, 5, 3), p1.map { it.maxCount })
+        // u0: sonradan eklenen sayı tanıma (Ünite 1); u1–u5 kayıtlarda, yeniden numaralanmadı.
+        assertEquals(listOf("u0", "u1", "u2", "u3", "u4", "u5"), p1.map { it.code })
+        assertEquals(listOf(1, 3, 3, 5, 5, 3), p1.map { it.maxCount })
+        assertSame(MasteryLadder.recognitionLevels, MasteryUnit.NUMBER_RECOGNITION.ladder)
         assertNull(MasteryUnit.ADDITION_DIRECT.rule)
-        p1.forEach {
+        p1.filter { !it.recognition }.forEach {
             assertFalse(it.blind)
             // Elde/ödünç taşan ünitelerde (onluk, boncuk) uzman tavanı 4 basamak: abaküste 5 çubuk var.
             assertSame(if (it.rule?.spills == true) MasteryLadder.levelsFourDigits else MasteryLadder.levels, it.ladder)

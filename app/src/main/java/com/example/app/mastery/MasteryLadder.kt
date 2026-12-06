@@ -26,7 +26,7 @@ object MasteryLadder {
      * @param digits     Sayıların basamağı (çıkarmada çıkarılanların; ilk sayı [RuleSpec.firstDigits]).
      * @param intervalMs Sayılar arası süre.
      * @param answerTargetMs Çarpmada soru başına hedef süre (0: yok). Yavaş cevap kaybettirmez; yalnız
-     *                   seri atlamasını (14'ün üstünde) ve hızlı tırmanışı etkiler ([MasteryRules]).
+     *                   seviye artışını (14'ün üstünde) ve hızlı tırmanışı etkiler ([MasteryRules]).
      */
     data class Level(val number: Int, val count: Int, val digits: Int, val intervalMs: Long, val answerTargetMs: Long = 0L)
 
@@ -80,6 +80,24 @@ object MasteryLadder {
     val levelsFourDigits: List<Level> = BASE + EXPERT_FOUR_DIGITS
 
     val TOP: Int = levels.size
+
+    /**
+     * Sayı tanıma (Bölüm 1 Ünite 1, maraton p1_i04): tek sayı abaküse kurulur, ders maratonundaki gibi
+     * 1–5 basamak (abaküste 5 çubuk). Bantlar: 1–3 tek basamak, 4–7 iki, 8–12 üç, 13–18 dört, 19–30 beş
+     * basamak. Bant içinde zorluk sıfırlı basamaklardan (405, 30 070: [NumberRecognitionGenerator]) ve
+     * hız sınırından ([MasteryRules.fastLimitMs]). [Level.intervalMs] yalnız Kontrol düğmesinin açılma
+     * gecikmesi (sayı ekranda kalıyor).
+     */
+    val recognitionLevels: List<Level> = (1..TOP).map { n ->
+        val digits = when {
+            n <= 3 -> 1
+            n <= 7 -> 2
+            n <= 12 -> 3
+            n <= 18 -> 4
+            else -> 5
+        }
+        Level(n, 1, digits, 600L)
+    }
 
     /** Abaküs açık merdivenin seviyesi (Bölüm 1 / 2). Bir ünite için [MasteryUnit.level]. */
     fun level(number: Int): Level = at(levels, number)
@@ -155,11 +173,14 @@ data class MasteryUnit(
     val rule: RuleSpec? = null,
     val blind: Boolean = false,
     val multiplication: MulSpec? = null,
+    /** Sayı tanıma (Bölüm 1 Ünite 1): tek sayı abaküse; [MasteryLadder.recognitionLevels], [NumberRecognitionGenerator]. */
+    val recognition: Boolean = false,
 ) {
     /** Bu ünitenin merdiveni; hepsi [MasteryLadder.TOP] basamak. */
     val ladder: List<MasteryLadder.Level> by lazy {
         when {
             multiplication != null -> MultiplicationMasteryGenerator.ladder(multiplication)
+            recognition -> MasteryLadder.recognitionLevels
             blind -> MasteryLadder.blindLevels(maxCount)
             // Elde / ödünç taşan kurallar (10'luk, boncuk): abaküsün 5 çubuğuna sığsın, en çok 4 basamak.
             rule?.spills == true -> MasteryLadder.levelsFourDigits
@@ -186,12 +207,30 @@ data class MasteryUnit(
     fun sequences(level: MasteryLadder.Level, questions: Int, random: Random = Random.Default): List<List<Int>> {
         check(multiplication == null) { "$id çarpma ünitesi" }
         return when (val spec = rule) {
-            null -> MasterySequenceGenerator.round(questions, countFor(level), level.digits, random)
+            null -> if (recognition) {
+                NumberRecognitionGenerator.round(questions, level.digits, level.number, random)
+            } else {
+                MasterySequenceGenerator.round(questions, countFor(level), level.digits, random)
+            }
             else -> RuleSequenceGenerator.round(spec, questions, countFor(level), level.digits, level.number, random)
         }
     }
 
     companion object {
+        /**
+         * Bölüm 1 Ünite 1 (sayıları abaküste tanıma; maraton p1_i04): sayıyı abaküse kur. Kod `u0`:
+         * u1–u5 kayıtlarda duruyor, yeniden numaralanmadı.
+         */
+        val NUMBER_RECOGNITION = MasteryUnit(
+            id = "p1_number_recognition",
+            partId = 1,
+            anchorId = "p1_i04_unite_maratonu",
+            analyticsId = "p1_i04_ustalik",
+            code = "u0",
+            maxCount = 1,
+            recognition = true,
+        )
+
         val ADDITION_DIRECT = MasteryUnit(
             id = "p1_addition_direct",
             partId = 1,
@@ -483,6 +522,7 @@ data class MasteryUnit(
         )
 
         val all = listOf(
+            NUMBER_RECOGNITION,
             ADDITION_DIRECT, ADDITION_FIVE, ADDITION_TEN_SMALL, ADDITION_TEN_BIG, ADDITION_BEAD,
             SUBTRACTION_DIRECT, SUBTRACTION_FIVE, SUBTRACTION_TEN, SUBTRACTION_BEAD,
             BLIND_ADDITION_DIRECT, BLIND_ADDITION_FIVE, BLIND_ADDITION_TEN_SMALL, BLIND_ADDITION_TEN_BIG,

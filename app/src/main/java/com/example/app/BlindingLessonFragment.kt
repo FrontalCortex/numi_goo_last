@@ -209,6 +209,17 @@ class BlindingLessonFragment : Fragment() {
         com.example.app.mastery.MasteryRulesTable.forUnit(unit, index)
     }
     private var masteryHud: MasteryHud? = null
+    /**
+     * Kural kitabı (RulesFragment, sağ üst) açıkken ustalık göstergeleri gizli: göstergeler kodla, yüksek
+     * gölgeyle (elevation) ekleniyor, kitap onların altında kalıyordu. Değneğin tablosu açıkken göstergeler
+     * görünür kalıyor (kullanıcı kararı).
+     */
+    private val masteryHudCoverListener = android.view.ViewTreeObserver.OnGlobalLayoutListener {
+        val b = _binding ?: return@OnGlobalLayoutListener
+        masteryHud?.setCovered(
+            b.rulesFragmentContainer.childCount > 0,
+        )
+    }
     private var masteryResult: MasteryResultPanel? = null
 
     /**
@@ -331,8 +342,11 @@ class BlindingLessonFragment : Fragment() {
                 arguments?.getString(ARG_MASTERY_SOURCE) ?: "panel",
             )
         }
-        // Ustalık turu rahatlatma için: dönüşünde reklam istenmiyor.
+        // Ustalık turu rahatlatma için: haritaya dönüşünde reklam istenmiyor (reklam turlar arasında, "Devam"da:
+        // [finishMasteryRound]).
         if (!isMasteryMode) GlobalValues.shouldShowAdOnReturn = true
+        // Ustalıkta bayrak kurulmuyor ama turlar arası reklam tur sırasında hazır olsun (yalnız uygun kullanıcıya yükler).
+        if (isMasteryMode) GlobalValues.onAdReturnArmed?.invoke()
         isDailyQuestionMode = arguments?.getBoolean(ARG_DAILY_MODE, false) == true
         val intervalMs = if (arguments?.containsKey(ARG_DAILY_INTERVAL_MS) == true) {
             arguments?.getLong(ARG_DAILY_INTERVAL_MS)
@@ -495,6 +509,7 @@ class BlindingLessonFragment : Fragment() {
                     com.example.app.mastery.MasteryLeagueRepository.tier(requireContext(), it.unit),
                 ),
             )
+            binding.root.viewTreeObserver.addOnGlobalLayoutListener(masteryHudCoverListener)
         }
     }
 
@@ -733,6 +748,12 @@ class BlindingLessonFragment : Fragment() {
         timeStarter()
     }
     private fun abacusModeVisibility(){
+        // Abaküslü ustalık (Bölüm 1–3): derslerdeki abaküs boyutu düğmesi ve aynı ayar paneli
+        // (AbacusSettingsPanel, aynı tercih kaydı). Körleme ustalığında abaküs yok, düğme de yok.
+        mastery?.let {
+            binding.abacusModeButton.visibility = if (it.unit.blind) View.GONE else View.VISIBLE
+            return
+        }
         if(globalPartId in listOf(7,8,9)){
             binding.abacusModeButton.visibility= View.VISIBLE
             if(lessonItem.isBlinding == true){
@@ -978,18 +999,31 @@ class BlindingLessonFragment : Fragment() {
             given = if (isCorrect) expected else lastWrongAnswer,
         ) ?: return
         masteryHud?.onAnswer(answer.gained, answer.state.streak, MasteryProgressRepository.totalCups(requireContext()))
-        // Seri sürdü, seviye arttı: kalan sorular tur sonunu beklemeden yeni seviyeden.
+        // Pencere seviyeyi değiştirdi (artış ya da iniş): kalan sorular tur sonunu beklemeden yeni seviyeden.
         val remaining = operations.size - currentIndex - 1
-        if (answer.boosted && remaining > 0) {
+        if (answer.levelChanged && remaining > 0) {
             val level = session.level
             operations = operations.take(currentIndex + 1) +
                 session.unit.round(level, remaining)
         }
     }
 
+    /**
+     * Tur sonunda klavye açık kalmasın: sonuç paneli ve lig ekranı klavyenin altında kalıyordu.
+     * Körlemede cevap alanı (numberInput) sistem klavyesiyle yazılıyor; odak da bırakılıyor.
+     */
+    private fun hideMasteryKeyboard() {
+        val b = _binding ?: return
+        val imm = context?.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
+            as? android.view.inputmethod.InputMethodManager
+        imm?.hideSoftInputFromWindow(b.numberInput.windowToken ?: b.root.windowToken, 0)
+        b.numberInput.clearFocus()
+    }
+
     /** Beş soru bitti: tur işlenir ve ders sonu görünümündeki sonuç paneli açılır. */
     private fun finishMasteryRound() {
         val session = mastery ?: return
+        hideMasteryKeyboard()
         val result = session.finish(requireContext()) ?: return
         // Sıralama tur bitince hesaplanır (tur başı ↔ şimdi); ekran sonuç paneli sayınca açılır.
         val climb = session.leagueClimb(requireContext())
@@ -1007,7 +1041,16 @@ class BlindingLessonFragment : Fragment() {
                 }
             },
         ) {
-            if (isAdded) (activity as? MainActivity)?.let { MasteryDialogs.startRound(it, session.unit, source = "continue") }
+            // Turlar arası geçiş reklamı ("Devam"; sayma, sıralama ve terfi ekranları bitmiş, düğme ancak
+            // onlardan sonra açılıyor). Kapılar derslerle aynı (giriş, Pro / öğretmen, 5 dk aralığı, başlangıç
+            // kapısı); reklam yoksa / izin yoksa tur hemen başlar, kapanınca (ya da hata) tur başlar. Pro paneli yok.
+            val main = activity as? MainActivity ?: return@show
+            main.checkAndShowInterstitialAdIfAllowed(
+                "mastery_between_rounds", ignoreReturnFlag = true, showAdSkipAfter = false,
+                adType = AnalyticsLogger.AD_TYPE_INTERSTITIAL_MASTERY,
+            ) {
+                if (!main.isFinishing && !main.isDestroyed) MasteryDialogs.startRound(main, session.unit, source = "continue")
+            }
         }
     }
 
@@ -2376,6 +2419,7 @@ class BlindingLessonFragment : Fragment() {
         }
         masteryResult?.destroy()
         masteryResult = null
+        _binding?.root?.viewTreeObserver?.removeOnGlobalLayoutListener(masteryHudCoverListener)
         masteryHud?.destroy()
         masteryHud = null
         navBarPanelExtension?.detach()

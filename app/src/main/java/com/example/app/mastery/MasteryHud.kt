@@ -62,6 +62,10 @@ class MasteryHud(
         visibility = View.INVISIBLE
     }
     private var flamePulse: ValueAnimator? = null
+    /** Seri rozeti görünmeli mi (üstü örtülüyken hatırlanır). */
+    private var streakShown = false
+    /** Kural kitabı açık: göstergeler gizli, kitap her şeyin üstünde kalsın. */
+    private var covered = false
     private val flying = ArrayList<View>()
 
     init {
@@ -94,7 +98,8 @@ class MasteryHud(
         val running = streak >= MasteryRules.STREAK_START
         label.text = if (running) appString(R.string.ui_ustalik_seri_x, streak) else "\u200Ex$streak"
         badge.animate().cancel()
-        badge.visibility = View.VISIBLE
+        streakShown = true
+        badge.visibility = if (covered) View.INVISIBLE else View.VISIBLE
         badge.alpha = 1f
         badge.scaleX = 0.4f
         badge.scaleY = 0.4f
@@ -120,6 +125,7 @@ class MasteryHud(
     }
 
     private fun hideStreak() {
+        streakShown = false
         flamePulse?.cancel()
         flamePulse = null
         badge.animate().cancel()
@@ -136,6 +142,7 @@ class MasteryHud(
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             setShadowLayer(12f, 0f, 0f, gold)
             alpha = 0f
+            if (covered) visibility = View.INVISIBLE
         }
         flying += text
         add(text) {
@@ -162,6 +169,19 @@ class MasteryHud(
                 }
                 .start()
         }.start()
+    }
+
+    /**
+     * Kural kitabı açılınca göstergeler gizlenir (kitap onların üstünde kalsın),
+     * kapanınca geri gelir. Seri rozeti yalnız seri sürüyorsa döner.
+     */
+    fun setCovered(value: Boolean) {
+        if (covered == value) return
+        covered = value
+        val shown = if (value) View.INVISIBLE else View.VISIBLE
+        counter.visibility = shown
+        flying.forEach { it.visibility = shown }
+        badge.visibility = if (!value && streakShown) View.VISIBLE else View.INVISIBLE
     }
 
     fun destroy() {

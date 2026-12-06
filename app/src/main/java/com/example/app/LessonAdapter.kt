@@ -133,6 +133,26 @@ class LessonAdapter(
     /** Bir ünitenin ligi değişince (terfi, buluttan gelen) yalnız o ünitenin madalyonu yeni kupayı göstersin. */
     private val leagueListener: (MasteryUnit) -> Unit = { unit -> redrawMedal(unit) }
 
+    /**
+     * Tanıtım balonunun madalyonu: maratonu bitmiş madalyonlardan kullanıcının konumuna (açılmış son
+     * ders) en yakını ([com.example.app.mastery.MasteryIntroRules.pickClosest]). Liste kaydırılmaz.
+     */
+    private fun introTargetAnchor(): String? {
+        val finished = items.indices.filter {
+            items[it].stepIsFinish && MasteryUnit.forAnchor(globalPartId, items[it].stableId) != null
+        }
+        val current = items.indexOfLast { it.isCompleted }.coerceAtLeast(0)
+        val pick = com.example.app.mastery.MasteryIntroRules.pickClosest(finished, current) ?: return null
+        return items[pick].stableId
+    }
+
+    private val returnListener: () -> Unit = { redrawAllMedals() }
+
+    private val checkedListener: (MasteryUnit) -> Unit = { unit ->
+        val waiting = com.example.app.mastery.MasteryIntroBubble.waitingFor
+        if (waiting != null && (unit == waiting || unit == MasteryUnit.ADDITION_DIRECT)) redrawMedal(waiting)
+    }
+
     private fun redrawMedal(unit: MasteryUnit) {
         if (unit.partId == globalPartId) notifyItemChangedSafe(items.indexOfFirst { it.stableId == unit.anchorId })
     }
@@ -148,6 +168,9 @@ class LessonAdapter(
         attachedRecyclerView = recyclerView
         MasteryProgressRepository.onChanged = masteryListener
         MasteryLeagueRepository.onTierChanged = leagueListener
+        // Tanıtım balonu bulut cevabını bekliyorsa o ünitenin satırı cevap gelince yeniden çizilsin.
+        MasteryProgressRepository.onChecked = checkedListener
+        com.example.app.mastery.MasteryIntroBubble.onReturn = returnListener
         // Madalyonların cihaz kayıtları ve rozetleri arka planda hazırlansın: bağlama diske inmesin.
         val badgePx = (38 * context.resources.displayMetrics.density).toInt()
         MasteryWork.prewarmMap(context, globalPartId, badgePx) {}
@@ -159,6 +182,9 @@ class LessonAdapter(
         }
         if (MasteryProgressRepository.onChanged === masteryListener) MasteryProgressRepository.onChanged = null
         if (MasteryLeagueRepository.onTierChanged === leagueListener) MasteryLeagueRepository.onTierChanged = null
+        if (MasteryProgressRepository.onChecked === checkedListener) MasteryProgressRepository.onChecked = null
+        if (com.example.app.mastery.MasteryIntroBubble.onReturn === returnListener) com.example.app.mastery.MasteryIntroBubble.onReturn = null
+        com.example.app.mastery.MasteryIntroBubble.dismiss()
         super.onDetachedFromRecyclerView(recyclerView)
     }
 
@@ -1753,6 +1779,7 @@ class LessonAdapter(
             val state = MasteryProgressRepository.local(context, unit)
             val open = item.isCompleted
             masteryMedal.visibility = View.VISIBLE
+            masteryMedal.setTag(R.id.masteryMedal, unit.anchorId)
             masteryMedal.contentDescription = appString(R.string.ui_ustalik)
             masteryMedal.background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
@@ -1784,12 +1811,21 @@ class LessonAdapter(
             MasteryAnalytics.medalViewed(context, unit, locked = !open)
             masteryMedal.setOnClickListener {
                 MasteryAnalytics.medalTapped(context, unit, locked = !open)
+                if (open) com.example.app.mastery.MasteryIntroBubble.dismiss()
                 if (!open) {
                     Toast.makeText(context, appString(R.string.ui_ustalik_kilitli), Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
                 val main = itemView.context as? MainActivity ?: return@setOnClickListener
                 main.requireOnlineAndLoggedInOrLogin { MasteryDialogs.showEntry(main, unit) }
+            }
+            // Tanıtım balonu (bölüm 25): maraton bittikten sonraki gösterimde ya da uygulama açılışında, kullanıcının
+            // konumuna en yakın bitmiş madalyonda; hesap başına en çok 3 (ders
+            // ilerlemesi yalnız okunuyor: stepIsFinish).
+            if (item.stepIsFinish &&
+                com.example.app.mastery.MasteryIntroBubble.shouldShow(context, unit, true, introTargetAnchor() == item.stableId)
+            ) {
+                attachedRecyclerView?.let { rv -> rv.post { com.example.app.mastery.MasteryIntroBubble.show(rv, unit) } }
             }
             if (open && !state.opened) {
                 masteryMedalAnimator = ValueAnimator.ofFloat(1f, 1.1f, 1f).apply {

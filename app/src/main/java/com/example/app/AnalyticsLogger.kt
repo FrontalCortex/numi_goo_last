@@ -134,6 +134,7 @@ object AnalyticsLogger {
     private const val EV_MASTERY_LEAGUE_TOP = "mastery_league_top"
     private const val EV_MASTERY_RANK_CHANGE = "mastery_rank_change"
     private const val EV_MASTERY_SYNC_MERGE = "mastery_sync_merge"
+    private const val EV_MASTERY_INTRO_BUBBLE_SHOWN = "mastery_intro_bubble_shown"
 
     // ── Parametre isimleri ──────────────────────────────────────────────────
     //
@@ -447,6 +448,11 @@ object AnalyticsLogger {
     // ── Reklamlar ──────────────────────────────────────────────────────────
     /** Ders/sandık arası geçiş reklamı; ardından bazen Pro paneli açılıyor. */
     const val AD_TYPE_INTERSTITIAL = "interstitial"
+    /**
+     * Ustalıkta turlar arası geçiş reklamı ("Devam"). Ayrı değer: yeni boyut harcamadan GA4'te ustalık
+     * reklamı ayrılabilsin; ikisini birlikte görmek için `ad_type` "interstitial" ile başlar.
+     */
+    const val AD_TYPE_INTERSTITIAL_MASTERY = "interstitial_mastery"
     /** Kullanıcının can veya sandık için izlediği ödüllü reklam. */
     const val AD_TYPE_REWARDED = "rewarded"
 
@@ -2278,6 +2284,18 @@ object AnalyticsLogger {
             param(P_LESSON_ID, sanitize(lessonId))
             param(P_OUTCOME, if (locked) "locked" else "open")
             param(P_FIRST_TIME, if (firstTime) "true" else "false")
+        }
+    }
+
+    /**
+     * Haritada ustalık tanıtım balonu gösterildi (hesap başına en çok 3 kez). Parametreler kayıtlı:
+     * `lesson_id` (ünitenin `…_ustalik` kimliği) ve `attempt_no` (kaçıncı gösterim, 1–3; metrik, lig
+     * olaylarında da kullanılıyor). Giriş mevcut `mastery_medal_tap` / `mastery_round_start` ile.
+     */
+    fun logMasteryIntroBubbleShown(lessonId: String, displayNo: Int) = safe { fa ->
+        fa.logEvent(EV_MASTERY_INTRO_BUBBLE_SHOWN) {
+            param(P_LESSON_ID, sanitize(lessonId))
+            param(P_ATTEMPT_NO, displayNo.toLong())
         }
     }
 
