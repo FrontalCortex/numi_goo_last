@@ -635,6 +635,17 @@ class MainActivity : AppCompatActivity() {
             insets
         }
 
+        // Alt menünün üst çizgisi alt menüyle (ya da öğretmen gönder barıyla) birlikte görünür.
+        // Alt menü gizlenince çizgi ekranın dibine düşüyordu; tam ekran içerik (ör. seri ekranının
+        // üstünde açılan boncuklu sandık) ana kapta durduğu için çizgi onun ÜSTÜNDE kalıyordu.
+        // Alt menünün görünürlüğü birçok yerden değiştiği için tek yerden, yerleşim sonrası izleniyor.
+        binding.root.viewTreeObserver.addOnGlobalLayoutListener {
+            val show = binding.bottomNavigationID.visibility == View.VISIBLE ||
+                binding.teacherSendToQuestionBar.visibility == View.VISIBLE
+            val target = if (show) View.VISIBLE else View.GONE
+            if (binding.bottomNavDivider.visibility != target) binding.bottomNavDivider.visibility = target
+        }
+
         supportFragmentManager.addOnBackStackChangedListener {
             // Re-evaluate bottom nav visibility with current fragment state.
             binding.bottomNavigationID.requestApplyInsets()

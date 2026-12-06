@@ -323,7 +323,10 @@
 
     </androidx.coordinatorlayout.widget.CoordinatorLayout>
 
+    <!-- Alt menünün üst çizgisi. Alt menü gizlenince (ör. sandık ekranı) çizgi ekranın dibine
+         düşüp tam ekran içeriğin üstünde kalıyordu; görünürlüğü alt menüye bağlı (MainActivity). -->
     <View
+        android:id="@+id/bottomNavDivider"
         android:layout_width="match_parent"
         android:layout_height="1dp"
         android:background="@color/circleBackground_color"

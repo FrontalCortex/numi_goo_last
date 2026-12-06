@@ -947,6 +947,8 @@
     <string name="ui_boncuklu_sandik">صندوق الخرز</string>
     <string name="ui_yeni_boncuk_x">+%1$d خرزات جديدة</string>
     <string name="ui_abakusunu_susle">زيّن معدادك</string>
+    <string name="ui_sandik_tamam">حسنًا</string>
+    <string name="ui_yeni_boncuk_kazandin">ربحت خرزة جديدة!</string>
     <string name="ui_yarin_gelirsen_boncuklu_sandik">عُد غدًا: 🔥2 + صندوق الخرز</string>
     <string name="ui_ilk_dondurman_ucretsiz">أول تجميد لك مجاني</string>
     <string name="ui_ucretsiz_al">احصل عليه مجانًا</string>

@@ -895,6 +895,8 @@
     <string name="ui_boncuklu_sandik">Boncuklu sandık</string>
     <string name="ui_yeni_boncuk_x">+%1$d yeni boncuk</string>
     <string name="ui_abakusunu_susle">Abaküsünü süsle</string>
+    <string name="ui_sandik_tamam">Tamam</string>
+    <string name="ui_yeni_boncuk_kazandin">Yeni boncuk kazandın!</string>
     <string name="ui_yarin_gelirsen_boncuklu_sandik">Yarın gelirsen 🔥2 + boncuklu sandık</string>
     <string name="ui_ilk_dondurman_ucretsiz">İlk dondurman ücretsiz</string>
     <string name="ui_ucretsiz_al">Ücretsiz al</string>

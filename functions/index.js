@@ -5901,15 +5901,22 @@ function rollChestReward(rarity) {
 //
 // NEDEN DÜŞÜK OLASILIK
 //   Boncuklar altının neredeyse TEK harcama yeri. Sık bedava boncuk, altını anlamsızlaştırır;
-//   çocuk birikimini harcayacak bir şey bulamaz. %5 / %10: günde birkaç ders bitiren çocuk
-//   haftada aşağı yukarı bir boncuk görüyor, ama yalnızca ucuz kademeden ve yalnızca bir kez
-//   (sahip olduğunu bir daha almıyor) — yani bu yoldan en fazla iki boncuk geliyor.
+//   çocuk birikimini harcayacak bir şey bulamaz. SIRADAN %5 (en sık açılan sandık), ENDER %10,
+//   DESTANSI %15, EFSANEVİ %25: nadir sandık zaten seyrek geliyor, heyecanını boncuk taşısın.
+//   Sahip olunan boncuk bir daha gelmiyor. Oranlar ilk öneri; kullanıcı sonra gözden
+//   geçirecek (07.12.2026).
 //
-// NEDEN YALNIZ EN UCUZ KADEME
-//   İstemcideki fiyat tablosunun (AbacusCustomizationFragment.getBeadPrice) en ucuz ALTINLI
-//   kademesi: SOROBAN2, SOROBAN6 (2000 altın / 5 boncuk). Anahtarla satılan ANIMAL3/ANIMAL8
-//   (40 anahtar) bilerek dışarıda: onlar anahtarın değerli kalmasına bağlı. Tablo değişirse
-//   buradaki liste de değişmeli.
+// NEDEN FİYAT KADEMESİ = SANDIK NADİRLİĞİ (07.12.2026 kullanıcı kararı)
+//   Pahalı boncuk sıradan sandıktan çıkarsa hem mağaza fiyatı hem nadir sandığın anlamı
+//   değersizleşir. İstemcideki fiyat tablosunda (AbacusCustomizationFragment.getBeadPrice)
+//   dört ALTINLI kademe var; her biri bir nadirliğe eşleniyor ([CHEST_BEAD_TIERS]). R
+//   nadirlikteki sandık yalnız kademesi ≤ R olan boncuklardan seçiyor ve kendi kademesini
+//   kayırıyor (bkz. [pickChestBead]). Fiyat tablosu değişirse buradaki liste de değişmeli.
+//
+// ANAHTARLI BONCUKLAR
+//   ANIMAL3, ANIMAL8 (40 anahtar) rastgele sandık havuzunda HİÇ yok: anahtarın değerli
+//   kalmasına bağlılar. TEK istisna yeni hesabın 3. sandığı (bkz. [ONBOARDING_BEAD_ID]):
+//   bilinçli, hesap başına en fazla bir kez, kullanıcı kararı.
 //
 // SAHİPLİK
 //   users/{uid}/haveBead/{beadId}: istemci (BeadPurchaseFirestore.loadOwnedBeads) `count`
@@ -5918,14 +5925,66 @@ function rollChestReward(rarity) {
 //   Sunucu dokümanı satın almadaki biçimle yazıyor ({purchasedAt, count}); eski istemciler bu
 //   dokümanı satın alınmış boncuktan ayırt etmiyor, yani eski sürümler de sorunsuz okuyor.
 
-/** Sandıktan çıkabilen boncuklar: en ucuz altınlı kademe (bkz. yukarı). */
-const CHEST_BEAD_POOL = ['SOROBAN2', 'SOROBAN6'];
+/**
+ * Altınla satılan boncuklar, fiyat kademesine göre. Anahtar = o kademeyi verebilen EN DÜŞÜK
+ * sandık nadirliği: 2000 → SIRADAN+, 3000 → ENDER+, 4000 → DESTANSI+, 5000 → EFSANEVİ.
+ */
+const CHEST_BEAD_TIERS = {
+  COMMON: ['SOROBAN2', 'SOROBAN6'],
+  RARE: ['BOWLING', 'BALL1', 'BALL3', 'BALL4', 'BALL5', 'BALL6', 'BALL7'],
+  EPIC: ['BALL8', 'BALL9', 'BALL10', 'BALL11', 'BALL12', 'BALL13', 'BALL14'],
+  LEGENDARY: ['ANIMAL', 'ANIMAL2', 'ANIMAL4', 'ANIMAL5', 'ANIMAL6', 'ANIMAL7', 'ANIMAL9'],
+};
+
+/** Anahtarla satılan boncuklar: rastgele sandıktan ASLA çıkmaz (tek istisna [ONBOARDING_BEAD_ID]). */
+const KEY_PRICED_BEADS = ['ANIMAL3', 'ANIMAL8'];
 
 /** Bir boncuk ödülünün adedi: mağazadaki bir satın alma paketiyle aynı (+5). */
 const CHEST_BEAD_GRANT_COUNT = 5;
 
 /** Son nadirliğe göre normal sandıkta boncuk çıkma olasılığı. */
-const CHEST_BEAD_CHANCE = { COMMON: 0.05, RARE: 0.1, EPIC: 0.1, LEGENDARY: 0.1 };
+const CHEST_BEAD_CHANCE = { COMMON: 0.05, RARE: 0.1, EPIC: 0.15, LEGENDARY: 0.25 };
+
+/**
+ * Sandığın kendi kademesinden boncuk verme payı; kalan pay alt kademelere (hepsine eşit).
+ * İki gruptan biri boşsa (SIRADAN'ın alt kademesi yok, ya da hepsine sahip) seçim tamamen
+ * diğerinden. %60: nadir sandığın "daha değerli boncuk" vaadi baskın, ama atlanmış ucuz
+ * boncuklar da zamanla tamamlanıyor.
+ */
+const CHEST_BEAD_OWN_TIER_SHARE = 0.6;
+
+/**
+ * Yeni hesabın 3. sandığı: Mors (ANIMAL8) garantili (07.12.2026 kullanıcı kararı).
+ *
+ * NEDEN
+ *   İlk günlerde "sandıktan gerçekten güzel bir şey çıktı" anı; çocuğu abaküsünü süslemeye
+ *   ve geri gelmeye çekiyor. 3. sandık: ilk ikisi sandığı tanıtıyor, üçüncüsü sürpriz.
+ *
+ * ANAHTARLI OLMASINA RAĞMEN
+ *   Mors anahtarla satılıyor ve rastgele havuzda YOK ([KEY_PRICED_BEADS]); buradaki tek,
+ *   bilinçli istisna. Hesap başına en fazla bir kez (sayaç 3'e bir kez varıyor).
+ *
+ * KİM ALIR — YALNIZ YENİ HESAPLAR
+ *   Sayaç (`users/{uid}.chestsOpenedCount`, istemci yazamaz — firestore.rules) bu sürümle
+ *   başlıyor; eski hesaplarda da 0'dan sayacağı için onların bu sürümdeki 3. sandığı da Mors
+ *   verirdi. Bunu önlemek için Firebase Auth kayıt anı (istemcinin yazabildiği
+ *   users.createdAt DEĞİL) [ONBOARDING_BEAD_SINCE_MS]'ten önceyse garanti yok. Auth sorgusu
+ *   yalnız sayaç 2'deyken, yani hesap başına bir kez yapılıyor.
+ *
+ * SAHİPSE
+ *   Normal kurallar (zar + kademe) aynen işliyor. Garanti yalnız openChest'te; seri sandığı
+ *   (claimStreakReward) sayılmıyor.
+ */
+const ONBOARDING_BEAD_ID = 'ANIMAL8';
+const ONBOARDING_BEAD_CHEST_NUMBER = 3;
+/** Bu andan (UTC) önce açılmış hesaplar garantiyi almaz: bu sürümün yayın günü. */
+const ONBOARDING_BEAD_SINCE_MS = Date.parse('2026-12-07T00:00:00Z');
+
+/** users dokümanındaki sunucu sayacı (openChest çağrıları); yoksa ya da bozuksa 0. Saf. */
+function chestsOpenedCountOf(userData) {
+  const n = Math.trunc(Number(userData && userData.chestsOpenedCount));
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
 
 /** haveBead dokümanı "sahip" mi; istemcinin okuma kuralıyla aynı. Saf. */
 function beadDocOwned(data) {
@@ -5941,49 +6000,101 @@ function chestBeadRollHits(rarity, rand) {
   return rand < chance;
 }
 
-/**
- * Sahip olunmayanlardan birini seçer; hepsi sahipliyse null. Saf.
- * @param ownedIds Sahip olunan boncuk kimlikleri (Set ya da dizi).
- * @param rand [0,1); seçim için.
- */
-function pickUnownedBead(ownedIds, rand) {
-  const owned = new Set(ownedIds || []);
-  const free = CHEST_BEAD_POOL.filter((id) => !owned.has(id));
-  if (free.length === 0) return null;
-  const index = Math.min(free.length - 1, Math.max(0, Math.floor(rand * free.length)));
-  return free[index];
+/** Bu nadirlikteki sandığın verebileceği boncuklar: kademesi ≤ nadirlik. Saf. */
+function chestBeadCandidates(rarity) {
+  const level = CHEST_RARITIES.indexOf(rarity);
+  if (level < 0) return [];
+  return CHEST_RARITIES.slice(0, level + 1).flatMap((r) => CHEST_BEAD_TIERS[r] || []);
+}
+
+function pickByRand(list, rand) {
+  return list[Math.min(list.length - 1, Math.max(0, Math.floor(rand * list.length)))];
 }
 
 /**
- * Transaction İÇİNDE: havuzdaki boncukların sahipliğini okur, birini seçer ve yazma işini
- * döndürür (Firestore: önce tüm okumalar, sonra yazmalar — bkz. grantWalletDelta).
+ * R nadirlikteki sandık için sahip olunmayan bir boncuk seçer; aday yoksa null. Saf.
  *
- * @returns {{beadId: string|null, commit: function|null}}
+ * `rand` < [CHEST_BEAD_OWN_TIER_SHARE] → R kademesinden, değilse alt kademelerin hepsinden
+ * (eşit). İki gruptan biri boşsa seçim tamamen diğerinden. Anahtarlı boncuklar hiçbir
+ * kademede yok.
+ *
+ * @param ownedIds Sahip olunan boncuk kimlikleri (Set ya da dizi).
+ * @param rand [0,1); hem grup hem boncuk seçimi için.
  */
-async function readAndPickBead(transaction, uid, rand, source) {
+function pickChestBead(rarity, ownedIds, rand) {
+  const owned = new Set(ownedIds || []);
+  const level = CHEST_RARITIES.indexOf(rarity);
+  if (level < 0) return null;
+  const own = (CHEST_BEAD_TIERS[rarity] || []).filter((id) => !owned.has(id));
+  const lower = CHEST_RARITIES.slice(0, level)
+    .flatMap((r) => CHEST_BEAD_TIERS[r] || [])
+    .filter((id) => !owned.has(id));
+  if (own.length === 0 && lower.length === 0) return null;
+  if (lower.length === 0) return pickByRand(own, rand);
+  if (own.length === 0) return pickByRand(lower, rand);
+  const share = CHEST_BEAD_OWN_TIER_SHARE;
+  return rand < share
+    ? pickByRand(own, rand / share)
+    : pickByRand(lower, (rand - share) / (1 - share));
+}
+
+/**
+ * Boncuk ödülünün yazma işi. merge: yalnız `colorFeatureActive` taşıyan eski doküman varsa
+ * o bayrak korunsun.
+ */
+function beadGrantCommit(uid, beadId, source) {
+  const ref = db.collection('users').doc(uid).collection('haveBead').doc(beadId);
+  return (writeTransaction) => {
+    writeTransaction.set(
+      ref,
+      {
+        purchasedAt: admin.firestore.FieldValue.serverTimestamp(),
+        count: CHEST_BEAD_GRANT_COUNT,
+        grantSource: source || 'chest',
+      },
+      { merge: true }
+    );
+  };
+}
+
+/** Transaction İÇİNDE: verilen boncuklardan sahip olunanları okur. */
+async function readOwnedBeads(transaction, uid, ids) {
   const col = db.collection('users').doc(uid).collection('haveBead');
   const owned = [];
-  for (const id of CHEST_BEAD_POOL) {
+  for (const id of ids) {
     const snap = await transaction.get(col.doc(id));
     if (snap.exists && beadDocOwned(snap.data())) owned.push(id);
   }
-  const beadId = pickUnownedBead(owned, rand);
+  return owned;
+}
+
+/**
+ * Transaction İÇİNDE: sandığın nadirliğine uygun boncukların sahipliğini okur, birini seçer
+ * ve yazma işini döndürür (Firestore: önce tüm okumalar, sonra yazmalar — bkz.
+ * grantWalletDelta).
+ *
+ * @returns {{beadId: string|null, commit: function|null}}
+ */
+async function readAndPickBead(transaction, uid, rarity, rand, source) {
+  const owned = await readOwnedBeads(transaction, uid, chestBeadCandidates(rarity));
+  const beadId = pickChestBead(rarity, owned, rand);
   if (!beadId) return { beadId: null, commit: null };
-  return {
-    beadId,
-    commit: (writeTransaction) => {
-      // merge: yalnız `colorFeatureActive` taşıyan eski doküman varsa o bayrak korunsun.
-      writeTransaction.set(
-        col.doc(beadId),
-        {
-          purchasedAt: admin.firestore.FieldValue.serverTimestamp(),
-          count: CHEST_BEAD_GRANT_COUNT,
-          grantSource: source || 'chest',
-        },
-        { merge: true }
-      );
-    },
-  };
+  return { beadId, commit: beadGrantCommit(uid, beadId, source) };
+}
+
+/**
+ * Hesap [ONBOARDING_BEAD_SINCE_MS]'ten sonra mı açılmış (Firebase Auth kaydı). Kayıt
+ * bulunamazsa ya da sorgu düşerse false: şüphede garanti verme, sandık normal işlesin.
+ */
+async function isOnboardingBeadAccount(uid) {
+  try {
+    const user = await admin.auth().getUser(uid);
+    const created = Date.parse(user && user.metadata && user.metadata.creationTime);
+    return Number.isFinite(created) && created >= ONBOARDING_BEAD_SINCE_MS;
+  } catch (e) {
+    console.warn('isOnboardingBeadAccount', uid, e && e.message);
+    return false;
+  }
 }
 
 /** ChestCrystalPolicy.resolveVideoName ile aynı dağılım. */
@@ -6380,13 +6491,45 @@ exports.openChest = functions.https.onCall(async (data, context) => {
   const beadHit = chestBeadRollHits(rarity, Math.random());
   const beadPickRand = Math.random();
   let grantedBead = '';
-  const beadStep = beadHit
-    ? async (transaction) => {
-        const picked = await readAndPickBead(transaction, uid, beadPickRand);
-        grantedBead = picked.beadId || '';
-        return picked.commit;
+
+  // Yeni hesabın 3. sandığı (bkz. ONBOARDING_BEAD_ID). Ön okuma transaction DIŞINDA ve
+  // yalnız Auth sorgusunun gerekip gerekmediğini anlamak için: Auth sorgusu transaction'a
+  // giremiyor. Karar yine transaction içindeki sayaca bakıyor; arada başka bir sandık
+  // açılırsa (aynı anda iki istek) garanti o sandığa kaymıyor, yalnız bu çağrıda veriliyor.
+  const userRef = db.collection('users').doc(uid);
+  let onboardingAccount = false;
+  if (ONBOARDING_BEAD_ID) {
+    const pre = await userRef.get();
+    const preCount = pre.exists ? chestsOpenedCountOf(pre.data()) : 0;
+    if (preCount === ONBOARDING_BEAD_CHEST_NUMBER - 1) {
+      onboardingAccount = await isOnboardingBeadAccount(uid);
+    }
+  }
+
+  // Her sandıkta çalışıyor: sayacı artırıyor; boncuk ya garanti ya da zar tuttuysa.
+  const beadStep = async (transaction) => {
+    const userSnap = await transaction.get(userRef);
+    const nextCount = (userSnap.exists ? chestsOpenedCountOf(userSnap.data()) : 0) + 1;
+    let picked = { beadId: null, commit: null };
+    if (onboardingAccount && nextCount === ONBOARDING_BEAD_CHEST_NUMBER) {
+      const owned = await readOwnedBeads(transaction, uid, [ONBOARDING_BEAD_ID]);
+      if (owned.length === 0) {
+        picked = {
+          beadId: ONBOARDING_BEAD_ID,
+          commit: beadGrantCommit(uid, ONBOARDING_BEAD_ID, 'onboarding_chest'),
+        };
       }
-    : null;
+    }
+    // Garanti boncuk verildiyse aynı sandıktan ikinci boncuk yok.
+    if (!picked.beadId && beadHit) {
+      picked = await readAndPickBead(transaction, uid, rarity, beadPickRand, 'chest');
+    }
+    grantedBead = picked.beadId || '';
+    return (writeTransaction) => {
+      writeTransaction.update(userRef, { chestsOpenedCount: nextCount });
+      if (picked.commit) picked.commit(writeTransaction);
+    };
+  };
 
   // Reklamla kazanılan sandıklar AdMob SSV ile doğrulanır ve günlük tavana girmez.
   // Reklam dışı sandıklar (ders/görev) doğrulanamadığı için tavana tabidir.
@@ -7654,7 +7797,8 @@ exports.claimStreakReward = functions.https.onCall(async (data, context) => {
             'Boncuklu sandık haftada bir kez açılabiliyor.'
           );
         }
-        const picked = await readAndPickBead(transaction, uid, chest.pickRand, 'streak_chest');
+        // Kademe kuralı sandığın SON nadirliğine göre (openChest ile aynı).
+        const picked = await readAndPickBead(transaction, uid, chest.finalRarity, chest.pickRand, 'streak_chest');
         grantedBead = picked.beadId || '';
         grantedKeys = chest.reward.type === 'KEY' ? chest.reward.amount : 0;
         grantedGold =
@@ -7716,7 +7860,11 @@ exports.claimStreakReward = functions.https.onCall(async (data, context) => {
 // Testler için.
 exports._streakRewardFor = streakRewardFor;
 exports._streakBeadChestReady = streakBeadChestReady;
-exports._pickUnownedBead = pickUnownedBead;
+exports._pickChestBead = pickChestBead;
+exports._chestBeadCandidates = chestBeadCandidates;
+exports._chestBeadTiers = CHEST_BEAD_TIERS;
+exports._keyPricedBeads = KEY_PRICED_BEADS;
+exports._onboardingBeadId = ONBOARDING_BEAD_ID;
 exports._chestBeadRollHits = chestBeadRollHits;
 exports._beadDocOwned = beadDocOwned;
 exports._applyStreakDays = applyStreakDays;

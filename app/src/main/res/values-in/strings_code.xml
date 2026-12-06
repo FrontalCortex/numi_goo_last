@@ -894,6 +894,8 @@
     <string name="ui_boncuklu_sandik">Peti manik</string>
     <string name="ui_yeni_boncuk_x">+%1$d manik baru</string>
     <string name="ui_abakusunu_susle">Hias sempoamu</string>
+    <string name="ui_sandik_tamam">Oke</string>
+    <string name="ui_yeni_boncuk_kazandin">Kamu dapat manik baru!</string>
     <string name="ui_yarin_gelirsen_boncuklu_sandik">Kembali besok: 🔥2 + peti manik</string>
     <string name="ui_ilk_dondurman_ucretsiz">Pembeku pertamamu gratis</string>
     <string name="ui_ucretsiz_al">Ambil gratis</string>

@@ -190,7 +190,8 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />
 
-    <!-- Ek ödül: sandıktan çıkan boncuk (yalnız sunucu boncuk verdiyse görünür). -->
+    <!-- Ek ödül satırı: boncuklu sandıkta bütün boncuklara sahip olana verilen ek altın.
+         (Boncuk çıktıysa bu satır değil, aşağıdaki chestBeadHero.) -->
     <LinearLayout
         android:id="@+id/chestBeadRewardRow"
         android:layout_width="wrap_content"
@@ -228,19 +229,160 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <TextView
-            android:id="@+id/chestBeadCustomizeButton"
+        <!-- Ek ödül varken ekran dokunuşla KAPANMIYOR: yalnız bu düğmeyle (bkz. showBonusReward). -->
+        <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:background="@drawable/bg_streak_claim"
-            android:paddingStart="20dp"
-            android:paddingTop="10dp"
-            android:paddingEnd="20dp"
-            android:paddingBottom="10dp"
-            android:textColor="#1B2B31"
-            android:textSize="15sp"
-            android:textStyle="bold" />
+            android:layout_marginTop="16dp"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/chestBonusOkButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_streak_option"
+                android:paddingStart="22dp"
+                android:paddingTop="10dp"
+                android:paddingEnd="22dp"
+                android:paddingBottom="10dp"
+                android:textColor="#FFFFFF"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+        </LinearLayout>
     </LinearLayout>
+
+    <!-- Boncuk çıktıysa ödül ekranının KAHRAMANI boncuk: ortada büyük boncuk + başlık, normal
+         ödül (altın/anahtar) küçük ikinci satır. Başlıktan "Tamam"a tek bir sıkı dikey zincir
+         (üst ve alt ekrana bağlı): eskiden düğmeler sabit 160dp kaydırmanın altında kalıp ekrandan
+         taşıyordu; zincir küçük telefonda da sığıyor, uzun telefonda ortalanıyor. Bkz. showBeadHero. -->
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:id="@+id/chestBeadHero"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:alpha="0"
+        android:elevation="26dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/chestBeadHeroTitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="24dp"
+            android:layout_marginEnd="24dp"
+            android:gravity="center"
+            android:textColor="#FFB300"
+            android:textSize="28sp"
+            android:textStyle="bold"
+            app:layout_constraintBottom_toTopOf="@id/chestBeadHeroName"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintVertical_bias="0.4"
+            app:layout_constraintVertical_chainStyle="packed" />
+
+        <TextView
+            android:id="@+id/chestBeadHeroName"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="24dp"
+            android:layout_marginTop="6dp"
+            android:layout_marginEnd="24dp"
+            android:gravity="center"
+            android:textColor="#FFFFFF"
+            android:textSize="20sp"
+            android:textStyle="bold"
+            app:layout_constraintBottom_toTopOf="@id/chestBeadHeroImage"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/chestBeadHeroTitle" />
+
+        <!-- Genişlik ekranın %55'i, en fazla 260dp; yükseklik kare. Küçük telefonda da sığıyor. -->
+        <ImageView
+            android:id="@+id/chestBeadHeroImage"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:layout_marginTop="20dp"
+            android:contentDescription="@null"
+            android:scaleType="fitCenter"
+            app:layout_constraintBottom_toTopOf="@id/chestBeadHeroCount"
+            app:layout_constraintDimensionRatio="1:1"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/chestBeadHeroName"
+            app:layout_constraintWidth_max="260dp"
+            app:layout_constraintWidth_percent="0.55" />
+
+        <TextView
+            android:id="@+id/chestBeadHeroCount"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:textColor="#FFFFFF"
+            android:textSize="18sp"
+            android:textStyle="bold"
+            app:layout_constraintBottom_toTopOf="@id/chestBeadHeroReward"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/chestBeadHeroImage" />
+
+        <!-- Sandığın normal ödülü: ikinci planda, küçük. -->
+        <TextView
+            android:id="@+id/chestBeadHeroReward"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:alpha="0.8"
+            android:drawablePadding="6dp"
+            android:gravity="center_vertical"
+            android:textColor="#FFFFFF"
+            android:textSize="16sp"
+            app:layout_constraintBottom_toTopOf="@id/chestBeadHeroCustomize"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/chestBeadHeroCount" />
+
+        <TextView
+            android:id="@+id/chestBeadHeroCustomize"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="32dp"
+            android:layout_marginTop="24dp"
+            android:layout_marginEnd="32dp"
+            android:background="@drawable/bg_streak_claim"
+            android:gravity="center"
+            android:paddingTop="14dp"
+            android:paddingBottom="14dp"
+            android:textColor="#1B2B31"
+            android:textSize="17sp"
+            android:textStyle="bold"
+            app:layout_constraintBottom_toTopOf="@id/chestBeadHeroOk"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/chestBeadHeroReward"
+            app:layout_constraintWidth_max="360dp" />
+
+        <TextView
+            android:id="@+id/chestBeadHeroOk"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="32dp"
+            android:layout_marginTop="12dp"
+            android:layout_marginEnd="32dp"
+            android:layout_marginBottom="24dp"
+            android:background="@drawable/bg_streak_option"
+            android:gravity="center"
+            android:paddingTop="12dp"
+            android:paddingBottom="12dp"
+            android:textColor="#FFFFFF"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/chestBeadHeroCustomize"
+            app:layout_constraintWidth_max="360dp" />
+    </androidx.constraintlayout.widget.ConstraintLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

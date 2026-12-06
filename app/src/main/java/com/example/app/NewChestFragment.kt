@@ -394,8 +394,10 @@ class NewChestFragment : Fragment() {
                 openChest()
             }
             4 -> {
-                // Açıldıktan sonra kapat
-                if (canClose) {
+                // Açıldıktan sonra kapat. Ek ödül (boncuk / ek altın) varsa dokunuşla KAPANMIYOR:
+                // telefonda çocuk ödülü görmeden ekrana dokunup kapatıyordu (sandık bitince ek
+                // satır yarım saniye sonra geliyor). O durumda yalnız Tamam / Abaküsünü süsle.
+                if (canClose && !bonusShown) {
                     tapCount++
                     closeFragment()
                 }
@@ -699,6 +701,12 @@ class NewChestFragment : Fragment() {
         // Bakiye sunucuda güncellendi; üst paneli tazelemek yeterli.
         (activity as? MainActivity)?.refreshWalletUi()
 
+        // Boncuk çıktıysa ekranın kahramanı boncuk; altın/anahtar küçük ikinci satıra iniyor.
+        chestBeadType()?.let { bead ->
+            showBeadHero(bead, textValue, textDrawable)
+            return
+        }
+
         binding.chestRewardText.text = textValue
         binding.chestRewardText.setCompoundDrawablesWithIntrinsicBounds(textDrawable, 0, 0, 0)
         binding.chestRewardCoin.setImageResource(coinDrawable)
@@ -728,38 +736,112 @@ class NewChestFragment : Fragment() {
     }
 
     /**
-     * Normal ödülün altında ek ödül: boncuk (+ "Abaküsünü süsle" düğmesi) ya da boncuklu
-     * sandıkta bütün boncuklara sahip olana verilen ek altın. Ödül ekranı aynı; yalnızca bir
-     * satır ekleniyor. Boncuk sunucuda haveBead'e zaten yazıldı.
+     * Ek ödül gösterildi (boncuk kahramanı ya da boncuklu sandığın ek altını): ekran artık
+     * yalnız düğmeyle kapanıyor; dokunuş yok sayılıyor (bkz. onScreenTapped).
+     */
+    private var bonusShown = false
+
+    /** Sunucunun verdiği boncuk (BeadType); yoksa ya da bu sürüm tanımıyorsa null. */
+    private fun chestBeadType(): com.example.app.abacus.AbacusPreferences.BeadType? =
+        serverRewardBead.takeIf { it.isNotEmpty() }?.let { name ->
+            runCatching { com.example.app.abacus.AbacusPreferences.BeadType.valueOf(name) }.getOrNull()
+        }
+
+    /**
+     * Boncuk çıktı: ortada büyük boncuk, "Yeni boncuk kazandın!" + boncuğun adı, sandığın normal
+     * ödülü küçük satırda, "Abaküsünü süsle" (asıl) ve "Tamam" düğmeleri. Boncuk sunucuda
+     * haveBead'e zaten yazıldı.
+     *
+     * NEDEN AYRI EKRAN: eskiden boncuk, altın simgesinin altında küçük bir satırdı; çocuk asıl
+     * hediyeyi fark etmiyordu ve düğmeler ekranın altından taşıyordu (07.12.2026 telefon testi).
+     */
+    private fun showBeadHero(
+        bead: com.example.app.abacus.AbacusPreferences.BeadType,
+        rewardText: String,
+        rewardIconRes: Int,
+    ) {
+        val b = _binding ?: return
+        // Ekran yalnız düğmeyle kapansın: hem animasyon sırasında hem sonrasında dokunuş yok.
+        bonusShown = true
+        b.chestRewardCoin.visibility = View.GONE
+        b.chestRewardText.visibility = View.GONE
+
+        b.chestBeadHeroTitle.text = appString(R.string.ui_yeni_boncuk_kazandin)
+        b.chestBeadHeroName.text = appString(ChestBeadNames.nameRes(bead))
+        b.chestBeadHeroImage.setImageDrawable(
+            com.example.app.abacus.AbacusBeadRenderer.buildBeadForType(requireContext(), bead, false),
+        )
+        b.chestBeadHeroCount.text = appString(R.string.ui_yeni_boncuk_x, serverRewardBeadCount.coerceAtLeast(1))
+
+        // Normal ödül: küçük simge + miktar ("+150").
+        b.chestBeadHeroReward.text = "+$rewardText"
+        val iconPx = (22 * resources.displayMetrics.density).toInt()
+        androidx.core.content.ContextCompat.getDrawable(requireContext(), rewardIconRes)?.let { icon ->
+            icon.setBounds(0, 0, iconPx, iconPx)
+            b.chestBeadHeroReward.setCompoundDrawablesRelative(icon, null, null, null)
+        }
+
+        b.chestBeadHeroCustomize.text = appString(R.string.ui_abakusunu_susle)
+        b.chestBeadHeroCustomize.setOnClickListener {
+            if (!canClose) return@setOnClickListener
+            canClose = false
+            tapCount = 5
+            val main = activity as? MainActivity
+            closeFragment()
+            // Sandık kapanıp alttaki akış (ders sonu kuyruğu vb.) bitince özelleştirme açılıyor.
+            main?.requestAbacusCustomization()
+        }
+        b.chestBeadHeroOk.text = appString(R.string.ui_sandik_tamam)
+        b.chestBeadHeroOk.setOnClickListener {
+            if (!canClose) return@setOnClickListener
+            canClose = false
+            tapCount = 5
+            closeFragment()
+        }
+
+        b.chestBeadHero.visibility = View.VISIBLE
+        b.chestBeadHeroImage.scaleX = 0f
+        b.chestBeadHeroImage.scaleY = 0f
+        val heroAlpha = ObjectAnimator.ofFloat(b.chestBeadHero, "alpha", 0f, 1f).apply { duration = 250 }
+        val beadPop = AnimatorSet().apply {
+            playTogether(
+                ObjectAnimator.ofFloat(b.chestBeadHeroImage, "scaleX", 0f, 1f),
+                ObjectAnimator.ofFloat(b.chestBeadHeroImage, "scaleY", 0f, 1f),
+            )
+            duration = 550
+            interpolator = OvershootInterpolator(1.6f)
+        }
+        AnimatorSet().apply {
+            playTogether(heroAlpha, beadPop)
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    canClose = true
+                }
+            })
+            start()
+        }
+    }
+
+    /**
+     * Normal ödülün altında ek satır: boncuklu sandıkta bütün boncuklara sahip olana verilen ek
+     * altın. (Boncuk çıktıysa bu satır değil [showBeadHero].)
      */
     private fun showBonusReward() {
         val b = _binding ?: return
-        val beadType = serverRewardBead.takeIf { it.isNotEmpty() }?.let { name ->
-            runCatching { com.example.app.abacus.AbacusPreferences.BeadType.valueOf(name) }.getOrNull()
-        }
         when {
-            beadType != null -> {
-                b.chestBeadRewardImage.setImageDrawable(
-                    com.example.app.abacus.AbacusBeadRenderer.buildBeadForType(requireContext(), beadType, false),
-                )
-                b.chestBeadRewardText.text = appString(R.string.ui_yeni_boncuk_x, serverRewardBeadCount.coerceAtLeast(1))
-                b.chestBeadCustomizeButton.text = appString(R.string.ui_abakusunu_susle)
-                b.chestBeadCustomizeButton.visibility = View.VISIBLE
-                b.chestBeadCustomizeButton.setOnClickListener {
-                    if (!canClose) return@setOnClickListener
-                    canClose = false
-                    val main = activity as? MainActivity
-                    closeFragment()
-                    // Sandık kapanıp alttaki akış (ders sonu kuyruğu vb.) bitince özelleştirme açılıyor.
-                    main?.requestAbacusCustomization()
-                }
-            }
             serverExtraGold > 0 -> {
                 b.chestBeadRewardImage.setImageResource(R.drawable.gold_ic)
                 b.chestBeadRewardText.text = "+$serverExtraGold"
-                b.chestBeadCustomizeButton.visibility = View.GONE
             }
             else -> return
+        }
+        bonusShown = true
+        b.chestBonusOkButton.text = appString(R.string.ui_sandik_tamam)
+        b.chestBonusOkButton.setOnClickListener {
+            if (!canClose) return@setOnClickListener
+            canClose = false
+            tapCount = 5
+            closeFragment()
         }
         b.chestBeadRewardRow.visibility = View.VISIBLE
         b.chestBeadRewardRow.animate().alpha(1f).setDuration(300).start()

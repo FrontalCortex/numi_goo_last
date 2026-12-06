@@ -815,6 +815,8 @@
     <string name="ui_boncuklu_sandik">Bead chest</string>
     <string name="ui_yeni_boncuk_x">+%1$d new beads</string>
     <string name="ui_abakusunu_susle">Decorate your abacus</string>
+    <string name="ui_sandik_tamam">OK</string>
+    <string name="ui_yeni_boncuk_kazandin">You won a new bead!</string>
     <string name="ui_yarin_gelirsen_boncuklu_sandik">Come back tomorrow: 🔥2 + bead chest</string>
     <string name="ui_ilk_dondurman_ucretsiz">Your first freeze is free</string>
     <string name="ui_ucretsiz_al">Get it free</string>
