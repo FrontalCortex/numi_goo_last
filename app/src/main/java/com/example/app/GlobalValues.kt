@@ -214,6 +214,38 @@ object GlobalValues {
             .edit().putInt(KEY_ASK_QUESTION_PROMO_COUNT, 0).apply()
     }
 
+    private const val KEY_PRO_PROMO_DAY = "pro_promo_auto_day"
+    private const val KEY_PRO_PROMO_DAY_COUNT = "pro_promo_auto_day_count"
+
+    /** Cihazın yerel takvim günü (yyyy-MM-dd); günlük sınır gece yarısı yerel saatte sıfırlanır. */
+    private fun proPromoTodayKey(): String =
+        java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+
+    /**
+     * Otomatik Pro tanıtımı bugün hâlâ gösterilebilir mi ([ProPromoDailyCap]).
+     * Cihaz başına tutulur: uid'e bağlamak hesap değiştirerek sınırı aşmayı kolaylaştırırdı.
+     */
+    fun canShowAutoProPromoToday(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return ProPromoDailyCap.canShow(
+            proPromoTodayKey(),
+            prefs.getString(KEY_PRO_PROMO_DAY, null),
+            prefs.getInt(KEY_PRO_PROMO_DAY_COUNT, 0),
+        )
+    }
+
+    /** Otomatik tanıtım gerçekten açıldığında çağrılır; günlük sayacı artırır. */
+    fun recordAutoProPromoShown(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val today = proPromoTodayKey()
+        val next = ProPromoDailyCap.nextCount(
+            today,
+            prefs.getString(KEY_PRO_PROMO_DAY, null),
+            prefs.getInt(KEY_PRO_PROMO_DAY_COUNT, 0),
+        )
+        prefs.edit().putString(KEY_PRO_PROMO_DAY, today).putInt(KEY_PRO_PROMO_DAY_COUNT, next).apply()
+    }
+
     fun loadDownloadedMediaCache(context: Context) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val json = prefs.getString(KEY_DOWNLOADED_MEDIA, null) ?: return

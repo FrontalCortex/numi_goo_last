@@ -3683,6 +3683,8 @@ class MainActivity : AppCompatActivity() {
         if (!isProTrialPromoEligible()) return
         val nextCount = GlobalValues.peekAskQuestionPromoLessonReturnCount(this) + 1
         if (nextCount < askQuestionPromoThreshold) return
+        // Günlük sınır dolduysa haritayı boşuna kilitleme; sayaç maybeShow'da sıfırlanacak.
+        if (!AskQuestionPromoDebug.forceShow && !GlobalValues.canShowAutoProPromoToday(this)) return
 
         askQuestionPromoPendingLock = true
         logMapTouchDiag("askQuestionPromo", "LOCK", "caller=$caller nextCount=$nextCount")
@@ -3731,6 +3733,14 @@ class MainActivity : AppCompatActivity() {
             releaseAskQuestionPromoLock("belowThreshold:$caller")
             return
         }
+        // Günlük sınır (en çok 3 otomatik gösterim): doluysa gösterilmiş gibi sayacı sıfırla ki
+        // bir sonraki deneme 3 dönüş sonra olsun; her dönüşte yeniden denemesin.
+        if (!AskQuestionPromoDebug.forceShow && !GlobalValues.canShowAutoProPromoToday(this)) {
+            GlobalValues.resetAskQuestionPromoLessonReturnCount(this)
+            logMapTouchDiag("askQuestionPromo", "DAILY_CAP", "caller=$caller count=$count")
+            releaseAskQuestionPromoLock("dailyCap:$caller")
+            return
+        }
         tryShowAskQuestionPromo(caller, count, attempt = 0)
     }
 
@@ -3765,6 +3775,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         GlobalValues.resetAskQuestionPromoLessonReturnCount(this)
+        GlobalValues.recordAutoProPromoShown(this)
         logMapTouchDiag("askQuestionPromo", "SHOW", "caller=$caller count=$count attempt=$attempt")
         SobiProTrialFragment
             .newInstance(AnalyticsLogger.PROMO_TRIGGER_SOBI_AUTO)
