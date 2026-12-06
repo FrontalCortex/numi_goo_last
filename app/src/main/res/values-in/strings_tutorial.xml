@@ -47,12 +47,8 @@
     <string name="tutorial3_102">Untuk menunjukkan 10, kita pakai 1 manik satu di kolom puluhan.</string>
     <string name="tutorial3_103">Untuk menunjukkan 20, kita pakai 2 manik satu.</string>
     <string name="tutorial3_104">Ini angka 30.</string>
-    <string name="tutorial3_105">Ini angka 40,</string>
-    <string name="tutorial3_106">dan untuk menunjukkan 50, kita pakai manik lima di atas.</string>
-    <string name="tutorial3_107">Ini angka 60.</string>
-    <string name="tutorial3_108">Ini angka 70,</string>
-    <string name="tutorial3_109">ini angka 80,</string>
-    <string name="tutorial3_110">dan ini angka 90.</string>
+    <string name="tutorial3_106">Dan untuk menunjukkan 50, kita pakai manik lima di atas.</string>
+    <string name="tutorial3_108">Dan ini angka 70.</string>
     <string name="tutorial_ipucu_006">Pakai manik di kolom ke-2 dari kanan. Tambahkan 1 manik lima dan 2 manik satu.</string>
     <string name="tutorial3_111">Tulis angka ini, lalu ketuk tombol \'Periksa\'.</string>
     <string name="tutorial3_112">Saat menulis angka yang lebih dari satu digit, selalu mulai dari nilai tempat terbesar.</string>

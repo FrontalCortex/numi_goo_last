@@ -127,6 +127,9 @@ object AnalyticsLogger {
     private const val EV_STREAK_FREEZE_USED = "streak_freeze_used"
     private const val EV_STREAK_FREEZE_OFFER = "streak_freeze_offer_shown"
     private const val EV_STREAK_REWARD_CLAIMED = "streak_reward_claimed"
+    private const val EV_BEAD_WON = "bead_won"
+    private const val EV_BEAD_WON_CLOSED = "bead_won_closed"
+    private const val EV_BEAD_EQUIPPED = "bead_equipped"
     private const val EV_AVATAR_PART_CHANGED = "avatar_part_changed"
     private const val EV_AVATAR_SAVED = "avatar_saved"
     private const val EV_DEVICE_CLOCK_SKEW = "device_clock_skew"
@@ -2079,6 +2082,57 @@ object AnalyticsLogger {
             param(P_OUTCOME, sanitize(rewardType))
             param(P_STREAK_DAYS, days.toLong())
             param(P_REWARD_AMOUNT, amount.toLong())
+        }
+    }
+
+    // ── Sandıktan boncuk ([NewChestFragment] → [AbacusCustomizationFragment]) ──
+    // Sandıklar artık boncuk da veriyor (sunucu `rewardBead`). Soru: boncuk kazanan çocuk
+    // abaküsünü süslemeye gidiyor mu, gidip gerçekten takıyor mu? Huni:
+    // bead_won → bead_won_closed[outcome=customize] → bead_equipped.
+    // GA4 boyut kotası dolu: yalnız ZATEN kayıtlı parametreler. Boncuk kimliği gold_spent'in
+    // `spend_item`'ında ("bead_<TÜR>") taşınıyor; `item_id` Firebase'in ürün kapsamlı
+    // parametresi olduğu için kullanılmıyor (bkz. [P_SPEND_ITEM]).
+
+    /** [logBeadWonClosed] çıkış yolları (`outcome`). */
+    const val BEAD_WON_CLOSE_CUSTOMIZE = "customize"
+    const val BEAD_WON_CLOSE_OK = "ok"
+
+    /**
+     * Sandık sonucunda boncuk vardı. Sunucu sonucu geldiği an yazılır (boncuk o anda haveBead'e
+     * yazıldı); çocuk sandığı açmadan çıksa bile boncuk onundur, sayılması doğru.
+     *
+     * @param beadType [com.example.app.abacus.AbacusPreferences.BeadType] adı (`bead_` öneki burada eklenir).
+     * @param chestSource `CHEST_SOURCE_*`.
+     * @param finalRarity Sandığın son nadirliği (chest_open_start ile aynı `rarity_final`).
+     * @param count Verilen boncuk adedi (`amount` metriği).
+     */
+    fun logBeadWon(beadType: String, chestSource: String, finalRarity: String, count: Int) = safe { fa ->
+        fa.logEvent(EV_BEAD_WON) {
+            param(P_SPEND_ITEM, sanitize("bead_$beadType"))
+            param(P_CHEST_SOURCE, sanitize(chestSource))
+            param(P_RARITY_FINAL, sanitize(finalRarity))
+            param(P_AMOUNT, count.toLong())
+        }
+    }
+
+    /** Boncuk kahramanı ekranı kapandı; `outcome` = [BEAD_WON_CLOSE_CUSTOMIZE] / [BEAD_WON_CLOSE_OK]. */
+    fun logBeadWonClosed(beadType: String, chestSource: String, outcome: String) = safe { fa ->
+        fa.logEvent(EV_BEAD_WON_CLOSED) {
+            param(P_SPEND_ITEM, sanitize("bead_$beadType"))
+            param(P_CHEST_SOURCE, sanitize(chestSource))
+            param(P_OUTCOME, sanitize(outcome))
+        }
+    }
+
+    /**
+     * Boncuk abaküse takıldı (yerleştirme paneli kapanırken, en az bir yuvaya konduysa).
+     * Her yuva dokunuşu ayrı olay olsaydı tek oturum 25 olay yazabilirdi; panel başına bir olay,
+     * kaç yuvaya konduğu `amount`'ta.
+     */
+    fun logBeadEquipped(beadType: String, slots: Int) = safe { fa ->
+        fa.logEvent(EV_BEAD_EQUIPPED) {
+            param(P_SPEND_ITEM, sanitize("bead_$beadType"))
+            param(P_AMOUNT, slots.toLong())
         }
     }
 

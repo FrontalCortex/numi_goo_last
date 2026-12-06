@@ -50,12 +50,8 @@
     <string name="tutorial3_102">لكتابة 10 نستخدم خرزة واحدة من خرزات الواحد في خانة العشرات.</string>
     <string name="tutorial3_103">ولكتابة 20 نستخدم خرزتين من خرزات الواحد.</string>
     <string name="tutorial3_104">هكذا نمثّل 30.</string>
-    <string name="tutorial3_105">وهكذا 40،</string>
     <string name="tutorial3_106">أما لكتابة 50 فنستخدم خرزة الخمسة في الأعلى.</string>
-    <string name="tutorial3_107">هكذا نمثّل 60.</string>
-    <string name="tutorial3_108">وهكذا 70،</string>
-    <string name="tutorial3_109">وهكذا 80،</string>
-    <string name="tutorial3_110">أما 90 فنمثّله هكذا.</string>
+    <string name="tutorial3_108">وهكذا 70.</string>
     <string name="tutorial_ipucu_006">استخدم خرزات العمود الثاني من اليمين. أضِف خرزة الخمسة وخرزتين من خرزات الواحد.</string>
     <string name="tutorial3_111">اكتب هذا العدد، واضغط زر «تحقّق».</string>
     <string name="tutorial3_112">عند كتابة عدد من أكثر من خانة، نبدأ دائمًا من الخانة الكبرى.</string>

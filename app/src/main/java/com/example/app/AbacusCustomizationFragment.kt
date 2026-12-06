@@ -820,6 +820,9 @@ class AbacusCustomizationFragment : Fragment() {
             }
         }
 
+        // Bu panelde kaç yuvaya takıldı; kapanışta tek bead_equipped olayı (yuva başına değil).
+        var placedThisSession = 0
+
         fun placeBead(rod: Int, isTop: Boolean, beadIndex: Int = 0) {
             val oldType = AbacusPreferences.getBeadTypeForSlot(ctx, rod, isTop, beadIndex)
             // Ignore if placing same bead type
@@ -842,6 +845,7 @@ class AbacusCustomizationFragment : Fragment() {
             
             // Just save placement locally. Firestore count remains the total purchased.
             AbacusPreferences.setBeadTypeForSlot(ctx, rod, isTop, beadIndex, beadType)
+            placedThisSession++
             refreshUI()
             scheduleBeadRefresh(debounce = false)
             scheduleFirestoreSync()
@@ -860,7 +864,10 @@ class AbacusCustomizationFragment : Fragment() {
         }
 
         refreshUI()
-        dialog.setOnDismissListener { isDialogShowing = false }
+        dialog.setOnDismissListener {
+            isDialogShowing = false
+            if (placedThisSession > 0) AnalyticsLogger.logBeadEquipped(beadType.name, placedThisSession)
+        }
         dialog.show()
     }
 

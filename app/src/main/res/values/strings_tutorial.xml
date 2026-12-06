@@ -53,12 +53,8 @@
     <string name="tutorial3_102">10 yazmak için onlar basamağındaki boncuklardan 1 adet birlik boncuk kullanılır.</string>
     <string name="tutorial3_103">20 yazmak için 2 adet birlik boncuk kullanılır.</string>
     <string name="tutorial3_104">30 böyle gösterilir.</string>
-    <string name="tutorial3_105">40 böyle,</string>
     <string name="tutorial3_106">50 yazmak istediğimizde ise yukarıdaki beşlik boncuk kullanılır.</string>
-    <string name="tutorial3_107">60 böyle gösterilir.</string>
-    <string name="tutorial3_108">70 böyle,</string>
-    <string name="tutorial3_109">80 böyle,</string>
-    <string name="tutorial3_110">90 ise böyle gösterilir.</string>
+    <string name="tutorial3_108">70 böyle.</string>
     <string name="tutorial_ipucu_006">Sağdan 2. sütundaki boncukları kullan. 1 adet beşlik 2 adet birlik boncuk ekle.</string>
     <string name="tutorial3_111">Bu sayıyı yazıp \'Kontrol Et\' butonuna tıkla.</string>
     <string name="tutorial3_112">Birden fazla basamaklı sayılar yazılırken her zaman en büyük basamaktan başlanır.</string>

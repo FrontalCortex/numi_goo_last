@@ -2416,22 +2416,17 @@ class TutorialFragment : Fragment() {
                 useTypewriterEffect = true,
                 typewriterSpeed = 40L,
             ),
-            TutorialStep(
-                getString(R.string.tutorial3_105),
-                animation = listOf(
-                    BeadAnimation(this, "rod3_bead_bottom4", 1)
-                ),
-                soundResource = R.raw.tutorial3_105,
-                useTypewriterEffect = true,
-                typewriterSpeed = 40L,
-            ),
+            // 40, 60, 80 ve 90 tek tek gösterilmiyor (Aralık 2026): onluklar tek tek sayılınca
+            // ders uzuyordu. 30 → 50 (beşlik boncuk) → 70 yeterli. BeadAnimation göreli hareket
+            // ettiği (margin += mesafe) için her adım yalnızca o an yukarıda olan boncukları
+            // indirir; aşağıdaki boncuğu "indirmek" onu çubuktan taşırır. Geri tuşu da bu
+            // listeyi tersine oynattığından adımlar birbirinin tam tersi olmalı.
             TutorialStep(
                 getString(R.string.tutorial3_106),
                 animation = listOf(
                     BeadAnimation(this, "rod3_bead_bottom1", 2),
                     BeadAnimation(this, "rod3_bead_bottom2", 2),
                     BeadAnimation(this, "rod3_bead_bottom3", 2),
-                    BeadAnimation(this, "rod3_bead_bottom4", 2),
                     BeadAnimation(this, "rod3_bead_top", 3)
                 ),
                 soundResource = R.raw.tutorial3_106,
@@ -2439,38 +2434,12 @@ class TutorialFragment : Fragment() {
                 typewriterSpeed = 40L,
             ),
             TutorialStep(
-                getString(R.string.tutorial3_107),
-                animation = listOf(
-                    BeadAnimation(this, "rod3_bead_bottom1", 1)
-                ),
-                soundResource = R.raw.tutorial3_107,
-                useTypewriterEffect = true,
-                typewriterSpeed = 40L,
-            ),
-            TutorialStep(
                 getString(R.string.tutorial3_108),
                 animation = listOf(
+                    BeadAnimation(this, "rod3_bead_bottom1", 1),
                     BeadAnimation(this, "rod3_bead_bottom2", 1)
                 ),
                 soundResource = R.raw.tutorial3_108,
-                useTypewriterEffect = true,
-                typewriterSpeed = 40L,
-            ),
-            TutorialStep(
-                getString(R.string.tutorial3_109),
-                animation = listOf(
-                    BeadAnimation(this, "rod3_bead_bottom3", 1)
-                ),
-                soundResource = R.raw.tutorial3_109,
-                useTypewriterEffect = true,
-                typewriterSpeed = 40L,
-            ),
-            TutorialStep(
-                getString(R.string.tutorial3_110),
-                animation = listOf(
-                    BeadAnimation(this, "rod3_bead_bottom4", 1)
-                ),
-                soundResource = R.raw.tutorial3_110,
                 useTypewriterEffect = true,
                 typewriterSpeed = 40L,
             ),
@@ -2479,8 +2448,6 @@ class TutorialFragment : Fragment() {
                 animation = listOf(
                     BeadAnimation(this, "rod3_bead_bottom1", 2),
                     BeadAnimation(this, "rod3_bead_bottom2", 2),
-                    BeadAnimation(this, "rod3_bead_bottom3", 2),
-                    BeadAnimation(this, "rod3_bead_bottom4", 2),
                     BeadAnimation(this, "rod3_bead_top", 4)
                 ),
                 soundResource = R.raw.tutorial1_108,

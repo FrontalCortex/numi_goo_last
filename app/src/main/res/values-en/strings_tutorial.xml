@@ -40,12 +40,8 @@
     <string name="tutorial3_102">To show 10, we use 1 one-bead in the tens place.</string>
     <string name="tutorial3_103">To show 20, we use 2 one-beads.</string>
     <string name="tutorial3_104">This is 30.</string>
-    <string name="tutorial3_105">This is 40,</string>
-    <string name="tutorial3_106">and when we want to show 50, we use the five-bead at the top.</string>
-    <string name="tutorial3_107">This is 60.</string>
-    <string name="tutorial3_108">This is 70,</string>
-    <string name="tutorial3_109">this is 80,</string>
-    <string name="tutorial3_110">and this is 90.</string>
+    <string name="tutorial3_106">And when we want to show 50, we use the five-bead at the top.</string>
+    <string name="tutorial3_108">And this is 70.</string>
     <string name="tutorial_ipucu_006">Use the beads in the 2nd column from the right. Add 1 five-bead and 2 one-beads.</string>
     <string name="tutorial3_111">Enter this number and tap the \'Check\' button.</string>
     <string name="tutorial3_112">When writing numbers with more than one digit, always start from the largest place.</string>

@@ -309,6 +309,15 @@ class NewChestFragment : Fragment() {
                 finalRarity = outcome.finalRarity,
                 chestSource = chestSource,
             )
+            // Boncuk sunucuda bu an haveBead'e yazıldı; çocuk sandığı açmadan çıksa da kazandı.
+            if (outcome.rewardBead.isNotEmpty()) {
+                AnalyticsLogger.logBeadWon(
+                    beadType = outcome.rewardBead,
+                    chestSource = chestSource,
+                    finalRarity = outcome.finalRarity,
+                    count = outcome.rewardBeadCount.coerceAtLeast(1),
+                )
+            }
         }
 
         fun handleFailure(message: String) {
@@ -786,6 +795,7 @@ class NewChestFragment : Fragment() {
             if (!canClose) return@setOnClickListener
             canClose = false
             tapCount = 5
+            AnalyticsLogger.logBeadWonClosed(bead.name, chestSource, AnalyticsLogger.BEAD_WON_CLOSE_CUSTOMIZE)
             val main = activity as? MainActivity
             closeFragment()
             // Sandık kapanıp alttaki akış (ders sonu kuyruğu vb.) bitince özelleştirme açılıyor.
@@ -796,6 +806,7 @@ class NewChestFragment : Fragment() {
             if (!canClose) return@setOnClickListener
             canClose = false
             tapCount = 5
+            AnalyticsLogger.logBeadWonClosed(bead.name, chestSource, AnalyticsLogger.BEAD_WON_CLOSE_OK)
             closeFragment()
         }
 
