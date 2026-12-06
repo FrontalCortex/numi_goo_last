@@ -63,16 +63,22 @@ class AdManager(private val context: Context) {
      * ## Neden yalnızca ilk hata olaya yazılıyor
      * Her denemenin hatası `ad_load_failed_*` olarak sayılsaydı, ön yüklemenin şişirdiği oranı
      * bu kez yeniden denemeler şişirirdi. Olay "bu yükleme zinciri başarısız başladı" demek.
+     * İstisna: kullanıcı reklamı hazır değilken isteyip başlattığı yükleme ([userInitiated]).
+     * O hata zincirin ortasında da olsa yazılıyor (`trigger=user`), çünkü ölçmek istediğimiz
+     * tam olarak "çocuk bekliyordu ve reklam gelmedi"; ön yükleme hatası (`trigger=preload`)
+     * ise sonraki deneme tutarsa kullanıcıya hiç görünmüyor.
      */
     private inner class LoadRetry(private val adType: String, private val load: () -> Unit) {
         var isLoading = false
         private var attempt = 0
+        private var userInitiated = false
         private val retryRunnable = Runnable { load() }
 
         /** Yükleme başlamadan çağrılır; bekleyen bir deneme varsa yerini alır. */
-        fun onLoadStarted() {
+        fun onLoadStarted(userInitiated: Boolean = false) {
             handler.removeCallbacks(retryRunnable)
             isLoading = true
+            this.userInitiated = userInitiated
         }
 
         fun onLoaded() {
@@ -82,7 +88,13 @@ class AdManager(private val context: Context) {
 
         fun onFailed(errorCode: Int) {
             isLoading = false
-            if (attempt == 0) AnalyticsLogger.logAdLoadFailed(adType, errorCode)
+            if (attempt == 0 || userInitiated) {
+                AnalyticsLogger.logAdLoadFailed(
+                    adType,
+                    errorCode,
+                    if (userInitiated) AnalyticsLogger.AD_LOAD_TRIGGER_USER else AnalyticsLogger.AD_LOAD_TRIGGER_PRELOAD,
+                )
+            }
             if (!isRetryable(errorCode) || attempt >= RETRY_DELAYS_MS.size) {
                 attempt = 0
                 return
@@ -192,11 +204,15 @@ class AdManager(private val context: Context) {
         }
     }
 
-    fun preloadAd() {
+    /**
+     * @param userInitiated true: kullanıcı reklamı istedi, hazır değildi (bkz. [LoadRetry]);
+     *   yalnızca ölçümü etkiler, yükleme aynı.
+     */
+    fun preloadAd(userInitiated: Boolean = false) {
         if (rewardedAd != null || rewardedRetry.isLoading) {
             return // Already loaded / loading
         }
-        rewardedRetry.onLoadStarted()
+        rewardedRetry.onLoadStarted(userInitiated)
         val adRequest = AdRequest.Builder().build()
         RewardedAd.load(context, adUnitId, adRequest, object : RewardedAdLoadCallback() {
             override fun onAdFailedToLoad(adError: LoadAdError) {
@@ -225,18 +241,25 @@ class AdManager(private val context: Context) {
      * nonce sunucuya openChest(adNonce = ...) olarak iletilmelidir.
      *
      * Oturum yoksa odul hicbir hesaba yazilamayacagi icin reklam gosterilmez.
+     *
+     * @param onResult Dokunuşun sonucu, bir kez: `REWARDED_RESULT_*`. Yalnızca ölçüm için
+     *   (`rewarded_ad_tap`); akışı değiştirmez. Uygulama reklam sırasında öldürülürse gelmez.
      */
     fun showRewardedAd(
         activity: Activity,
         showAdSkipAfter: Boolean = true,
+        onResult: (result: String) -> Unit = {},
         onRewarded: (adNonce: String) -> Unit,
     ) {
         val uid = FirebaseAuth.getInstance().currentUser?.uid
         if (uid == null) {
             Log.w(TAG, "Oturum acik degil; odullu reklam gosterilmiyor.")
             Toast.makeText(context, appString(R.string.ui_odul_icin_giris_yapmalisiniz), Toast.LENGTH_SHORT).show()
+            onResult(REWARDED_RESULT_NO_LOGIN)
             return
         }
+        // Ödül geri çağrısı kapanıştan ÖNCE geliyor; kapanışta "sonuna kadar izledi mi" buna bakılıyor.
+        var earned = false
         // custom_data = "<uid>:<nonce>" - AdMob bunu imzali callback ile geri gonderir.
         val nonce = UUID.randomUUID().toString()
         rewardedAd?.setServerSideVerificationOptions(
@@ -251,7 +274,8 @@ class AdManager(private val context: Context) {
                     Log.d(TAG, "Ad was dismissed.")
                     rewardedAd = null
                     preloadAd() // Preload the next ad
-                    
+                    onResult(if (earned) REWARDED_RESULT_REWARDED else REWARDED_RESULT_CLOSED_EARLY)
+
                     // Ödüllü reklam da aynı sayaca giriyor: kullanıcı açısından ikisi de
                     // "izlediğim reklam". Burada hiç sayaç yoktu, yani showAdSkipAfter true
                     // verildiğinde panel her ödüllü reklamdan sonra çıkardı.
@@ -271,6 +295,7 @@ class AdManager(private val context: Context) {
                     AnalyticsLogger.logAdShowFailed(AnalyticsLogger.AD_TYPE_REWARDED)
                     rewardedAd = null
                     preloadAd() // Try to reload if it failed to show
+                    onResult(REWARDED_RESULT_FAILED)
                 }
 
                 override fun onAdShowedFullScreenContent() {
@@ -284,6 +309,7 @@ class AdManager(private val context: Context) {
             rewardedAd?.show(activity) { rewardItem ->
                 // Reward the user
                 Log.d(TAG, "User earned the reward: ${rewardItem.amount} ${rewardItem.type}")
+                earned = true
                 onRewarded(nonce)
             }
         } else {
@@ -291,7 +317,10 @@ class AdManager(private val context: Context) {
             // Çocuk canını/sandığını alamadı; ekranda "Reklam henüz yüklenmedi" yazısını görüyor.
             AnalyticsLogger.logAdNotReady(AnalyticsLogger.AD_TYPE_REWARDED)
             Toast.makeText(context, appString(R.string.ui_reklam_henuz_yuklenmedi_lutfen_bekleyin), Toast.LENGTH_SHORT).show()
-            preloadAd() // Attempt to load it again
+            // İstek zaten yoldaysa sorun yavaş dolgu; hiç istek yoksa ön yükleme zinciri pes etmiş
+            // ya da geri sayımda. İkisinin çaresi farklı, bu yüzden ayrı sonuç.
+            onResult(if (rewardedRetry.isLoading) REWARDED_RESULT_NOT_READY_LOADING else REWARDED_RESULT_NOT_READY)
+            preloadAd(userInitiated = true) // Attempt to load it again
         }
     }
 
@@ -322,6 +351,20 @@ class AdManager(private val context: Context) {
          * Yalnızca geçiş reklamı için var. Ödüllü reklamda kullanılamaz — sebebi [adUnitId].
          */
         private const val TEST_INTERSTITIAL_AD_UNIT = "ca-app-pub-3940256099942544/1033173712"
+
+        // ── Ödüllü reklam dokunuşunun sonucu ([showRewardedAd] onResult → `rewarded_ad_tap`) ──
+        /** Reklam sonuna kadar izlendi, ödül geri çağrısı geldi. */
+        const val REWARDED_RESULT_REWARDED = "rewarded"
+        /** Reklam açıldı ama ödülden önce kapatıldı. */
+        const val REWARDED_RESULT_CLOSED_EARLY = "closed_early"
+        /** Reklam yüklüydü ama gösterilemedi (`ad_show_failed`). */
+        const val REWARDED_RESULT_FAILED = "failed"
+        /** Reklam yok, yükleme de sürmüyordu (`ad_not_ready`). */
+        const val REWARDED_RESULT_NOT_READY = "not_ready"
+        /** Reklam yok, bir yükleme yolda (`ad_not_ready`). */
+        const val REWARDED_RESULT_NOT_READY_LOADING = "not_ready_loading"
+        /** Oturum yok; reklam hiç istenmedi. */
+        const val REWARDED_RESULT_NO_LOGIN = "no_login"
 
         /** Başarısız yüklemeden sonraki yeniden deneme beklemeleri; bkz. [LoadRetry]. */
         private val RETRY_DELAYS_MS = longArrayOf(30_000L, 60_000L, 120_000L, 240_000L)

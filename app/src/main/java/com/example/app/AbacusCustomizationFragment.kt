@@ -133,7 +133,7 @@ class AbacusCustomizationFragment : Fragment() {
         keyText = v.findViewById(R.id.shopKeyText)
         
         val openShop = View.OnClickListener {
-            (requireActivity() as? MainActivity)?.openShopFragment()
+            (requireActivity() as? MainActivity)?.openShopFragment(entrySource = ShopFunnel.ENTRY_CUSTOMIZATION)
         }
         v.findViewById<View>(R.id.currencyContainer)?.setOnClickListener(openShop)
         v.findViewById<View>(R.id.shopKeyContainer)?.setOnClickListener(openShop)

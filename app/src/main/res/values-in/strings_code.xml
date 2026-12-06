@@ -876,4 +876,19 @@
     <string name="ui_lig_yukseldin_x">Kamu naik ke %1$s!</string>
     <string name="ui_lig_siralama_yukseldi">Peringkatmu naik!</string>
     <string name="ui_ustalik_tanitim_balonu">Penguasaan terbuka! Jawab soal, kumpulkan piala, naik liga 🏆</string>
+    <!-- Pemberitahuan Pro hadiah berakhir (GiftProExpiryNotice.kt) -->
+    <string name="ui_hediye_pro_bitiyor_baslik">Pro hadiahmu akan berakhir ⏳</string>
+    <string name="ui_hediye_pro_bugun_bitiyor">Pro hadiahmu berakhir hari ini.</string>
+    <string name="ui_hediye_pro_yarin_bitiyor">Pro hadiahmu berakhir besok.</string>
+    <plurals name="ui_hediye_pro_x_gun_sonra_bitiyor">
+        <item quantity="other">Pro hadiahmu berakhir dalam %1$s hari.</item>
+    </plurals>
+    <string name="ui_hediye_pro_sonra_can">Setelah itu, energimu terbatas: 5 energi. Energi terisi lagi seiring waktu, dan kamu juga bisa menonton iklan di toko untuk mendapatkan energi.</string>
+    <string name="ui_hediye_pro_bitti_baslik">Pro hadiahmu sudah berakhir</string>
+    <string name="ui_hediye_pro_bitti_can">Sekarang kamu punya 5 energi. Energi terisi lagi seiring waktu, dan kamu juga bisa menonton iklan di toko untuk mendapatkan energi.</string>
+    <string name="ui_hediye_pro_veli_notu">Untuk orang tua: Pro bisa dilanjutkan dari toko.</string>
+    <string name="ui_hediye_pro_tamam">Oke</string>
+    <!-- Pembeku streak pertama gratis (ShopFragment) -->
+    <string name="ui_ucretsiz_seri_dondurma">Gratis</string>
+    <string name="ui_ilk_seri_dondurma_ucretsiz">Pembeku streak pertamamu gratis! Kalau satu hari kamu tidak belajar, streak-mu tidak putus.</string>
 </resources>

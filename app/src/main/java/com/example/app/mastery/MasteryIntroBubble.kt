@@ -51,6 +51,12 @@ object MasteryIntroBubble {
     /** Bir ünitede tur tamamlandığı görüldü (bir kez görülünce tekrar taranmaz). */
     private var roundSeen = false
 
+    /**
+     * Balon az önce göründü ve madalyon parlıyor (ilk [GLOW_MS]). MainActivity hediye Pro uyarısı bu
+     * kısa anı bekliyor; balon görünmeden bekliyorsa uyarı açılır, balon onun arkasında sayılmaz ([mapCovered]).
+     */
+    val isGlowing: Boolean get() = bubble != null && glow?.isRunning == true
+
     /** Bulut cevabı beklenen ünite: cevap gelince satırı yeniden çizilsin ([MasteryProgressRepository.onChecked]). */
     var waitingFor: MasteryUnit? = null
         private set
@@ -166,6 +172,8 @@ object MasteryIntroBubble {
         while (ctx is android.content.ContextWrapper && ctx !is com.example.app.MainActivity) ctx = ctx.baseContext
         val main = ctx as? com.example.app.MainActivity ?: return false
         if (main.marathonGuideMapBlockReason() != null) return true
+        // Hediye Pro bitiş uyarısı açıkken balon onun arkasında sayılmasın; kapanınca kuyruk dürtülüyor.
+        if (main.isGiftProNoticeShowing()) return true
         val coordinator = main.findViewById<ViewGroup>(R.id.coordinator_layout) ?: return false
         return coordinator.findViewWithTag<View>(com.example.app.LessonPanel.TAG) != null
     }

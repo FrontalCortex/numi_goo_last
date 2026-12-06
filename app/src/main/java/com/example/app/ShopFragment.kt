@@ -63,6 +63,59 @@ class ShopFragment : Fragment() {
     /** Ders/öğretici gibi üst katmandaki bir ekranın üstüne mi açıldı (bkz. MainActivity.openShopFragment). */
     private val isOverTopLayer: Boolean get() = id == R.id.shopOverlayContainer
 
+    // ── Mağaza hunisi ölçümü ([ShopFunnel]) ─────────────────────────────────
+    /** Mağazayı ne açtı; açılış, kapanış ve reklam dokunuşu olaylarında aynı değer. */
+    private val entrySource: String
+        get() = arguments?.getString(ARG_ENTRY_SOURCE) ?: ShopFunnel.ENTRY_OTHER
+
+    /**
+     * Bu ziyaretin şimdiye kadarki sonucu. Döndürmede ve süreç yeniden kurulmasında
+     * [onSaveInstanceState] ile taşınıyor; yoksa reklam izleyip ekranı döndüren "none" sayılırdı.
+     */
+    private var visitOutcome = ShopFunnel.OUTCOME_NONE
+
+    /** Açılış anı (duvar saati); süreç ölüp mağaza geri kurulduğunda Bundle'dan geri geliyor. */
+    private var openedAtMs = 0L
+
+    private fun recordOutcome(outcome: String) {
+        visitOutcome = ShopFunnel.mergeOutcome(visitOutcome, outcome)
+    }
+
+    /** Ödüllü reklam dokunuşunun sonucunu mağazanın giriş kaynağıyla birlikte yazar. */
+    private fun logAdTap(placement: String): (String) -> Unit = { result ->
+        AnalyticsLogger.logRewardedAdTap(result, entrySource, placement)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) {
+            openedAtMs = System.currentTimeMillis()
+            AnalyticsLogger.logShopOpened(entrySource)
+        } else {
+            openedAtMs = savedInstanceState.getLong(STATE_OPENED_AT, System.currentTimeMillis())
+            visitOutcome = savedInstanceState.getString(STATE_OUTCOME) ?: ShopFunnel.OUTCOME_NONE
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putLong(STATE_OPENED_AT, openedAtMs)
+        outState.putString(STATE_OUTCOME, visitOutcome)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        // Döndürmede fragment yok edilip yeniden kuruluyor; bu bir kapanış değil.
+        if (activity?.isChangingConfigurations == true) return
+        val dwellMs = (System.currentTimeMillis() - openedAtMs).coerceAtLeast(0L)
+        AnalyticsLogger.logShopClosed(
+            entry = entrySource,
+            outcome = visitOutcome,
+            dwellBucket = ShopFunnel.dwellBucket(dwellMs),
+            dwellMs = dwellMs,
+        )
+    }
+
     // Timer properties for energy section
     private val handler = Handler(Looper.getMainLooper())
     private var updateRunnable: Runnable? = null
@@ -109,6 +162,7 @@ class ShopFragment : Fragment() {
         // (shopSuperCard ile aynı davranış). Kullanıcı neyi satın aldığını görmeden ödeme
         // akışına girmemeli.
         v.findViewById<View>(R.id.shopProCard).setOnClickListener {
+            recordOutcome(ShopFunnel.OUTCOME_PRO_TAP)
             ProDiffirentFragment
                 .newInstance(AnalyticsLogger.PRO_ENTRY_SHOP)
                 .show(requireActivity().supportFragmentManager, "ProDiffirent")
@@ -119,6 +173,7 @@ class ShopFragment : Fragment() {
 
         // --- SUPER CARD ---
         val openProPlans = View.OnClickListener {
+            recordOutcome(ShopFunnel.OUTCOME_PRO_TAP)
             ProDiffirentFragment
                 .newInstance(AnalyticsLogger.PRO_ENTRY_SHOP)
                 .show(requireActivity().supportFragmentManager, "ProDiffirent")
@@ -136,7 +191,12 @@ class ShopFragment : Fragment() {
         val watchAdButton = v.findViewById<View>(R.id.shopWatchAdButton)
         watchAdButton.setOnClickListener {
             val mainActivity = activity as? MainActivity ?: return@setOnClickListener
-            mainActivity.adManager.showRewardedAd(mainActivity, showAdSkipAfter = false) { adNonce ->
+            mainActivity.adManager.showRewardedAd(
+                mainActivity,
+                showAdSkipAfter = false,
+                onResult = logAdTap(ShopFunnel.AD_PLACEMENT_CHEST),
+            ) { adNonce ->
+                recordOutcome(ShopFunnel.OUTCOME_AD_CHEST)
                 if (!isAdded) return@showRewardedAd
                 // Sunucu isteğini fragment eklenmeden önce başlat — ilk açılıştaki gecikmeyi gizler.
                 ServerRewards.prefetchChest(NewChestFragment.ChestRarity.COMMON.name, adNonce)
@@ -174,11 +234,18 @@ class ShopFragment : Fragment() {
         val watchAdButton2 = v.findViewById<View>(R.id.shopWatchAdButton2)
         watchAdButton2.setOnClickListener {
             val mainActivity = activity as? MainActivity ?: return@setOnClickListener
-            mainActivity.adManager.showRewardedAd(mainActivity, showAdSkipAfter = false) { adNonce ->
+            mainActivity.adManager.showRewardedAd(
+                mainActivity,
+                showAdSkipAfter = false,
+                onResult = logAdTap(ShopFunnel.AD_PLACEMENT_ENERGY),
+            ) { adNonce ->
                 // Can sunucuda eklenir: reklamın gerçekten izlendiği AdMob SSV ile doğrulanır.
                 ServerEnergy.claimAdEnergy(
                     adNonce = adNonce,
                     onResult = { fullTime ->
+                        // Sonuç ancak can gerçekten geldiğinde: SSV reddi "reklam izledi ama can
+                        // alamadı" demek, rewarded_ad_tap=rewarded ile bu farkı okuyabilelim.
+                        recordOutcome(ShopFunnel.OUTCOME_AD_REFILL)
                         mainActivity.getEnergyManager().adoptServerFullTime(fullTime)
                         AnalyticsLogger.logEnergyRefill(
                             refillSource = AnalyticsLogger.ENERGY_REFILL_AD,
@@ -262,6 +329,7 @@ class ShopFragment : Fragment() {
         ServerEnergy.buyWithKeys(
             onResult = { fullTime, keys ->
                 buyLifeInProgress = false
+                recordOutcome(ShopFunnel.OUTCOME_KEY_REFILL)
                 mainActivity.getEnergyManager().adoptServerFullTime(fullTime)
                 AnalyticsLogger.logEnergyRefill(
                     refillSource = AnalyticsLogger.ENERGY_REFILL_KEYS,
@@ -357,14 +425,16 @@ class ShopFragment : Fragment() {
                 freezeOfferLogged = true
                 AnalyticsLogger.logStreakFreezeOfferShown(
                     canAfford = UserWalletFirestore.getCachedCurrency(ctx) >=
-                        StreakRepository.FREEZE_COST_GOLD,
+                        StreakRepository.freezeCostNow(ctx),
                 )
             }
             desc.text = appString(R.string.ui_serini_1_gun_boyunca_korur_serin)
             DepthButtons.style(button, Color.parseColor("#37474F"), 8f)
             button.isEnabled = true
-            icon.visibility = View.VISIBLE
-            text.text = StreakRepository.FREEZE_COST_GOLD.toString()
+            // İlk dondurma ücretsiz: altın simgesi yok, "Ücretsiz" yazıyor.
+            val free = StreakRepository.isFirstFreezeFree(ctx)
+            icon.visibility = if (free) View.GONE else View.VISIBLE
+            text.text = if (free) appString(R.string.ui_ucretsiz_seri_dondurma) else StreakRepository.FREEZE_COST_GOLD.toString()
             text.setTextColor(Color.parseColor("#FFFFFF"))
             button.isClickable = true
         }
@@ -373,7 +443,7 @@ class ShopFragment : Fragment() {
     /**
      * Seri dondurma için onay penceresi; onaylanırsa [buyStreakFreeze].
      *
-     * Can alımında onay yok çünkü bedeli 1 anahtar. Bu ise 4000 altın — bir çocuğun günlerce
+     * Can alımında onay yok çünkü bedeli 1 anahtar. Bu ise 1000 altın (ilki ücretsiz) — bir çocuğun
      * biriktirdiği miktar — ve geri alınamıyor; kaydırırken yanlışlıkla dokunmak yeterli
      * olmamalı. Pencere seri ekranındakiyle aynı ([StreakFragment] hedef seçimi), yeni bir
      * görsel dil eklenmiyor.
@@ -383,7 +453,8 @@ class ShopFragment : Fragment() {
         val ctx = context ?: return
         if (StreakRepository.freezesHeld(ctx) > 0) return
 
-        val cost = StreakRepository.FREEZE_COST_GOLD
+        val cost = StreakRepository.freezeCostNow(ctx)
+        val free = cost == 0
         val gold = currencyText?.text?.toString()?.toIntOrNull()
             ?: UserWalletFirestore.getCachedCurrency(ctx)
         if (gold < cost) {
@@ -396,12 +467,16 @@ class ShopFragment : Fragment() {
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
         dialogView.findViewById<TextView>(R.id.streakOptionsTitle).text = appString(R.string.ui_seri_dondurma)
         dialogView.findViewById<TextView>(R.id.streakOptionsSubtitle).text =
-            appString(R.string.ui_bir_gun_calisamazsan_serin_bozulmaz_x, cost)
+            if (free) appString(R.string.ui_ilk_seri_dondurma_ucretsiz)
+            else appString(R.string.ui_bir_gun_calisamazsan_serin_bozulmaz_x, cost)
         StreakViews.buildOptionRows(
             container = dialogView.findViewById(R.id.streakOptionsContainer),
             values = listOf(CONFIRM_BUY, CONFIRM_CANCEL),
             labels = listOf(appString(R.string.ui_satin_al), appString(R.string.ui_vazgec)),
-            trailing = listOf(appString(R.string.ui_x_altin, cost), ""),
+            trailing = listOf(
+                if (free) appString(R.string.ui_ucretsiz_seri_dondurma) else appString(R.string.ui_x_altin, cost),
+                "",
+            ),
             selected = CONFIRM_BUY,
             trailingColor = StreakViews.COLOR_GOLD,
         ) { choice ->
@@ -412,10 +487,10 @@ class ShopFragment : Fragment() {
     }
 
     /**
-     * [StreakRepository.FREEZE_COST_GOLD] altın karşılığında bir seri dondurma alır.
+     * [StreakRepository.FREEZE_COST_GOLD] altın karşılığında (ilki ücretsiz) bir seri dondurma alır.
      *
      * Bakiye iyimser düşülmüyor (can alımındaki gibi): rakam büyük, sunucu reddederse
-     * çocuk 4000 altınının bir an için gittiğini görmüş olur. Yeni bakiye yanıttan yazılıyor.
+     * çocuk altınının bir an için gittiğini görmüş olur. Yeni bakiye yanıttan yazılıyor.
      */
     private fun buyStreakFreeze(buyButton: View) {
         if (buyFreezeInProgress) return
@@ -424,6 +499,7 @@ class ShopFragment : Fragment() {
         val appContext = ctx.applicationContext
         StreakSyncService.buyFreeze(appContext) { success, message, currency ->
             buyFreezeInProgress = false
+            if (success) recordOutcome(ShopFunnel.OUTCOME_STREAK_FREEZE)
             if (!isAdded) return@buyFreeze
             if (success) {
                 currencyText?.text = currency.toString()
@@ -493,6 +569,7 @@ class ShopFragment : Fragment() {
         (activity as? MainActivity)?.billingManager?.let { billing ->
             billing.onPricesReady = { if (isAdded) applyStorePrices() }
             billing.onPurchaseGranted = { productId ->
+                recordOutcome(ShopFunnel.OUTCOME_PURCHASE)
                 if (isAdded) {
                     refreshCurrencyUi()
                     refreshCreditBalance()
@@ -862,6 +939,9 @@ class ShopFragment : Fragment() {
 
         private const val ARG_FOCUS_STREAK_FREEZE = "focus_streak_freeze"
         private const val ARG_FOCUS_SOBI_CREDITS = "focus_sobi_credits"
+        private const val ARG_ENTRY_SOURCE = "entry_source"
+        private const val STATE_OPENED_AT = "shop_opened_at"
+        private const val STATE_OUTCOME = "shop_visit_outcome"
 
         /** Karta kaydırıldığında kartın üstünde bırakılan boşluk; başlık kartın tepesine yapışmasın. */
         private const val FOCUS_TOP_GAP_DP = 16
@@ -875,12 +955,18 @@ class ShopFragment : Fragment() {
          * @param focusStreakFreeze true ise mağaza seri dondurma kartında açılır
          *   (bkz. [focusCard]).
          * @param focusSobiCredits true ise Sobi kredisi paketlerinde açılır.
+         * @param entrySource Mağazayı ne açtı ([ShopFunnel] `ENTRY_*`); yalnızca ölçüm.
          */
-        fun newInstance(focusStreakFreeze: Boolean = false, focusSobiCredits: Boolean = false): ShopFragment =
+        fun newInstance(
+            focusStreakFreeze: Boolean = false,
+            focusSobiCredits: Boolean = false,
+            entrySource: String = ShopFunnel.ENTRY_OTHER,
+        ): ShopFragment =
             ShopFragment().apply {
                 arguments = Bundle().apply {
                     putBoolean(ARG_FOCUS_STREAK_FREEZE, focusStreakFreeze)
                     putBoolean(ARG_FOCUS_SOBI_CREDITS, focusSobiCredits)
+                    putString(ARG_ENTRY_SOURCE, entrySource)
                 }
             }
 

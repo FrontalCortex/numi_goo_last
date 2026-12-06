@@ -90,7 +90,33 @@ object StreakRepository {
      * (`functions/index.js` → `STREAK_FREEZE_COST`). İkisi ayrılırsa kart bir fiyat yazar,
      * cüzdandan başka bir miktar gider — biri değişirse diğeri de değişmeli.
      */
-    const val FREEZE_COST_GOLD = 4000
+    const val FREEZE_COST_GOLD = 1000
+
+    /**
+     * İlk seri dondurma ücretsiz (hesap başına bir kez; sunucuda `streakFreezeFirstIsFree`).
+     * Hak bilgisi `users/{uid}.streakFreezeFreeUsedAt` alanından (yalnız sunucu yazar) cüzdan
+     * dinleyicisi okurken cihaza işleniyor ([rememberFreeFreezeUsed]). Henüz okunmadıysa ücretli
+     * sayılır: "Ücretsiz" deyip altın düşmek, 1000 yazıp bedava vermekten kötü.
+     */
+    fun isFirstFreezeFree(context: Context): Boolean {
+        val uid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: return false
+        return prefs(context)?.getInt(KEY_FREE_FREEZE_PREFIX + uid, FREE_FREEZE_UNKNOWN) == FREE_FREEZE_AVAILABLE
+    }
+
+    /** Şu an alınırsa düşecek altın: ilk dondurmada 0, sonra [FREEZE_COST_GOLD]. Yalnız gösterim/ölçüm. */
+    fun freezeCostNow(context: Context): Int = if (isFirstFreezeFree(context)) 0 else FREEZE_COST_GOLD
+
+    /** Kullanıcı dokümanı okundu: ilk ücretsiz hak kullanılmış mı ([isFirstFreezeFree]). */
+    fun rememberFreeFreezeUsed(context: Context, uid: String, used: Boolean) {
+        prefs(context)?.edit()
+            ?.putInt(KEY_FREE_FREEZE_PREFIX + uid, if (used) FREE_FREEZE_USED else FREE_FREEZE_AVAILABLE)
+            ?.apply()
+    }
+
+    private const val KEY_FREE_FREEZE_PREFIX = "free_freeze_"
+    private const val FREE_FREEZE_UNKNOWN = 0
+    private const val FREE_FREEZE_AVAILABLE = 1
+    private const val FREE_FREEZE_USED = 2
 
     /**
      * [adoptServerState]'e dondurma bilgisi verilmedi.

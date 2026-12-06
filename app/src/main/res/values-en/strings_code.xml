@@ -796,4 +796,20 @@
     <string name="ui_lig_yukseldin_x">You moved up to %1$s!</string>
     <string name="ui_lig_siralama_yukseldi">You moved up the leaderboard!</string>
     <string name="ui_ustalik_tanitim_balonu">Mastery unlocked! Solve, collect cups, climb the league 🏆</string>
+    <!-- Gift Pro expiry notice (GiftProExpiryNotice.kt) -->
+    <string name="ui_hediye_pro_bitiyor_baslik">Your gift Pro is ending ⏳</string>
+    <string name="ui_hediye_pro_bugun_bitiyor">Your gift Pro ends today.</string>
+    <string name="ui_hediye_pro_yarin_bitiyor">Your gift Pro ends tomorrow.</string>
+    <plurals name="ui_hediye_pro_x_gun_sonra_bitiyor">
+        <item quantity="one">Your gift Pro ends in %1$s day.</item>
+        <item quantity="other">Your gift Pro ends in %1$s days.</item>
+    </plurals>
+    <string name="ui_hediye_pro_sonra_can">After that, your energy will be limited to 5. Energy refills over time, and you can also watch an ad in the shop to get more.</string>
+    <string name="ui_hediye_pro_bitti_baslik">Your gift Pro has ended</string>
+    <string name="ui_hediye_pro_bitti_can">You now have 5 energy. Energy refills over time, and you can also watch an ad in the shop to get more.</string>
+    <string name="ui_hediye_pro_veli_notu">For parents: you can continue Pro from the shop.</string>
+    <string name="ui_hediye_pro_tamam">OK</string>
+    <!-- First streak freeze is free (ShopFragment) -->
+    <string name="ui_ucretsiz_seri_dondurma">Free</string>
+    <string name="ui_ilk_seri_dondurma_ucretsiz">Your first streak freeze is free! If you miss a day, your streak won\'t break.</string>
 </resources>

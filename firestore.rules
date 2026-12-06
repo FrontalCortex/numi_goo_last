@@ -132,6 +132,7 @@ service cloud.firestore {
           'giftProUntil', 'giftProSource', // yayın hediyesi → yalnız grantLaunchGiftOnSignup
           'followersCount', 'followingCount',       // yalnız takip trigger'ı (bkz. onFollowerWrite)
           'longestStreak',               // en uzun seri → yalnız submitStreakDay
+          'streakFreezeFreeUsedAt',      // ilk seri dondurma ücretsiz hakkı kullanıldı → yalnız buyStreakFreeze
           'banned', 'restrictedUntil', 'restrictionReason', 'restrictionMessagePreview',
           'restrictionMessageType', 'restrictionMediaUrl', 'restrictionThumbnailUrl',
           'restrictedAt', 'restrictedByUid',
@@ -164,7 +165,7 @@ service cloud.firestore {
              'walletGuard', 'rewardGuard', 'energy_full_time', 'questionCredits', 'sobiCredits', 'teacherApproved', 'admin',
              'plan', 'planExpiresAt', 'planProductId', 'planPurchaseTokenHash',
              'planTrialEndsAt', 'giftProUntil', 'giftProSource',
-             'followersCount', 'followingCount', 'longestStreak',
+             'followersCount', 'followingCount', 'longestStreak', 'streakFreezeFreeUsedAt',
              'banned', 'restrictedUntil', 'restrictionReason', 'restrictionMessagePreview',
              'restrictionMessageType', 'restrictionMediaUrl', 'restrictionThumbnailUrl',
              'restrictedAt', 'restrictedByUid',

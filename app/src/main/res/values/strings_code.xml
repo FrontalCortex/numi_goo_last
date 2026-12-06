@@ -876,4 +876,20 @@
     <string name="ui_lig_yukseldin_x">%1$s\'e yükseldin!</string>
     <string name="ui_lig_siralama_yukseldi">Sıralamada yükseldin!</string>
     <string name="ui_ustalik_tanitim_balonu">Ustalık açıldı! Soruları çöz, kupa topla, ligde yüksel 🏆</string>
+    <!-- Hediye Pro bitiş uyarısı (GiftProExpiryNotice.kt) -->
+    <string name="ui_hediye_pro_bitiyor_baslik">Hediye Pro\'n bitiyor ⏳</string>
+    <string name="ui_hediye_pro_bugun_bitiyor">Hediye Pro\'n bugün bitiyor.</string>
+    <string name="ui_hediye_pro_yarin_bitiyor">Hediye Pro\'n yarın bitiyor.</string>
+    <plurals name="ui_hediye_pro_x_gun_sonra_bitiyor">
+        <item quantity="one">Hediye Pro\'n %1$s gün sonra bitiyor.</item>
+        <item quantity="other">Hediye Pro\'n %1$s gün sonra bitiyor.</item>
+    </plurals>
+    <string name="ui_hediye_pro_sonra_can">Sonra canların sınırlı olacak: 5 can. Canlar zamanla dolar, mağazada reklam izleyerek de can kazanabilirsin.</string>
+    <string name="ui_hediye_pro_bitti_baslik">Hediye Pro\'n bitti</string>
+    <string name="ui_hediye_pro_bitti_can">Artık 5 canın var. Canlar zamanla dolar, mağazada reklam izleyerek de can kazanabilirsin.</string>
+    <string name="ui_hediye_pro_veli_notu">Ebeveynler için: Pro\'ya mağazadan devam edebilirsiniz.</string>
+    <string name="ui_hediye_pro_tamam">Tamam</string>
+    <!-- İlk seri dondurma ücretsiz (ShopFragment) -->
+    <string name="ui_ucretsiz_seri_dondurma">Ücretsiz</string>
+    <string name="ui_ilk_seri_dondurma_ucretsiz">İlk seri dondurman ücretsiz! Bir gün çalışamazsan serin bozulmaz.</string>
 </resources>

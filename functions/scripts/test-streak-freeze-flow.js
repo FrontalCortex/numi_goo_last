@@ -136,11 +136,17 @@ const realNow = Date.now;
 /** Sunucunun saatini verilen günün öğlenine (UTC) çeker. */
 function serverDay(day) { Date.now = () => Date.parse(`${day}T12:00:00Z`); }
 
-function reset(user, streak) {
+/**
+ * Senaryoların çoğu ÜCRETLİ alımı deniyor: ilk ücretsiz hak varsayılan olarak kullanılmış sayılıyor.
+ * Ücretsiz hakkı denemek için `freeAvailable` true.
+ */
+function reset(user, streak, freeAvailable) {
   db.docs.clear();
   db.transactions = 0;
   db.beforeNextTransaction = null;
-  if (user) db.docs.set(USER, Object.assign({}, user));
+  if (user) {
+    db.docs.set(USER, Object.assign(freeAvailable ? {} : { streakFreezeFreeUsedAt: SERVER_TS }, user));
+  }
   if (streak) db.docs.set(STREAK, Object.assign({}, streak));
 }
 
@@ -185,23 +191,46 @@ async function main() {
     serverDay(SUN);
     reset({ currency: 10000, keys: 2 }, streak3());
     const r = await buy({ today: SUN });
-    check('yanit: altin dustu, dondurma geldi', [r.success, r.currency, r.freezes, r.freezeDay], [true, 6000, 1, SUN]);
-    check('cuzdan yazildi', doc(USER).currency, 6000);
+    check('yanit: altin dustu, dondurma geldi', [r.success, r.currency, r.freezes, r.freezeDay], [true, 9000, 1, SUN]);
+    check('cuzdan yazildi', doc(USER).currency, 9000);
     check('anahtara dokunulmadi', doc(USER).keys, 2);
     check('dondurma yazildi', freezeOf(doc(STREAK)), [1, SUN, []]);
     check('seri degismedi', [doc(STREAK).current, doc(STREAK).lastDay, doc(STREAK).claimed], [3, SUN, [3]]);
     check('tek transaction', db.transactions, 1);
 
     await rejects('ikinci alim RED (ayni anda en fazla 1)', buy({ today: SUN }), 'already-exists');
-    check('reddedilen alim altin dusmedi', doc(USER).currency, 6000);
+    check('reddedilen alim altin dusmedi', doc(USER).currency, 9000);
+  }
+
+  console.log('\n=== ILK DONDURMA UCRETSIZ ===');
+  {
+    serverDay(SUN);
+    reset({ currency: 0, keys: 0 }, streak3(), true);
+    const r = await buy({ today: SUN });
+    check('altinsiz ilk alim: ucretsiz', [r.success, r.currency, r.cost, r.wasFree, r.freezes], [true, 0, 0, true, 1]);
+    check('kullanici dokumanina isaret', doc(USER).streakFreezeFreeUsedAt != null, true);
+    check('seri dokumanina isaret', doc(STREAK).freeFreezeUsed, true);
+
+    // Dondurma harcandı (pazartesi kaçtı); ikinci alım ücretli.
+    serverDay(TUE);
+    await ping(TUE);
+    await rejects('ikinci alim ucretli: altin yok RED', buy({ today: TUE }), 'failed-precondition');
+    db.docs.set(USER, Object.assign({}, doc(USER), { currency: 1500 }));
+    const r2 = await buy({ today: TUE });
+    check('ikinci alim 1000 altin', [r2.currency, r2.cost, r2.wasFree], [500, 1000, false]);
+
+    // Kullanıcı dokümanı silinip yeniden yaratıldı: seri dokümanındaki işaret hakkı kapalı tutuyor.
+    serverDay(SUN);
+    reset({ currency: 0 }, streak3({ freeFreezeUsed: true }), true);
+    await rejects('dokuman yeniden yaratilsa da ikinci kez ucretsiz YOK', buy({ today: SUN }), 'failed-precondition');
   }
 
   console.log('\n=== SATIN ALMA: REDLER ===');
   {
     serverDay(SUN);
-    reset({ currency: 3999, keys: 0 }, streak3());
+    reset({ currency: 999, keys: 0 }, streak3());
     await rejects('yetersiz altin RED', buy({ today: SUN }), 'failed-precondition');
-    check('altin dusmedi', doc(USER).currency, 3999);
+    check('altin dusmedi', doc(USER).currency, 999);
     check('dondurma yazilmadi', doc(STREAK).freezes, undefined);
 
     reset({ currency: 10000 }, streak3());
@@ -257,7 +286,7 @@ async function main() {
     // Sunucu dondurmanin harcandigini henuz islemedi (bildirim gelmedi); istemci harcadi ve
     // magazada dugme acik. Satin alma once eskisini kapatmali, sonra yenisini vermeli.
     const r = await buy({ today: TUE });
-    check('eski harcandi + yeni alindi', [r.currency, r.freezes, r.freezeDay, r.frozenDays, r.lastDay], [5000, 1, TUE, [MON], MON]);
+    check('eski harcandi + yeni alindi', [r.currency, r.freezes, r.freezeDay, r.frozenDays, r.lastDay], [8000, 1, TUE, [MON], MON]);
     check('dokuman', [doc(STREAK).lastDay, ...freezeOf(doc(STREAK))], [MON, 1, TUE, [MON]]);
     const d = await report([TUE], TUE);
     check('sali tutturuldu: seri 4, yeni dondurma duruyor', [d.current, d.freezes, d.freezeDay], [4, 1, TUE]);
@@ -286,13 +315,13 @@ async function main() {
     const p = await ping(TUE);
     check('bildirimin yaniti guncel durumu soyluyor', [p.lastDay, p.freezes, p.freezeDay], [MON, 1, TUE]);
     check('yeni dondurma SILINMEDI', freezeOf(doc(STREAK)), [1, TUE, [MON]]);
-    check('altin bir kez dustu', doc(USER).currency, 5000);
+    check('altin bir kez dustu', doc(USER).currency, 8000);
   }
 
   console.log('\n=== SERISI OLMAYAN KULLANICI ===');
   {
     serverDay(SUN);
-    reset({ currency: 4000 }, null);
+    reset({ currency: 1000 }, null);
     const b = await buy({ today: SUN });
     check('seri dokumani yokken alinabilir', [b.currency, b.freezes], [0, 1]);
     check('bos lastDay yazilmadi', 'lastDay' in doc(STREAK), false);

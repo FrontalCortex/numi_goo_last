@@ -924,4 +924,24 @@
     <string name="ui_lig_yukseldin_x">صعدت إلى %1$s!</string>
     <string name="ui_lig_siralama_yukseldi">تقدّمت في الترتيب!</string>
     <string name="ui_ustalik_tanitim_balonu">فُتح وضع الإتقان! حُلّ الأسئلة، اجمع الكؤوس، واصعد في الدوري 🏆</string>
+    <!-- إشعار انتهاء Pro الهدية (GiftProExpiryNotice.kt) -->
+    <string name="ui_hediye_pro_bitiyor_baslik">Pro الهدية سينتهي قريبًا ⏳</string>
+    <string name="ui_hediye_pro_bugun_bitiyor">ينتهي Pro الهدية اليوم.</string>
+    <string name="ui_hediye_pro_yarin_bitiyor">ينتهي Pro الهدية غدًا.</string>
+    <plurals name="ui_hediye_pro_x_gun_sonra_bitiyor">
+        <item quantity="zero">ينتهي Pro الهدية بعد %1$s يوم.</item>
+        <item quantity="one">ينتهي Pro الهدية بعد %1$s يوم.</item>
+        <item quantity="two">ينتهي Pro الهدية بعد يومين.</item>
+        <item quantity="few">ينتهي Pro الهدية بعد %1$s أيام.</item>
+        <item quantity="many">ينتهي Pro الهدية بعد %1$s يومًا.</item>
+        <item quantity="other">ينتهي Pro الهدية بعد %1$s يوم.</item>
+    </plurals>
+    <string name="ui_hediye_pro_sonra_can">بعد ذلك ستصبح طاقتك محدودة: 5 طاقات. تمتلئ الطاقة مع الوقت، ويمكنك أيضًا مشاهدة إعلان في المتجر للحصول على المزيد.</string>
+    <string name="ui_hediye_pro_bitti_baslik">انتهى Pro الهدية</string>
+    <string name="ui_hediye_pro_bitti_can">لديك الآن 5 طاقات. تمتلئ الطاقة مع الوقت، ويمكنك أيضًا مشاهدة إعلان في المتجر للحصول على المزيد.</string>
+    <string name="ui_hediye_pro_veli_notu">للوالدين: يمكنكم متابعة Pro من المتجر.</string>
+    <string name="ui_hediye_pro_tamam">حسنًا</string>
+    <!-- أول تجميد للسلسلة مجاني (ShopFragment) -->
+    <string name="ui_ucretsiz_seri_dondurma">مجانًا</string>
+    <string name="ui_ilk_seri_dondurma_ucretsiz">أول تجميد لسلسلتك مجاني! إذا فاتك يوم، فلن تنقطع سلسلتك.</string>
 </resources>

@@ -184,7 +184,7 @@ class AskQuestionOpenFragment : DialogFragment() {
         val main = activity as? MainActivity
         logClosed(AnalyticsLogger.PROMO_BUY_CREDITS)
         dismiss()
-        main?.openShopFragment()
+        main?.openShopFragment(entrySource = ShopFunnel.ENTRY_ASK_QUESTION)
     }
 
     /**

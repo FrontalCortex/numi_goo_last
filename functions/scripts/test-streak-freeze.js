@@ -2,7 +2,7 @@
  * Seri dondurma kuralı: kaçan ilk günü kapatır, seriye gün eklemez, geçmişi onarmaz.
  *
  * NEDEN VAR
- *   Kural hem altın (4000) hem seri ödülü dağıtan sayaçla ilgili ve iki ayrı yerde yaşıyor:
+ *   Kural hem altın (1000; ilk dondurma ücretsiz) hem seri ödülü dağıtan sayaçla ilgili ve iki ayrı yerde yaşıyor:
  *   burada (functions/index.js) ve istemcide (StreakFreezeRules.kt). Cihazda denemek için
  *   günlerce beklemek ya da saati oynatmak gerekiyor — saat oynatmak daha önce seriyi
  *   kalıcı olarak dondurmuştu (bkz. StreakRepository.refresh, BOZUK_LASTDAY). Bu yüzden
@@ -239,7 +239,7 @@ console.log('\n=== ISTEMCININ BUGUNU ===');
 }
 
 console.log('\n=== SABITLER ===');
-check('bedel 4000 altin', api.STREAK_FREEZE_COST, 4000);
+check('bedel 1000 altin', api.STREAK_FREEZE_COST, 1000);
 check('ayni anda en fazla 1', api.STREAK_FREEZE_MAX_HELD, 1);
 
 // ── buyStreakFreeze: kaynak denetimi ────────────────────────────────────────
@@ -255,8 +255,8 @@ console.log('\n=== buyStreakFreeze KAYNAK DENETIMI ===');
   check('tek transaction icinde', (body.match(/runTransaction/g) || []).length, 1);
   check('once bekleyen dondurma kapatiliyor', body.includes('settleStreakFreeze(before, todayNo)'), true);
   check('ust sinir denetleniyor', body.includes('state.freezes >= STREAK_FREEZE_MAX_HELD'), true);
-  check('bakiye denetleniyor', body.includes('currency < STREAK_FREEZE_COST'), true);
-  const guard = body.indexOf('currency < STREAK_FREEZE_COST');
+  check('bakiye denetleniyor', body.includes('currency < cost'), true);
+  const guard = body.indexOf('currency < cost');
   const write = body.indexOf('transaction.update(userRef');
   check('altin dusumu denetimlerden SONRA', guard >= 0 && write > guard, true);
 }

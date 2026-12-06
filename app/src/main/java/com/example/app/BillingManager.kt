@@ -194,13 +194,14 @@ class BillingManager(context: Context) : PurchasesUpdatedListener {
      * asıl ödeyeceği tutar budur.
      */
     /**
-     * Ürünün ham fiyatı (mikro cinsinden) ve para birimi; ölçümde `value`/`currency` için.
+     * Satın alma anında ŞİMDİ alınacak tutar (mikro) ve para birimi; ölçümde `value` için.
      *
-     * [formattedPrice] ile aynı yapıyı izler: tek seferlik ürünlerde
-     * `oneTimePurchaseOfferDetails`, aboneliklerde [bestOffer]'ın SON fiyat aşaması — ücretsiz
-     * deneme ilk aşamada 0 olduğu için ilk aşamayı almak aboneliği bedava göstermiş olurdu.
+     * Tek seferlik ürünlerde `oneTimePurchaseOfferDetails`; abonelikte [bestOffer]'ın İLK fiyat
+     * aşaması. Eskiden SON aşama alınıyordu ve ücretsiz deneme başlangıcı tam aylık ücretle
+     * `purchase` (gelir) yazılıyordu; artık denemede 0 döner (bkz. [logPurchaseToAnalytics]),
+     * tanıtım indiriminde indirimli tutar. Arayüzdeki fiyat etiketi ([formattedPrice]) yine son aşama.
      */
-    private fun priceAmountOf(productId: String): Pair<Long, String>? {
+    private fun chargedNowOf(productId: String): Pair<Long, String>? {
         val details = productDetails[productId] ?: return null
         details.oneTimePurchaseOfferDetails?.let {
             return it.priceAmountMicros to it.priceCurrencyCode
@@ -208,9 +209,19 @@ class BillingManager(context: Context) : PurchasesUpdatedListener {
         val phase = bestOffer(details)
             ?.pricingPhases
             ?.pricingPhaseList
-            ?.lastOrNull() ?: return null
+            ?.firstOrNull() ?: return null
         return phase.priceAmountMicros to phase.priceCurrencyCode
     }
+
+    /**
+     * Ödeme ekranı açılırken seçilen teklifin şimdi alınacak tutarı (ürün → mikro, para birimi).
+     * Sonuç geldiğinde ürün bilgisi değişmiş olabilir (ör. deneme kullanılınca Play teklifi
+     * kaldırır); ölçüm açılıştaki teklife göre yapılıyor.
+     */
+    private val launchedChargeNow = mutableMapOf<String, Pair<Long, String>>()
+
+    /** Son açılan ödeme ekranının ürünü; vazgeçme/hata sonucunda Play ürün kimliği vermiyor. */
+    @Volatile private var lastLaunchedProductId: String? = null
 
     /** Analytics'in beklediği birim: mikro değil, para biriminin kendisi. */
     private fun microsToUnits(micros: Long): Double = micros / 1_000_000.0
@@ -427,12 +438,16 @@ class BillingManager(context: Context) : PurchasesUpdatedListener {
         if (result.responseCode != BillingClient.BillingResponseCode.OK) {
             endPurchaseFlow()
             Log.w(TAG, "Satın alma ekranı açılamadı: ${result.debugMessage}")
+            AnalyticsLogger.logPurchaseFailed(details.productId, "launch_error_${result.responseCode}")
             onError?.invoke(appString(R.string.ui_satin_alma_baslatilamadi))
             return
         }
         // Ölçüm, ekranın gerçekten açıldığı yerde: yukarıdaki erken çıkışlar (ürün bilgisi yok,
         // teklif token'ı yok, Play akışı reddetti) "vazgeçti" sayılmamalı, hiç başlamadılar.
-        val price = priceAmountOf(details.productId)
+        // `value` şimdi alınacak tutar: ücretsiz denemede 0 (eskiden tam aylık ücretti).
+        lastLaunchedProductId = details.productId
+        val price = chargedNowOf(details.productId)
+        if (price != null) launchedChargeNow[details.productId] = price
         AnalyticsLogger.logPurchaseStarted(
             productId = details.productId,
             value = price?.first?.let { microsToUnits(it) },
@@ -453,16 +468,21 @@ class BillingManager(context: Context) : PurchasesUpdatedListener {
                     processPurchase(purchase)
                 }
             }
-            BillingClient.BillingResponseCode.USER_CANCELED -> Unit // sessiz
+            BillingClient.BillingResponseCode.USER_CANCELED -> {
+                // Kullanıcıya mesaj yok (sessiz); yalnızca ölçüm.
+                AnalyticsLogger.logPurchaseFailed(lastLaunchedProductId, "user_canceled")
+            }
             BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> {
                 // Önceki satın alma tüketilmemiş olabilir; yeniden göndermeyi dene.
                 refreshPurchases()
             }
             else -> {
                 Log.w(TAG, "Satın alma hatası: ${result.responseCode} ${result.debugMessage}")
+                AnalyticsLogger.logPurchaseFailed(lastLaunchedProductId, "error_${result.responseCode}")
                 onError?.invoke(appString(R.string.ui_satin_alma_tamamlanamadi))
             }
         }
+        lastLaunchedProductId = null
     }
 
     /**
@@ -477,7 +497,13 @@ class BillingManager(context: Context) : PurchasesUpdatedListener {
     private fun logPurchaseToAnalytics(purchase: Purchase) {
         if (purchase.purchaseState != Purchase.PurchaseState.PURCHASED) return
         val productId = purchase.products.firstOrNull() ?: return
-        val price = priceAmountOf(productId)
+        // Ödeme ekranı açılırken seçilen teklif; yoksa (ör. süreç yeniden doğdu) şimdiki teklif.
+        val price = launchedChargeNow.remove(productId) ?: chargedNowOf(productId)
+        // Abonelikte ilk aşama 0 = ücretsiz deneme başladı: gelir değil, ayrı olay.
+        if (productId in BillingCatalog.subscriptions && price != null && price.first == 0L) {
+            AnalyticsLogger.logTrialStarted(productId = productId, currency = price.second)
+            return
+        }
         AnalyticsLogger.logPurchase(
             productId = productId,
             transactionId = purchase.orderId,

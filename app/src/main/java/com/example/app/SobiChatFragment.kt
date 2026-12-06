@@ -473,7 +473,7 @@ class SobiChatFragment : Fragment() {
     }
 
     private fun openCredits() {
-        (activity as? MainActivity)?.openShopFragment(focusSobiCredits = true)
+        (activity as? MainActivity)?.openShopFragment(focusSobiCredits = true, entrySource = ShopFunnel.ENTRY_SOBI_CREDITS)
     }
 
     /** Pro: denemeye uygunsa deneme tanıtımı, değilse mağaza (Pro kartı orada). */
@@ -483,7 +483,7 @@ class SobiChatFragment : Fragment() {
             SobiProTrialFragment.newInstance(AnalyticsLogger.PROMO_TRIGGER_SOBI_LIMIT)
                 .show(main.supportFragmentManager, SobiProTrialFragment.TAG)
         } else {
-            main.openShopFragment()
+            main.openShopFragment(entrySource = ShopFunnel.ENTRY_PRO)
         }
     }
 

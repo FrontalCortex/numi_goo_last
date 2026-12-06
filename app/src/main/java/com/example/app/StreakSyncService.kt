@@ -296,10 +296,14 @@ object StreakSyncService {
                 // Bakiye önbelleği yalnızca Firestore dinleyicisiyle tazeleniyor; o gelene
                 // kadar üst barda eski sayı kalmasın.
                 UserWalletFirestore.cacheCurrency(context, currency)
-                AnalyticsLogger.logGoldSpent(
-                    AnalyticsLogger.ITEM_STREAK_FREEZE,
-                    StreakRepository.FREEZE_COST_GOLD,
-                )
+                // Sunucu bu alımda düşülen altını ve ilk ücretsiz hakkın kullanılıp kullanılmadığını
+                // döndürüyor; eski sunucu döndürmüyorsa eski davranış (tam fiyat).
+                val wasFree = data["wasFree"] == true
+                val cost = (data["cost"] as? Number)?.toInt()
+                    ?: if (wasFree) 0 else StreakRepository.FREEZE_COST_GOLD
+                uid()?.let { StreakRepository.rememberFreeFreezeUsed(context, it, used = true) }
+                // Ücretsiz ilk dondurma: aynı olay, miktar 0 (yeni parametre yok).
+                AnalyticsLogger.logGoldSpent(AnalyticsLogger.ITEM_STREAK_FREEZE, cost)
                 onResult(true, "", currency)
             }
             .addOnFailureListener { e ->

@@ -68,7 +68,7 @@ class ProgressHubFragment : Fragment() {
             val bind = _binding ?: return@balance
             bind.cardSobiDesc.text = appString(R.string.progress_hub_sobi_desc, b.monthCount, b.monthCreditsUsed, b.credits, b.freeLimit)
             bind.cardSobi.visibility = View.VISIBLE
-            bind.cardSobi.setOnClickListener { (activity as? MainActivity)?.openShopFragment(focusSobiCredits = true) }
+            bind.cardSobi.setOnClickListener { (activity as? MainActivity)?.openShopFragment(focusSobiCredits = true, entrySource = ShopFunnel.ENTRY_SOBI_CREDITS) }
             DepthPress.attach(bind.cardSobi)
         })
     }

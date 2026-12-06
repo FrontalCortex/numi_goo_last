@@ -199,6 +199,8 @@ object UserWalletFirestore {
                 val currency = snapshot.getLong(FIELD_CURRENCY)?.toInt() ?: resolveCurrencyForMigration(context)
                 val credits = snapshot.getLong(FIELD_QUESTION_CREDITS)?.toInt() ?: 0
                 rememberMode(context, snapshot)
+                // İlk seri dondurma ücretsiz mi (mağaza kartı "Ücretsiz" yazsın); alanı yalnız sunucu yazar.
+                StreakRepository.rememberFreeFreezeUsed(context, uid, snapshot.get("streakFreezeFreeUsedAt") != null)
                 cacheLocally(context, keys, currency)
                 onUpdate(
                     UserWallet(

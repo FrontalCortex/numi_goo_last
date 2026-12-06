@@ -90,6 +90,9 @@ object AnalyticsLogger {
     private const val EV_AD_LOAD_FAILED = "ad_load_failed"
     private const val EV_AD_SHOW_FAILED = "ad_show_failed"
     private const val EV_AD_NOT_READY = "ad_not_ready"
+    private const val EV_SHOP_OPENED = "shop_opened"
+    private const val EV_SHOP_CLOSED = "shop_closed"
+    private const val EV_REWARDED_AD_TAP = "rewarded_ad_tap"
     private const val EV_MISSION_CLAIMED = "mission_claimed"
     private const val EV_GOLD_SPENT = "gold_spent"
     private const val EV_KEY_SPENT = "key_spent"
@@ -135,6 +138,9 @@ object AnalyticsLogger {
     private const val EV_MASTERY_RANK_CHANGE = "mastery_rank_change"
     private const val EV_MASTERY_SYNC_MERGE = "mastery_sync_merge"
     private const val EV_MASTERY_INTRO_BUBBLE_SHOWN = "mastery_intro_bubble_shown"
+    private const val EV_GIFT_PRO_EXPIRY_NOTICE_SHOWN = "gift_pro_expiry_notice_shown"
+    private const val EV_TRIAL_STARTED = "trial_started"
+    private const val EV_PURCHASE_FAILED = "purchase_failed"
 
     // ── Parametre isimleri ──────────────────────────────────────────────────
     //
@@ -524,6 +530,7 @@ object AnalyticsLogger {
 
     /** Bkz. [setSorobanLevel]. */
     private const val USER_PROPERTY_SOROBAN_LEVEL = "soroban_level"
+    private const val USER_PROPERTY_PLAN_EFFECTIVE = "plan_effective"
 
     /** Firebase kullanıcı özelliği: değer en fazla 36 karakter olabilir. */
     private const val USER_PROPERTY_MAX = 36
@@ -817,6 +824,28 @@ object AnalyticsLogger {
      */
     fun setUserRole(role: String) = safe { fa ->
         fa.setUserProperty("user_role", role)
+    }
+
+    /**
+     * Geçerli plan: free / gift / lite / pro / teacher ([PlanStatus.analyticsLabel]).
+     *
+     * Hediye Pro'su (yayın hediyesi, davet, kurs) Pro ile aynı görünüyordu; hediye bitince Free'ye
+     * düşenlerin davranışı (can duvarı, satın alma) ancak bu ayrımla izlenebiliyor. Plan durumu her
+     * okunduğunda (MainActivity.checkSubscriptionAndUpdateEnergy) yazılıyor.
+     * GA4'te `plan_effective` adıyla **kullanıcı kapsamlı** özel boyut tanımlanmalı.
+     */
+    fun setPlanEffective(label: String) = safe { fa ->
+        fa.setUserProperty(USER_PROPERTY_PLAN_EFFECTIVE, sanitize(label).take(USER_PROPERTY_MAX))
+    }
+
+    /**
+     * Hediye Pro bitiş uyarısı gösterildi ([GiftProExpiryRules]). Yeni parametre YOK (olay kapsamlı
+     * boyut kotası dolu): kayıtlı `outcome` metni d3 / d2 / d1 / d0 (kalan gün) ya da ended.
+     */
+    fun logGiftProExpiryNoticeShown(outcome: String) = safe { fa ->
+        fa.logEvent(EV_GIFT_PRO_EXPIRY_NOTICE_SHOWN) {
+            param(P_OUTCOME, sanitize(outcome))
+        }
     }
 
     /**
@@ -1559,11 +1588,20 @@ object AnalyticsLogger {
      *
      * @param errorCode [com.google.android.gms.ads.LoadAdError.getCode].
      */
-    fun logAdLoadFailed(adType: String, errorCode: Int) = safe { fa ->
+    fun logAdLoadFailed(adType: String, errorCode: Int, trigger: String = AD_LOAD_TRIGGER_PRELOAD) = safe { fa ->
         fa.logEvent(EV_AD_LOAD_FAILED + "_" + adLoadErrorReason(errorCode)) {
             param(P_AD_TYPE, sanitize(adType))
+            // Ön yüklemenin hatası kullanıcıya görünmeyebilir (sonraki deneme tutar); kullanıcı
+            // "hazır değil" gördükten sonra başlayan yüklemenin hatası ise doğrudan kayıp.
+            // Yeni boyut yerine kayıtlı `trigger` kullanılıyor (kota 46/50).
+            param(P_TRIGGER, sanitize(trigger))
         }
     }
+
+    /** Uygulama açılışı, reklam sonrası ya da zamanlanmış yeniden deneme: kimse beklemiyor. */
+    const val AD_LOAD_TRIGGER_PRELOAD = "preload"
+    /** Kullanıcı ödüllü reklam istedi, hazır değildi; yükleme o an başladı. */
+    const val AD_LOAD_TRIGGER_USER = "user"
 
     /** AdMob yükleme hata kodunu olay adına girecek kısa bir sebebe çevirir. */
     private fun adLoadErrorReason(code: Int): String = when (code) {
@@ -1592,6 +1630,60 @@ object AnalyticsLogger {
      */
     fun logAdNotReady(adType: String) = safe { fa ->
         fa.logEvent(EV_AD_NOT_READY) { param(P_AD_TYPE, sanitize(adType)) }
+    }
+
+    // ── Mağaza hunisi ([ShopFunnel]) ────────────────────────────────────────
+
+    /**
+     * Mağaza açıldı. Payda: "can duvarından mağazaya gelen" = `trigger = energy_empty`.
+     *
+     * Döndürmede ve süreç yeniden kurulduğunda tekrar gönderilmez (yalnızca ilk oluşturmada),
+     * yoksa açılış sayısı kapanış sayısından fazla görünürdü.
+     *
+     * @param entry [ShopFunnel] `ENTRY_*` değerlerinden biri.
+     */
+    fun logShopOpened(entry: String) = safe { fa ->
+        fa.logEvent(EV_SHOP_OPENED) { param(P_TRIGGER, sanitize(entry)) }
+    }
+
+    /**
+     * Mağaza kapandı; ziyaretin tek sonucu ile.
+     *
+     * Açılışla aynı `trigger` taşınıyor ki "can duvarından gelenlerin yüzde kaçı reklam izledi /
+     * anahtar harcadı / satın aldı / eli boş çıktı" tek olayın kırılımından okunabilsin; iki olayı
+     * GA4'te kullanıcı bazında eşleştirmeye gerek kalmasın. Uygulama mağaza açıkken öldürülürse
+     * kapanış hiç gelmez (açılış − kapanış farkı bunlardır).
+     *
+     * @param outcome [ShopFunnel] `OUTCOME_*`; birden çok eylemde [ShopFunnel.mergeOutcome] kuralı.
+     */
+    fun logShopClosed(entry: String, outcome: String, dwellBucket: String, dwellMs: Long) = safe { fa ->
+        fa.logEvent(EV_SHOP_CLOSED) {
+            param(P_TRIGGER, sanitize(entry))
+            param(P_OUTCOME, sanitize(outcome))
+            param(P_DWELL_BUCKET, sanitize(dwellBucket))
+            param(P_DWELL_MS, dwellMs.coerceAtLeast(0L))
+        }
+    }
+
+    /**
+     * Mağazadaki ödüllü reklam düğmesine dokunuldu ve o dokunuşun sonucu belli oldu.
+     *
+     * `ad_shown` / `ad_not_ready` / `ad_show_failed` zaten var ama hangi dokunuşa ait oldukları
+     * ve çocuğun reklamı sonuna kadar izleyip izlemediği bilinmiyordu. Bu olay dokunuşu sonuca
+     * bağlıyor; reklam olaylarının yerine değil yanına.
+     *
+     * @param outcome [AdManager] `REWARDED_RESULT_*` (rewarded, closed_early, failed,
+     *   not_ready, not_ready_loading, no_login).
+     * @param entry Mağazanın giriş kaynağı ([logShopOpened] ile aynı) — can duvarından gelenin
+     *   reklam deneyimi ayrı okunabilsin.
+     * @param placement [ShopFunnel.AD_PLACEMENT_ENERGY] ya da [ShopFunnel.AD_PLACEMENT_CHEST].
+     */
+    fun logRewardedAdTap(outcome: String, entry: String, placement: String) = safe { fa ->
+        fa.logEvent(EV_REWARDED_AD_TAP) {
+            param(P_OUTCOME, sanitize(outcome))
+            param(P_TRIGGER, sanitize(entry))
+            param(P_SOURCE, sanitize(placement))
+        }
     }
 
     /**
@@ -2194,6 +2286,34 @@ object AnalyticsLogger {
             }
             if (value != null) param(FirebaseAnalytics.Param.VALUE, value)
             if (!currency.isNullOrBlank()) param(FirebaseAnalytics.Param.CURRENCY, sanitize(currency))
+        }
+    }
+
+    /**
+     * Abonelikte ücretsiz deneme başladı (ilk fiyat aşaması 0). Eskiden `purchase` olarak tam aylık
+     * ücretle yazılıyor, gelir şişiyordu; artık ayrı olay ve `value` 0. `purchase` yalnızca ilk
+     * aşamada gerçekten para alınan satın almalarda. Deneme → ücretli geçiş istemcide görünmüyor
+     * (sunucu/Play). Parametreler [logPurchase] ile aynı, yeni boyut yok.
+     */
+    fun logTrialStarted(productId: String, currency: String?) = safe { fa ->
+        fa.logEvent(EV_TRIAL_STARTED) {
+            param(P_PRODUCT_ID, sanitize(productId))
+            param(P_PRO_ENTRY_POINT, sanitize(ProFlow.entryPoint()))
+            param(FirebaseAnalytics.Param.VALUE, 0.0)
+            if (!currency.isNullOrBlank()) param(FirebaseAnalytics.Param.CURRENCY, sanitize(currency))
+        }
+    }
+
+    /**
+     * Satın alma tamamlanmadı: kullanıcı vazgeçti ya da Play hata verdi. Kayıtlı `outcome`:
+     * `user_canceled`, `error_<kod>` (Play BillingResponseCode), `launch_error_<kod>` (ödeme ekranı
+     * hiç açılamadı; o durumda `purchase_started` da yok). Yeni parametre yok.
+     */
+    fun logPurchaseFailed(productId: String?, outcome: String) = safe { fa ->
+        fa.logEvent(EV_PURCHASE_FAILED) {
+            if (!productId.isNullOrBlank()) param(P_PRODUCT_ID, sanitize(productId))
+            param(P_PRO_ENTRY_POINT, sanitize(ProFlow.entryPoint()))
+            param(P_OUTCOME, sanitize(outcome))
         }
     }
 

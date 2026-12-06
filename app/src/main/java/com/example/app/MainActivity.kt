@@ -304,6 +304,10 @@ class MainActivity : AppCompatActivity() {
         private const val WEEKLY_CARD_WAIT_MS = 60_000L
         /** Davet ödülü bildirimi en çok bu aralıkla okunur (bkz. maybeShowReferralReward). */
         private const val REFERRAL_NOTICE_CHECK_MS = 30 * 60_000L
+        /** Hediye Pro uyarısının ilk denemesi; diğer harita açılış panellerinden (2,5 sn) önce. */
+        private const val GIFT_PRO_NOTICE_FIRST_DELAY_MS = 2_000L
+        /** `adb logcat -s GiftProNotice` */
+        private const val TAG_GIFT_PRO = "GiftProNotice"
         /** Başarı anı paneli ders sonu zincirini en çok bu kadar bekler; sonra bir sonraki öne gelişte. */
         private const val SHARE_MOMENT_WAIT_MS = 3 * 60_000L
         /** 2. ders bitince ödül bildiriminin yeniden okunduğu anlar (bkz. requestReferralRewardCheck). */
@@ -1107,7 +1111,7 @@ class MainActivity : AppCompatActivity() {
         }
         
         // Currency panel tıklamaları — ShopFragment aç
-        val openShop = View.OnClickListener { openShopFragment() }
+        val openShop = View.OnClickListener { openShopFragment(entrySource = ShopFunnel.ENTRY_TOP_BAR) }
         binding.energyText.setOnClickListener(openShop)
         binding.energyIcon.setOnClickListener(openShop)
         binding.diamondID.setOnClickListener(openShop)
@@ -1115,7 +1119,9 @@ class MainActivity : AppCompatActivity() {
         binding.keyIcon.setOnClickListener(openShop)
         binding.keyText.setOnClickListener(openShop)
         // Kredi göstergesi Sobi kredisi: mağaza doğrudan Sobi paketlerinde açılsın.
-        val openSobiCredits = View.OnClickListener { openShopFragment(focusSobiCredits = true) }
+        val openSobiCredits = View.OnClickListener {
+            openShopFragment(focusSobiCredits = true, entrySource = ShopFunnel.ENTRY_SOBI_CREDITS)
+        }
         binding.creditIcon.setOnClickListener(openSobiCredits)
         binding.creditText.setOnClickListener(openSobiCredits)
 
@@ -2759,6 +2765,10 @@ class MainActivity : AppCompatActivity() {
                             else -> AnalyticsLogger.USER_ROLE_TEACHER_PENDING
                         },
                     )
+                    val isTeacher = role == AuthManager.ROLE_TEACHER
+                    AnalyticsLogger.setPlanEffective(PlanStatus.analyticsLabel(doc, isTeacher))
+                    // Hediye Pro bitiyor/bitti uyarısı: gerekiyorsa sıraya alınır, ana ekran boşalınca açılır.
+                    maybeQueueGiftProNotice(currentUser.uid, doc, isTeacher)
                     // Geliştiricinin test hesabı; alan konsoldan elle yazılır (bkz. setTester).
                     AnalyticsLogger.setTester(doc.getBoolean("isTester") == true)
                     // Kapalı test kırılımları (bkz. setAgeGroup, SorobanLevel): her okumada,
@@ -5338,6 +5348,7 @@ class MainActivity : AppCompatActivity() {
             streakCelebrationShowing -> "seri_kutlamasi"
             fm.findFragmentByTag(WeeklyCardFragment.TAG) != null -> "haftalik_kart_acik"
             referralRewardDialogShowing -> "davet_odulu_acik"
+            giftProNoticeShowing -> "hediye_pro_uyarisi_acik"
             fm.findFragmentByTag(ShareMomentDialog.TAG) != null -> "paylasim_ani_acik"
             else -> offMapNewStreakBlockReason(base)
         }
@@ -5379,6 +5390,107 @@ class MainActivity : AppCompatActivity() {
         Log.d(ShareMomentDialog.TAG, "açılıyor an=${m.key}")
         ShareMoments.markShown(this, m)
         ShareMomentDialog.show(supportFragmentManager, m)
+    }
+
+    // ── Hediye Pro bitiş uyarısı (06.12.2026; kurallar GiftProExpiryRules) ──
+    //
+    // Plan okunduğunda (checkSubscriptionAndUpdateEnergy: açılış, öne geliş, plan değişimi) karar verilir;
+    // gösterilecekse davet ödülü paneliyle aynı yoldan bekler: [homeIdleBlockReason] boşalınca (ders sonu
+    // kuyruğu, seri, haftalık kart, davet ödülü, paylaşım bitmeden açılmaz) ve haritadaki ustalık tanıtım
+    // balonu yeni çıkıp madalyonu parlatıyorsa (birkaç sn) onu bekler. Açıkken diğerleri ve balon da bekler. İlk deneme diğer harita
+    // açılış panellerinden (2,5 sn) biraz önce: süreli bir haber olduğu için önce o.
+    // [WEEKLY_CARD_WAIT_MS] içinde fırsat çıkmazsa bırakılır; "görüldü" yazılmadığı için sonraki öne gelişte yeniden.
+    private var giftProNoticeShowing = false
+    private var giftProNoticePending: Pair<String, Long>? = null
+    private var giftProNoticeKind: GiftProExpiryRules.Notice? = null
+    private var giftProNoticeDeadlineMs = 0L
+    private var lastGiftProNoticeBlock: String? = null
+    private val giftProNoticeRunnable = Runnable { tryShowGiftProNotice() }
+
+    /** Haritadaki ustalık balonu bunu soruyor: uyarı açıkken balon çıkmasın. */
+    fun isGiftProNoticeShowing(): Boolean = giftProNoticeShowing
+
+    private fun maybeQueueGiftProNotice(uid: String, doc: com.google.firebase.firestore.DocumentSnapshot, isTeacher: Boolean) {
+        if (!::binding.isInitialized || giftProNoticeShowing) return
+        val until = doc.getLong(PlanStatus.FIELD_GIFT_PRO_UNTIL) ?: return
+        val now = System.currentTimeMillis()
+        val tz = java.util.TimeZone.getDefault()
+        val notice = GiftProExpiryRules.decide(
+            giftUntil = until,
+            giftSource = doc.getString(PlanStatus.FIELD_GIFT_PRO_SOURCE),
+            hasPaidSubscription = PlanStatus.hasPaidSubscription(doc),
+            isTeacher = isTeacher,
+            nowMs = now,
+            nowOffsetMs = tz.getOffset(now).toLong(),
+            untilOffsetMs = tz.getOffset(until).toLong(),
+            lastShownDay = GiftProExpiryStore.lastShownDay(this, uid),
+            endedSeenUntil = GiftProExpiryStore.endedSeenUntil(this, uid),
+        ) ?: return
+        giftProNoticePending = uid to until
+        giftProNoticeKind = notice
+        lastGiftProNoticeBlock = null
+        giftProNoticeDeadlineMs = android.os.SystemClock.elapsedRealtime() + WEEKLY_CARD_WAIT_MS
+        Log.d(TAG_GIFT_PRO, "sıraya alındı ${GiftProExpiryRules.outcome(notice)}")
+        binding.root.removeCallbacks(giftProNoticeRunnable)
+        binding.root.postDelayed(giftProNoticeRunnable, GIFT_PRO_NOTICE_FIRST_DELAY_MS)
+    }
+
+    private fun tryShowGiftProNotice() {
+        val (uid, until) = giftProNoticePending ?: return
+        val notice = giftProNoticeKind ?: return
+        if (isFinishing || isDestroyed || !::binding.isInitialized) return
+        if (android.os.SystemClock.elapsedRealtime() > giftProNoticeDeadlineMs || auth.currentUser?.uid != uid) {
+            giftProNoticePending = null
+            giftProNoticeKind = null
+            return
+        }
+        // Duraklatılmışken (reklam, arka plan) beklenmiyor; onResume plan okumasıyla yeniden sıraya alıyor.
+        if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return
+        val block = homeIdleBlockReason()
+            ?: if (com.example.app.mastery.MasteryIntroBubble.isGlowing) "ustalik_balonu" else null
+        if (block != null) {
+            if (block != lastGiftProNoticeBlock) {
+                lastGiftProNoticeBlock = block
+                Log.d(TAG_GIFT_PRO, "bekliyor block=$block")
+            }
+            binding.root.postDelayed(giftProNoticeRunnable, WEEKLY_CARD_RETRY_MS)
+            return
+        }
+        giftProNoticePending = null
+        giftProNoticeKind = null
+        val now = System.currentTimeMillis()
+        val today = GiftProExpiryRules.epochDay(now, java.util.TimeZone.getDefault().getOffset(now).toLong())
+        GiftProExpiryStore.markShown(this, uid, today, notice, until)
+        AnalyticsLogger.logGiftProExpiryNoticeShown(GiftProExpiryRules.outcome(notice))
+        Log.d(TAG_GIFT_PRO, "açılıyor ${GiftProExpiryRules.outcome(notice)}")
+
+        val title: String
+        val lead: String
+        when (notice) {
+            is GiftProExpiryRules.Notice.Ending -> {
+                title = appString(R.string.ui_hediye_pro_bitiyor_baslik)
+                lead = when (notice.daysLeft) {
+                    0 -> appString(R.string.ui_hediye_pro_bugun_bitiyor)
+                    1 -> appString(R.string.ui_hediye_pro_yarin_bitiyor)
+                    else -> appPlural(R.plurals.ui_hediye_pro_x_gun_sonra_bitiyor, notice.daysLeft, notice.daysLeft)
+                } + "\n\n" + appString(R.string.ui_hediye_pro_sonra_can)
+            }
+            GiftProExpiryRules.Notice.Ended -> {
+                title = appString(R.string.ui_hediye_pro_bitti_baslik)
+                lead = appString(R.string.ui_hediye_pro_bitti_can)
+            }
+        }
+        giftProNoticeShowing = true
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(lead + "\n\n" + appString(R.string.ui_hediye_pro_veli_notu))
+            .setPositiveButton(appString(R.string.ui_hediye_pro_tamam), null)
+            .setOnDismissListener {
+                giftProNoticeShowing = false
+                // Bekletilen ustalık balonu ve ders sonu kuyruğu yeniden denensin.
+                pumpPostLessonQueue("gift_pro_notice")
+            }
+            .show()
     }
 
     // ── Davet ödülü paneli: "1 hafta Pro kazandın" (kullanıcı kararı 09.11.2026) ──
@@ -5763,9 +5875,15 @@ class MainActivity : AppCompatActivity() {
     /**
      * @param focusStreakFreeze true ise mağaza seri dondurma kartında açılır; seri
      *   ekranındaki "Seri dondurma: Yok" satırı böyle çağırıyor.
+     * @param entrySource Mağazayı ne açtı ([ShopFunnel] `ENTRY_*`); yalnızca ölçüm. Mağaza zaten
+     *   açıksa yeni açılış sayılmaz (shop_opened gitmez).
      * @return mağaza açıldıysa (ya da zaten açıksa) true; kilit ya da öğretmen engeli varsa false.
      */
-    fun openShopFragment(focusStreakFreeze: Boolean = false, focusSobiCredits: Boolean = false): Boolean {
+    fun openShopFragment(
+        focusStreakFreeze: Boolean = false,
+        focusSobiCredits: Boolean = false,
+        entrySource: String = ShopFunnel.ENTRY_OTHER,
+    ): Boolean {
         val overTopLayer = isTopLayerScreenOpen()
         // Kilit ders sürerken alt menü / üst panel ile ekrandan kaçılmasın diye; mağazayı da
         // haritadaki yerine açtırmıyor. Ders açıkken mağaza dersin ÜSTÜNE açıldığı (ve kapanınca
@@ -5784,7 +5902,7 @@ class MainActivity : AppCompatActivity() {
             binding.shopOverlayContainer.visibility = View.VISIBLE
             supportFragmentManager.beginTransaction()
                 .setCustomAnimations(R.anim.slide_down, R.anim.slide_up, R.anim.slide_down, R.anim.slide_up)
-                .add(R.id.shopOverlayContainer, ShopFragment.newInstance(focusStreakFreeze, focusSobiCredits))
+                .add(R.id.shopOverlayContainer, ShopFragment.newInstance(focusStreakFreeze, focusSobiCredits, entrySource))
                 .addToBackStack(null)
                 .commit()
             return true
@@ -5797,7 +5915,7 @@ class MainActivity : AppCompatActivity() {
 
         supportFragmentManager.beginTransaction()
             .setCustomAnimations(R.anim.slide_down, R.anim.slide_up, R.anim.slide_down, R.anim.slide_up)
-            .add(R.id.fragmentContainerID, ShopFragment.newInstance(focusStreakFreeze, focusSobiCredits))
+            .add(R.id.fragmentContainerID, ShopFragment.newInstance(focusStreakFreeze, focusSobiCredits, entrySource))
             .addToBackStack(null)
             .commit()
         binding.fragmentContainerID.post { updateCurrencyPanelVisibility() }

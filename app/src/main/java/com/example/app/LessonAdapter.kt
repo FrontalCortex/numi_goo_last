@@ -806,7 +806,7 @@ class LessonAdapter(
             AnalyticsLogger.logLessonUnlockNoKeys(globalPartId, item.stableId)
             Toast.makeText(context, appString(R.string.ui_yetersiz_anahtar_2), Toast.LENGTH_SHORT).show()
             dismissPanel()
-            main.openShopFragment()
+            main.openShopFragment(entrySource = ShopFunnel.ENTRY_NO_KEYS)
         }
     }
 
@@ -910,7 +910,7 @@ class LessonAdapter(
     private fun showEnergyWarning(context: Context) {
         val mainActivity = context as MainActivity
         // Doğrudan enerji yenileme dialog'unu göster
-        mainActivity.openShopFragment()
+        mainActivity.openShopFragment(entrySource = ShopFunnel.ENTRY_ENERGY_EMPTY)
     }
 
     fun showRacePanel(item: LessonItem, position: Int, isFromPartSelection: Boolean = false) {

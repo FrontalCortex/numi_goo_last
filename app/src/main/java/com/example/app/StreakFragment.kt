@@ -295,7 +295,7 @@ class StreakFragment : Fragment() {
         val now = android.os.SystemClock.elapsedRealtime()
         if (now - lastFreezeRowClickMs < FREEZE_ROW_CLICK_GAP_MS) return
         lastFreezeRowClickMs = now
-        (activity as? MainActivity)?.openShopFragment(focusStreakFreeze = true)
+        (activity as? MainActivity)?.openShopFragment(focusStreakFreeze = true, entrySource = ShopFunnel.ENTRY_STREAK)
     }
 
     // ── Hedef penceresi ──────────────────────────────────

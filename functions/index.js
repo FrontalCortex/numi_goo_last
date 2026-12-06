@@ -6878,7 +6878,25 @@ function streakDayId(dayNo) {
  * DİKKAT: ikizi istemcide, `StreakRepository.FREEZE_COST_GOLD`. Orası yalnızca GÖSTERİM için
  * (kartta yazan fiyat); düşülen miktarı burası belirliyor. Biri değişirse diğeri de değişmeli.
  */
-const STREAK_FREEZE_COST = 4000;
+const STREAK_FREEZE_COST = 1000;
+
+/**
+ * İlk seri dondurma ücretsiz (hesap başına bir kez; 06.12.2026 kullanıcı kararı, 4000 → 1000 ile birlikte).
+ * Kullanıldığı iki yere yazılıyor, ikisinden biri varsa kullanılmış sayılıyor:
+ *   • users/{uid}.streakFreezeFreeUsedAt — istemci okuyup "Ücretsiz" gösteriyor; firestore.rules
+ *     serverOnlyFields'ta (istemci yazamaz).
+ *   • users/{uid}/streak/state.freeFreezeUsed — users dokümanı silinip yeniden yaratılırsa (kendi
+ *     hesabını silebiliyor) alt koleksiyon kalıyor; ücretsiz hak tekrar açılmasın.
+ * İkizi istemcide StreakRepository.FREEZE_COST_GOLD / isFirstFreezeFree.
+ */
+const STREAK_FREEZE_FREE_USED_FIELD = 'streakFreezeFreeUsedAt';
+
+/** Bu hesabın ilk (ücretsiz) dondurma hakkı duruyor mu. Saf; test edilebilir. */
+function streakFreezeFirstIsFree(userData, streakData) {
+  const user = userData || {};
+  const streak = streakData || {};
+  return user[STREAK_FREEZE_FREE_USED_FIELD] == null && streak.freeFreezeUsed !== true;
+}
 
 /** Aynı anda elde tutulabilecek dondurma sayısı; harcanınca yenisi alınabilir. */
 const STREAK_FREEZE_MAX_HELD = 1;
@@ -7179,7 +7197,7 @@ exports.submitStreakDay = functions.https.onCall(async (data, context) => {
     //
     // Transaction ŞART, yukarıdaki düz yazım gibi yapılamaz: aynı anda buyStreakFreeze
     // çalışabiliyor. Düz yazım, burada okunan bayat duruma göre `freezes: 0` yazıp az önce
-    // satın alınan dondurmayı — yani 4000 altını — silerdi.
+    // satın alınan dondurmayı — yani ödenen altını — silerdi.
     let frozen = state;
     if (settleStreakFreeze(state, todayNo) !== state) {
       frozen = await db.runTransaction(async (transaction) => {
@@ -7335,7 +7353,9 @@ exports.buyStreakFreeze = functions.https.onCall(async (data, context) => {
     }
     assertNotUnapprovedTeacher(userSnap.data());
     const currency = Number.parseInt(userSnap.data().currency, 10) || 0;
-    if (currency < STREAK_FREEZE_COST) {
+    const firstFree = streakFreezeFirstIsFree(userSnap.data(), streakSnap.exists ? streakSnap.data() : null);
+    const cost = firstFree ? 0 : STREAK_FREEZE_COST;
+    if (currency < cost) {
       throw new functions.https.HttpsError('failed-precondition', 'Yetersiz altın.');
     }
 
@@ -7353,10 +7373,17 @@ exports.buyStreakFreeze = functions.https.onCall(async (data, context) => {
     // `lastDay`'e dokunulmuyor (hiç gün bildirmemiş kullanıcıda boş bir alan yaratmayalım).
     if (state !== before) patch.lastDay = state.lastDay;
 
-    transaction.update(userRef, { currency: currency - STREAK_FREEZE_COST });
+    const userPatch = { currency: currency - cost };
+    if (firstFree) {
+      userPatch[STREAK_FREEZE_FREE_USED_FIELD] = admin.firestore.FieldValue.serverTimestamp();
+      patch.freeFreezeUsed = true;
+    }
+    transaction.update(userRef, userPatch);
     transaction.set(ref, patch, { merge: true });
     return {
-      currency: currency - STREAK_FREEZE_COST,
+      currency: currency - cost,
+      cost,
+      wasFree: firstFree,
       keys: Number.parseInt(userSnap.data().keys, 10) || 0,
       freezes: after.freezes,
       freezeDay: after.freezeDay,

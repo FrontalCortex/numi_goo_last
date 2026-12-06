@@ -830,7 +830,7 @@ class MistakeReviewDialog : DialogFragment() {
         closeResultHeldForShop = true
         dismissAllowingStateLoss()
         val sendClosed = { resultFm.setFragmentResult(RESULT_CLOSED, Bundle()) }
-        if (activity.openShopFragment(focusSobiCredits = true)) activity.doAfterShopClosed(sendClosed) else sendClosed()
+        if (activity.openShopFragment(focusSobiCredits = true, entrySource = ShopFunnel.ENTRY_SOBI_CREDITS)) activity.doAfterShopClosed(sendClosed) else sendClosed()
     }
 
     private fun sendFromInput() {

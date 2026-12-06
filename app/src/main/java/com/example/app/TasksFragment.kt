@@ -1666,7 +1666,7 @@ class TasksFragment : Fragment(), AnalyticsScreenName {
         contentView.findViewById<android.view.View>(R.id.panelCupPathEnergyContainer)?.setOnClickListener {
             dialog.dismiss()
             GlobalValues.cupPathDialogRef?.get()?.dismiss()
-            (requireActivity() as? MainActivity)?.openShopFragment()
+            (requireActivity() as? MainActivity)?.openShopFragment(entrySource = ShopFunnel.ENTRY_CUP_ENERGY)
         }
 
         // Expand the sheet fully on show
@@ -2001,7 +2001,7 @@ class TasksFragment : Fragment(), AnalyticsScreenName {
                         )
                         dialog.dismiss()
                         GlobalValues.cupPathDialogRef?.get()?.dismiss()
-                        (requireActivity() as? MainActivity)?.openShopFragment()
+                        (requireActivity() as? MainActivity)?.openShopFragment(entrySource = ShopFunnel.ENTRY_ENERGY_EMPTY)
                         return@setOnClickListener
                     }
                     
@@ -2525,7 +2525,7 @@ private fun loadAndShowCupPathDialogAfterCupUpdate(updatedCardId: Int? = null, u
         contentView.findViewById<android.view.View>(R.id.panelCupPathEnergyContainer)?.setOnClickListener {
             dialog.dismiss()
             GlobalValues.cupPathDialogRef?.get()?.dismiss()
-            (requireActivity() as? MainActivity)?.openShopFragment()
+            (requireActivity() as? MainActivity)?.openShopFragment(entrySource = ShopFunnel.ENTRY_CUP_ENERGY)
         }
         val context = requireContext()
 
@@ -2800,7 +2800,7 @@ private fun loadAndShowCupPathDialogAfterCupUpdate(updatedCardId: Int? = null, u
         contentView.findViewById<android.view.View>(R.id.panelCupPathEnergyContainer)?.setOnClickListener {
             dialog.dismiss()
             GlobalValues.cupPathDialogRef?.get()?.dismiss()
-            (requireActivity() as? MainActivity)?.openShopFragment()
+            (requireActivity() as? MainActivity)?.openShopFragment(entrySource = ShopFunnel.ENTRY_CUP_ENERGY)
         }
 
         dialog.setOnShowListener {
