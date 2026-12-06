@@ -24,6 +24,29 @@ object ServerRewards {
         val finalRarity: String,
         val rewardType: String,
         val rewardAmount: Int,
+        /**
+         * Sandıktan çıkan boncuk ([com.example.app.abacus.AbacusPreferences.BeadType] adı);
+         * yoksa boş. Sunucu `haveBead`'e ZATEN yazdı, burada yalnızca gösteriliyor.
+         */
+        val rewardBead: String = "",
+        /** Boncuğun adedi (mağazadaki bir paket: 5). */
+        val rewardBeadCount: Int = 0,
+        /**
+         * Normal ödüle eklenen altın: boncuklu sandıkta (seri 2. gün) bütün boncuklara sahipse
+         * boncuk yerine verilen 500. Bakiyeye zaten yazıldı; yalnızca gösterim.
+         */
+        val extraGold: Int = 0,
+    )
+
+    /** Sunucu yanıtından sandık sonucu; üç çağrı (openChest, kupa yolu, seri sandığı) aynı biçimde. */
+    private fun parseChestOutcome(data: Map<*, *>, fallbackRarity: String) = ChestOutcome(
+        rarityPath = (data["rarityPath"] as? List<*>)?.mapNotNull { it as? String }.orEmpty(),
+        finalRarity = data["finalRarity"] as? String ?: fallbackRarity,
+        rewardType = data["rewardType"] as? String ?: "GOLD",
+        rewardAmount = (data["rewardAmount"] as? Number)?.toInt() ?: 0,
+        rewardBead = (data["rewardBead"] as? String).orEmpty(),
+        rewardBeadCount = (data["rewardBeadCount"] as? Number)?.toInt() ?: 0,
+        extraGold = (data["fallbackGold"] as? Number)?.toInt() ?: 0,
     )
 
     /**
@@ -127,15 +150,7 @@ object ServerRewards {
                     onFailure(IllegalStateException("openChest boş yanıt döndü"))
                     return@addOnSuccessListener
                 }
-                val path = (data["rarityPath"] as? List<*>)?.mapNotNull { it as? String }.orEmpty()
-                onResult(
-                    ChestOutcome(
-                        rarityPath = path,
-                        finalRarity = data["finalRarity"] as? String ?: startRarity,
-                        rewardType = data["rewardType"] as? String ?: "GOLD",
-                        rewardAmount = (data["rewardAmount"] as? Number)?.toInt() ?: 0,
-                    )
-                )
+                onResult(parseChestOutcome(data, startRarity))
             }
             .addOnFailureListener { e ->
                 // SSV callback'i henuz gelmemis olabilir; kisa araliklarla yeniden dene.
@@ -181,18 +196,56 @@ object ServerRewards {
                     onFailure(IllegalStateException("claimCupPathChest boş yanıt döndürdü"))
                     return@addOnSuccessListener
                 }
-                val path = (data["rarityPath"] as? List<*>)?.mapNotNull { it as? String }.orEmpty()
-                onResult(
-                    ChestOutcome(
-                        rarityPath = path,
-                        finalRarity = data["finalRarity"] as? String ?: "COMMON",
-                        rewardType = data["rewardType"] as? String ?: "GOLD",
-                        rewardAmount = (data["rewardAmount"] as? Number)?.toInt() ?: 0,
-                    )
-                )
+                onResult(parseChestOutcome(data, "COMMON"))
             }
             .addOnFailureListener { e ->
                 Log.e(TAG, "claimCupPathChest başarısız", e)
+                onFailure(e)
+            }
+    }
+
+    /**
+     * Seri 2. gün taşını, "boncuklu sandığı" açar (`claimStreakReward`, milestone 2).
+     *
+     * Kilometre taşlarıyla aynı çağrı: taşın hak edilip edilmediğini, 7 günlük beklemeyi ve
+     * boncuğu sunucu belirliyor. Yanıt sandık biçiminde döndüğü için sandık ekranı aynen
+     * oynatılıyor. Başarıda taş yerelde de toplanmış sayılıyor (düğme hemen kaybolsun).
+     *
+     * [prefetchChest] önbelleğine dokunmaz (bkz. [claimCupPathChest]).
+     */
+    fun claimStreakBeadChest(
+        context: android.content.Context,
+        onResult: (ChestOutcome) -> Unit,
+        onFailure: (Exception) -> Unit,
+    ) {
+        val appContext = context.applicationContext
+        FirebaseFunctions.getInstance()
+            .getHttpsCallable("claimStreakReward")
+            .call(hashMapOf("milestone" to StreakMilestones.BEAD_CHEST_MILESTONE))
+            .addOnSuccessListener { result ->
+                val data = result.data as? Map<*, *>
+                if (data == null || data["rarityPath"] == null) {
+                    onFailure(IllegalStateException("claimStreakReward sandık sonucu döndürmedi"))
+                    return@addOnSuccessListener
+                }
+                StreakRepository.markMilestoneClaimed(appContext, StreakMilestones.BEAD_CHEST_MILESTONE)
+                StreakRepository.rememberBeadChestAt(
+                    appContext,
+                    (data["beadChestAtMs"] as? Number)?.toLong() ?: System.currentTimeMillis(),
+                )
+                (data["currency"] as? Number)?.toInt()?.let { UserWalletFirestore.cacheCurrency(appContext, it) }
+                val outcome = parseChestOutcome(data, StreakMilestones.BEAD_CHEST_START_RARITY)
+                val milestone = StreakMilestones.BEAD_CHEST_MILESTONE
+                AnalyticsLogger.logStreakRewardClaimed(
+                    "milestone_$milestone",
+                    milestone,
+                    StreakMilestones.beadChestRewardType(outcome.rewardBead),
+                    outcome.rewardAmount + outcome.extraGold,
+                )
+                onResult(outcome)
+            }
+            .addOnFailureListener { e ->
+                Log.e(TAG, "claimStreakReward (boncuklu sandık) başarısız", e)
                 onFailure(e)
             }
     }

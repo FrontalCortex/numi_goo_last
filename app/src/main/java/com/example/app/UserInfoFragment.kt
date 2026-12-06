@@ -229,6 +229,9 @@ class UserInfoFragment : Fragment() {
         // bu yüzden cihazdaki değerden değil varsayılandan başlıyor.
         streakStepsEnabled = !forceTeacher
         if (streakStepsEnabled) goalMinutes = StreakRepository.GOAL_OPTIONS.first()
+        // Söz 3 gün ön seçili (07.12.2026 kullanıcı kararı): çocuklar kendi alışkanlığından çok
+        // yüksek söz veriyordu (ort. ~5 gün), meydan okumayı tamamlayan ≤14 yaşta hiç yoktu.
+        if (streakStepsEnabled) challengeDays = StreakRepository.DEFAULT_CHALLENGE_PICK
         if (streakStepsEnabled) reminderHour = StreakRepository.DEFAULT_REMINDER_HOUR
 
         // Huni: öğrenci önce tanışmayı görüyor, yaş adımı oraya varınca sayılıyor (leaveIntro).
@@ -971,11 +974,16 @@ class UserInfoFragment : Fragment() {
     private fun renderGoalStep() {
         binding.streakStepTitle.text = appString(R.string.ui_her_gun_ne_kadar_ogrenmek_istersin)
         binding.streakStepSubtitle.text = appString(R.string.ui_bu_hedefi_istedigin_zaman_degistirebilirsin)
+        // Kayıtta yalnız 5 (önerilen) ve 10 dk; 20 dk seri ekranındaki hedef penceresinde duruyor
+        // (bkz. StreakRepository.ONBOARDING_GOAL_OPTIONS).
         StreakViews.buildOptionRows(
             container = binding.streakOptions,
-            values = StreakRepository.GOAL_OPTIONS,
-            labels = listOf(appString(R.string.ui_rahat), appString(R.string.ui_duzenli), appString(R.string.ui_ciddi)),
-            trailing = StreakRepository.GOAL_OPTIONS.map { appPlural(R.plurals.ui_x_dakika, it, it) },
+            values = StreakRepository.ONBOARDING_GOAL_OPTIONS,
+            labels = listOf(
+                appString(R.string.ui_x_onerilen, appString(R.string.ui_rahat)),
+                appString(R.string.ui_duzenli),
+            ),
+            trailing = StreakRepository.ONBOARDING_GOAL_OPTIONS.map { appPlural(R.plurals.ui_x_dakika, it, it) },
             selected = goalMinutes,
         ) { value ->
             goalMinutes = value
@@ -1005,7 +1013,7 @@ class UserInfoFragment : Fragment() {
             binding.streakMascot.streakDays = value
             renderChallengeStep()
         }
-        // Meydan okuma bilerek ön seçimsiz: kullanıcı bu sözü kendisi vermeli.
+        // 3 gün ön seçili (yukarıya bkz.); kullanıcı yine 5 ya da 7'yi seçebilir.
         updateContinueButton(enabled = challengeDays in StreakRepository.CHALLENGE_OPTIONS)
     }
 

@@ -207,18 +207,21 @@ object StreakViews {
      * @param streak SUNUCUNUN bildiği seri. Yerel sayaç değil: ödülü veren taraf sunucu,
      *   bu yüzden "toplanabilir" kararı da onun değerine bakmalı, yoksa kullanıcıya
      *   basılabilir ama her seferinde hata veren bir düğme göstermiş oluruz.
+     * @param beadChestReady Boncuklu sandığın (2. gün) 7 günlük beklemesi bitti mi; bitmediyse
+     *   o satır gösterilmiyor (bkz. [StreakMilestones.visible]).
      */
     fun buildMilestoneRows(
         container: ViewGroup,
         streak: Int,
         claimed: Set<Int>,
+        beadChestReady: Boolean = true,
         onClaim: (Int) -> Unit,
     ) {
         container.removeAllViews()
         val context = container.context
         val density = context.resources.displayMetrics.density
 
-        StreakMilestones.visible(streak, claimed).forEach { milestone ->
+        StreakMilestones.visible(streak, claimed, beadChestReady = beadChestReady).forEach { milestone ->
             val reward = StreakMilestones.rewardFor(milestone) ?: return@forEach
             val claimable = milestone <= streak
 
@@ -305,6 +308,30 @@ object StreakViews {
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
             ).apply { topMargin = (3 * density).toInt() }
+        }
+        // Boncuklu sandık (2. gün): miktar değil, sandığın kendisi ve adı. Ender sandık simgesi —
+        // açılınca çocuğun göreceği sandıkla aynı çizim.
+        if (reward.beadChest) {
+            strip.addView(
+                ImageView(context).apply {
+                    setImageResource(R.drawable.new_chest_close_ic2)
+                    contentDescription = null
+                    layoutParams = LinearLayout.LayoutParams((22 * density).toInt(), (22 * density).toInt())
+                },
+            )
+            strip.addView(
+                TextView(context).apply {
+                    text = appString(R.string.ui_boncuklu_sandik)
+                    setTextColor(Color.parseColor(if (claimable) COLOR_ACCENT else COLOR_MUTED))
+                    textSize = 14f
+                    setTypeface(typeface, Typeface.BOLD)
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                    ).apply { marginStart = (5 * density).toInt() }
+                },
+            )
+            return strip
         }
         val parts = listOfNotNull(
             if (reward.keys > 0) R.drawable.key to reward.keys else null,

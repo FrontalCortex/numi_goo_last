@@ -152,11 +152,13 @@ class NewStreakFragment : DialogFragment() {
         binding.newStreakSubtitle.visibility = View.VISIBLE
         binding.newStreakOptions.visibility = View.VISIBLE
         binding.newStreakContinue.text = appString(R.string.ui_basla)
-        // Bilerek ön seçimsiz: söz kullanıcının kendisinin olmalı.
-        setContinueEnabled(false)
+        // 3 gün ön seçili (07.12.2026 kullanıcı kararı; kayıt akışıyla aynı): çocuklar kendi
+        // alışkanlığından yüksek söz veriyordu. Önceki seçim varsa (geri gelinmişse) o korunuyor.
+        if (picked !in StreakRepository.CHALLENGE_OPTIONS) picked = StreakRepository.DEFAULT_CHALLENGE_PICK
+        setContinueEnabled(true)
         renderOptions()
         // Gün sorusunda maskotun elinde serinin alevi beliriyor; seçilen gün arttıkça büyüyor.
-        binding.newStreakMascot.streakDays = 0
+        binding.newStreakMascot.streakDays = picked
         binding.newStreakMascot.play(BunnyMascotView.Emote.FLAME)
 
         // Soru sağdan kayarak gelsin; kayıt akışındaki adım geçişiyle aynı his.

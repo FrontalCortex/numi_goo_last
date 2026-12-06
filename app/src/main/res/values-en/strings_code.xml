@@ -812,4 +812,11 @@
     <!-- First streak freeze is free (ShopFragment) -->
     <string name="ui_ucretsiz_seri_dondurma">Free</string>
     <string name="ui_ilk_seri_dondurma_ucretsiz">Your first streak freeze is free! If you miss a day, your streak won\'t break.</string>
+    <string name="ui_boncuklu_sandik">Bead chest</string>
+    <string name="ui_yeni_boncuk_x">+%1$d new beads</string>
+    <string name="ui_abakusunu_susle">Decorate your abacus</string>
+    <string name="ui_yarin_gelirsen_boncuklu_sandik">Come back tomorrow: 🔥2 + bead chest</string>
+    <string name="ui_ilk_dondurman_ucretsiz">Your first freeze is free</string>
+    <string name="ui_ucretsiz_al">Get it free</string>
+    <string name="ui_x_onerilen">%1$s (recommended)</string>
 </resources>

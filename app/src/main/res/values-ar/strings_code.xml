@@ -944,4 +944,11 @@
     <!-- أول تجميد للسلسلة مجاني (ShopFragment) -->
     <string name="ui_ucretsiz_seri_dondurma">مجانًا</string>
     <string name="ui_ilk_seri_dondurma_ucretsiz">أول تجميد لسلسلتك مجاني! إذا فاتك يوم، فلن تنقطع سلسلتك.</string>
+    <string name="ui_boncuklu_sandik">صندوق الخرز</string>
+    <string name="ui_yeni_boncuk_x">+%1$d خرزات جديدة</string>
+    <string name="ui_abakusunu_susle">زيّن معدادك</string>
+    <string name="ui_yarin_gelirsen_boncuklu_sandik">عُد غدًا: 🔥2 + صندوق الخرز</string>
+    <string name="ui_ilk_dondurman_ucretsiz">أول تجميد لك مجاني</string>
+    <string name="ui_ucretsiz_al">احصل عليه مجانًا</string>
+    <string name="ui_x_onerilen">%1$s (مُوصى به)</string>
 </resources>

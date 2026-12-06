@@ -94,6 +94,8 @@ object AnalyticsLogger {
     private const val EV_SHOP_CLOSED = "shop_closed"
     private const val EV_REWARDED_AD_TAP = "rewarded_ad_tap"
     private const val EV_MISSION_CLAIMED = "mission_claimed"
+    private const val EV_MISSION_SHOWN = "mission_shown"
+    private const val EV_MISSION_COMPLETED = "mission_completed"
     private const val EV_GOLD_SPENT = "gold_spent"
     private const val EV_KEY_SPENT = "key_spent"
     private const val EV_BADGE_LEVEL_UP = "badge_level_up"
@@ -124,6 +126,7 @@ object AnalyticsLogger {
     private const val EV_STREAK_CHALLENGE_DONE = "streak_challenge_done"
     private const val EV_STREAK_FREEZE_USED = "streak_freeze_used"
     private const val EV_STREAK_FREEZE_OFFER = "streak_freeze_offer_shown"
+    private const val EV_STREAK_REWARD_CLAIMED = "streak_reward_claimed"
     private const val EV_AVATAR_PART_CHANGED = "avatar_part_changed"
     private const val EV_AVATAR_SAVED = "avatar_saved"
     private const val EV_DEVICE_CLOCK_SKEW = "device_clock_skew"
@@ -239,6 +242,12 @@ object AnalyticsLogger {
     private const val P_MISSED_DAYS = "missed_days"
     private const val P_STREAK_SAVED = "streak_saved"
     private const val P_CAN_AFFORD = "can_afford"
+    /**
+     * Seri uzunluğu METİN olarak (streak_day_done). `streak_days` sayı/metrik: dağılımı
+     * okunamıyordu (yalnız toplam/ortalama). Bu parametre boyut olarak kaydedilecek
+     * (07.12.2026 kullanıcı kararı; bu iş için izin verilen tek yeni parametre).
+     */
+    private const val P_STREAK_LEN = "streak_len"
     private const val P_AVATAR_PART = "avatar_part"
     private const val P_AVATAR_STYLE = "avatar_style"
     private const val P_CHANGED_PARTS = "changed_parts"
@@ -510,6 +519,9 @@ object AnalyticsLogger {
     /** Sobi'nin günlük testi bitince (HomeworkPlayerFragment, Sobi testi kipi). */
     const val CHEST_SOURCE_SOBI_TEST = "sobi_test"
 
+    /** Seri 2. gün "boncuklu sandık" (StreakFragment → claimStreakReward). */
+    const val CHEST_SOURCE_STREAK = "streak"
+
     /**
      * Kullanıcı hayatında en az bir kez enerji duvarına çarptı. Bir kez "true" yazılır ve
      * bir daha değişmez; Elde Tutma raporunda kırılım boyutu olarak kullanılır.
@@ -531,6 +543,9 @@ object AnalyticsLogger {
     /** Bkz. [setSorobanLevel]. */
     private const val USER_PROPERTY_SOROBAN_LEVEL = "soroban_level"
     private const val USER_PROPERTY_PLAN_EFFECTIVE = "plan_effective"
+
+    /** Bkz. [setHasMarathonPassed]. */
+    private const val USER_PROPERTY_HAS_MARATHON_PASSED = "has_marathon_passed"
 
     /** Firebase kullanıcı özelliği: değer en fazla 36 karakter olabilir. */
     private const val USER_PROPERTY_MAX = 36
@@ -1413,6 +1428,34 @@ object AnalyticsLogger {
         }
     }
 
+    /**
+     * Görev o periyot için seçildi (periyotta görev başına bir kez). Talep oranının PAYDASI:
+     * eskiden seçim tohumu taklit edilerek tahmin ediliyordu. [missionId] [logMissionClaimed] ile
+     * aynı biçimde (`daily_finish_step_2`); [trigger] `daily` / `weekly`. Yalnız kayıtlı parametreler.
+     */
+    fun logMissionShown(missionId: String, trigger: String) = safe { fa ->
+        fa.logEvent(EV_MISSION_SHOWN) {
+            param(P_MISSION_ID, sanitize(missionId))
+            param(P_TRIGGER, sanitize(trigger))
+        }
+    }
+
+    /** Görevin sayacı hedefe ulaştı (talepten ayrı: ödülü almadan çıkanı da görmek için). */
+    fun logMissionCompleted(missionId: String, trigger: String) = safe { fa ->
+        fa.logEvent(EV_MISSION_COMPLETED) {
+            param(P_MISSION_ID, sanitize(missionId))
+            param(P_TRIGGER, sanitize(trigger))
+        }
+    }
+
+    /**
+     * En az bir ünite maratonunu geçti mi. Görev analizinde maraton görevlerini yalnız ulaşabilen
+     * kullanıcılara göre okumak için; GA4'te kullanıcı kapsamlı boyut olarak tanımlanmalı.
+     */
+    fun setHasMarathonPassed(passed: Boolean) = safe { fa ->
+        fa.setUserProperty(USER_PROPERTY_HAS_MARATHON_PASSED, if (passed) "true" else "false")
+    }
+
     // ── Altın / anahtar harcaması ───────────────────────────────────────
 
     /**
@@ -2008,6 +2051,34 @@ object AnalyticsLogger {
         fa.logEvent(EV_STREAK_DAY_DONE) {
             param(P_STREAK_DAYS, streakDays.toLong())
             param(P_GOAL_MINUTES, goalMinutes.toLong())
+            // Aynı değer metin olarak: boyut olunca seri uzunluğunun DAĞILIMI okunabilsin.
+            param(P_STREAK_LEN, streakDays.toString())
+        }
+    }
+
+    /** [logStreakRewardClaimed] ödül türleri (`outcome`). */
+    const val STREAK_REWARD_KEYS = "keys"
+    const val STREAK_REWARD_GOLD = "gold"
+    const val STREAK_REWARD_KEYS_GOLD = "keys_gold"
+    /** Boncuklu sandık (2. gün): sandık + boncuk. */
+    const val STREAK_REWARD_BEAD = "bead"
+    /** Boncuklu sandık ama bütün boncuklara sahip: sandık + 500 altın. */
+    const val STREAK_REWARD_BEAD_FALLBACK = "bead_fallback_gold"
+
+    /**
+     * Seri ödülü toplandı (kilometre taşı ya da meydan okuma). Eskiden olaysızdı: taşların
+     * gerçekten toplanıp toplanmadığı görülemiyordu. Yalnız kayıtlı parametreler.
+     *
+     * @param stage `milestone_<gün>` ya da `challenge_<gün>` (`streak_stage` boyutu).
+     * @param rewardType `STREAK_REWARD_*` (`outcome`).
+     * @param amount Verilen altın + anahtar toplamı (sandıkta sandığın ödülü; `reward_amount` metriği).
+     */
+    fun logStreakRewardClaimed(stage: String, days: Int, rewardType: String, amount: Int) = safe { fa ->
+        fa.logEvent(EV_STREAK_REWARD_CLAIMED) {
+            param(P_STREAK_STAGE, sanitize(stage))
+            param(P_OUTCOME, sanitize(rewardType))
+            param(P_STREAK_DAYS, days.toLong())
+            param(P_REWARD_AMOUNT, amount.toLong())
         }
     }
 

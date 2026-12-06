@@ -89,6 +89,15 @@ class NewChestFragment : Fragment() {
         private const val ARG_CUP_MILESTONE = "cup_milestone"
 
         /**
+         * true ise seri 2. gün "boncuklu sandık": `claimStreakReward` ile açılır (taşı, 7 günlük
+         * beklemeyi ve boncuğu sunucu doğruluyor). Sonuç biçimi aynı, ekran değişmiyor.
+         */
+        private const val ARG_STREAK_BEAD_CHEST = "streak_bead_chest"
+
+        /** Seri ekranından açılan boncuklu sandığın geri yığını adı; kapanışta yalnız kendini kaldırır. */
+        const val BACK_STACK_STREAK_CHEST = "streak_chest"
+
+        /**
          * Kupa yolu ekranından açılan sandığın geri yığını adı.
          *
          * Sandık bu adla yığına eklendiğinde kapanışta yığın bu ada kadar (dahil)
@@ -115,6 +124,7 @@ class NewChestFragment : Fragment() {
             source: String,
             cupField: String? = null,
             cupMilestone: Int = 0,
+            streakBeadChest: Boolean = false,
         ): NewChestFragment {
             return NewChestFragment().apply {
                 arguments = Bundle().apply {
@@ -125,6 +135,7 @@ class NewChestFragment : Fragment() {
                         putString(ARG_CUP_FIELD, cupField)
                         putInt(ARG_CUP_MILESTONE, cupMilestone)
                     }
+                    if (streakBeadChest) putBoolean(ARG_STREAK_BEAD_CHEST, true)
                 }
             }
         }
@@ -142,6 +153,11 @@ class NewChestFragment : Fragment() {
     private var serverRarityPath: List<ChestRarity> = emptyList()
     private var serverRewardType: String = "GOLD"
     private var serverRewardAmount: Int = 0
+    /** Ek ödül: sandıktan çıkan boncuk (BeadType adı) ya da boş; sunucu haveBead'e zaten yazdı. */
+    private var serverRewardBead: String = ""
+    private var serverRewardBeadCount: Int = 0
+    /** Ek altın (boncuklu sandıkta bütün boncuklara sahipse); bakiyeye zaten yazıldı. */
+    private var serverExtraGold: Int = 0
     private var outcomeReady = false
     // 0 = hiç tıklanmadı, 1..3 = adımlar, 4 = açılmaya hazır, 5 = açıldı
     private var tapCount = 0
@@ -279,6 +295,9 @@ class NewChestFragment : Fragment() {
             }
             serverRewardType = outcome.rewardType
             serverRewardAmount = outcome.rewardAmount
+            serverRewardBead = outcome.rewardBead
+            serverRewardBeadCount = outcome.rewardBeadCount
+            serverExtraGold = outcome.extraGold
             outcomeReady = true
             binding.chestLoadingSpinner.visibility = View.GONE
             // Bakiye göstergesini tazele; ödül zaten sunucuda yazıldı.
@@ -310,6 +329,21 @@ class NewChestFragment : Fragment() {
         // Kupa yolu sandığı ayrı bir çağrıdan geliyor: sunucu kupa puanını ve "en son hangi
         // eşik alındı" defterini kendisi doğruluyor, sonuç biçimi aynı olduğu için ekranın
         // geri kalanı hiç değişmiyor.
+        if (arguments?.getBoolean(ARG_STREAK_BEAD_CHEST) == true) {
+            ServerRewards.claimStreakBeadChest(
+                requireContext(),
+                onResult = { outcome -> handleOutcome(outcome) },
+                // Sunucunun Türkçe açıklaması ("haftada bir kez" gibi) çocuğa anlamlı; başka dilde genel metin.
+                onFailure = { e ->
+                    val serverMessage = (e as? com.google.firebase.functions.FirebaseFunctionsException)
+                        ?.takeIf { it.code == com.google.firebase.functions.FirebaseFunctionsException.Code.FAILED_PRECONDITION || it.code == com.google.firebase.functions.FirebaseFunctionsException.Code.ALREADY_EXISTS }
+                        ?.message?.takeIf { it.isNotBlank() && AppLanguage.isTurkish() }
+                    handleFailure(serverMessage ?: appString(R.string.ui_sandik_acilamadi_tekrar_deneyin))
+                },
+            )
+            return
+        }
+
         val cupField = arguments?.getString(ARG_CUP_FIELD)
         if (!cupField.isNullOrBlank()) {
             ServerRewards.claimCupPathChest(
@@ -686,10 +720,49 @@ class NewChestFragment : Fragment() {
         rewardAnim.addListener(object : android.animation.AnimatorListenerAdapter() {
             override fun onAnimationEnd(animation: android.animation.Animator) {
                 canClose = true
+                showBonusReward()
             }
         })
         
         rewardAnim.start()
+    }
+
+    /**
+     * Normal ödülün altında ek ödül: boncuk (+ "Abaküsünü süsle" düğmesi) ya da boncuklu
+     * sandıkta bütün boncuklara sahip olana verilen ek altın. Ödül ekranı aynı; yalnızca bir
+     * satır ekleniyor. Boncuk sunucuda haveBead'e zaten yazıldı.
+     */
+    private fun showBonusReward() {
+        val b = _binding ?: return
+        val beadType = serverRewardBead.takeIf { it.isNotEmpty() }?.let { name ->
+            runCatching { com.example.app.abacus.AbacusPreferences.BeadType.valueOf(name) }.getOrNull()
+        }
+        when {
+            beadType != null -> {
+                b.chestBeadRewardImage.setImageDrawable(
+                    com.example.app.abacus.AbacusBeadRenderer.buildBeadForType(requireContext(), beadType, false),
+                )
+                b.chestBeadRewardText.text = appString(R.string.ui_yeni_boncuk_x, serverRewardBeadCount.coerceAtLeast(1))
+                b.chestBeadCustomizeButton.text = appString(R.string.ui_abakusunu_susle)
+                b.chestBeadCustomizeButton.visibility = View.VISIBLE
+                b.chestBeadCustomizeButton.setOnClickListener {
+                    if (!canClose) return@setOnClickListener
+                    canClose = false
+                    val main = activity as? MainActivity
+                    closeFragment()
+                    // Sandık kapanıp alttaki akış (ders sonu kuyruğu vb.) bitince özelleştirme açılıyor.
+                    main?.requestAbacusCustomization()
+                }
+            }
+            serverExtraGold > 0 -> {
+                b.chestBeadRewardImage.setImageResource(R.drawable.gold_ic)
+                b.chestBeadRewardText.text = "+$serverExtraGold"
+                b.chestBeadCustomizeButton.visibility = View.GONE
+            }
+            else -> return
+        }
+        b.chestBeadRewardRow.visibility = View.VISIBLE
+        b.chestBeadRewardRow.animate().alpha(1f).setDuration(300).start()
     }
 
     private fun closeFragment() {
@@ -755,7 +828,9 @@ class NewChestFragment : Fragment() {
         // hale getiriyor. Bu yüzden önce NewChestFragment'i senkron olarak (Immediate) kaldırıp,
         // altındaki ekran zaten "dinlenme" halindeyken sonucu gönderiyoruz — aksi halde alttaki
         // fragment daha NewChestFragment tam kalkmadan animasyona başlayıp tuhaf bir "dönüşme" görüntüsü oluşuyordu.
-        if (topName == "mission_chest" || topName == "shop_chest" || topName == BACK_STACK_CUP_PATH_ROAD) {
+        if (topName == "mission_chest" || topName == "shop_chest" || topName == BACK_STACK_CUP_PATH_ROAD ||
+            topName == BACK_STACK_STREAK_CHEST
+        ) {
             fm.popBackStackImmediate(topName, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE)
         } else {
             val main = activity as? MainActivity

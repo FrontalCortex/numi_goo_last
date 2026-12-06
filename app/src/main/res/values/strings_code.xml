@@ -892,4 +892,11 @@
     <!-- İlk seri dondurma ücretsiz (ShopFragment) -->
     <string name="ui_ucretsiz_seri_dondurma">Ücretsiz</string>
     <string name="ui_ilk_seri_dondurma_ucretsiz">İlk seri dondurman ücretsiz! Bir gün çalışamazsan serin bozulmaz.</string>
+    <string name="ui_boncuklu_sandik">Boncuklu sandık</string>
+    <string name="ui_yeni_boncuk_x">+%1$d yeni boncuk</string>
+    <string name="ui_abakusunu_susle">Abaküsünü süsle</string>
+    <string name="ui_yarin_gelirsen_boncuklu_sandik">Yarın gelirsen 🔥2 + boncuklu sandık</string>
+    <string name="ui_ilk_dondurman_ucretsiz">İlk dondurman ücretsiz</string>
+    <string name="ui_ucretsiz_al">Ücretsiz al</string>
+    <string name="ui_x_onerilen">%1$s (önerilen)</string>
 </resources>

@@ -56,6 +56,7 @@ class StreakFragment : Fragment() {
         binding.streakChangeReminder.setOnClickListener { showReminderPicker() }
         binding.streakChallengeClaim.setOnClickListener { claimChallenge() }
         binding.streakFreezeRow.setOnClickListener { openShopForFreeze() }
+        binding.streakFreeFreezeButton.setOnClickListener { buyFreeFreeze() }
 
         // Mağaza bu ekranın ÜSTÜNE ekleniyor (replace değil), yani kapandığında onResume
         // çalışmıyor ve ekran kendiliğinden yeniden çizilmiyor. Satın alma haberi buradan
@@ -154,8 +155,49 @@ class StreakFragment : Fragment() {
         // çocuğu basılamayan bir düğmenin önüne bırakmak olurdu.
         b.streakFreezeRow.isClickable = !state.freezeHeld
         b.streakFreezeChevron.visibility = if (state.freezeHeld) View.GONE else View.VISIBLE
+        renderFreeFreezeCard(b, state)
 
         renderRewards(b)
+    }
+
+    /**
+     * "İlk dondurman ücretsiz" kartı: hak duruyor ve elde dondurma yoksa. Alım mağazadaki ile aynı
+     * çağrı ([StreakSyncService.buyFreeze]); ücretsiz olduğu için onay penceresi yok (kaybedilecek
+     * altın yok). Hak bilgisi henüz okunmadıysa [StreakRepository.isFirstFreezeFree] false: kart
+     * görünmüyor, "Ücretsiz" deyip altın düşmekten iyi.
+     */
+    private fun renderFreeFreezeCard(b: FragmentStreakBinding, state: StreakRepository.StreakState) {
+        val show = !state.freezeHeld && StreakRepository.isFirstFreezeFree(requireContext())
+        b.streakFreeFreezeCard.visibility = if (show) View.VISIBLE else View.GONE
+        if (!show) return
+        b.streakFreeFreezeTitle.text = appString(R.string.ui_ilk_dondurman_ucretsiz)
+        b.streakFreeFreezeSub.text = appString(R.string.ui_serini_1_gun_boyunca_korur_serin)
+        b.streakFreeFreezeButton.text = appString(R.string.ui_ucretsiz_al)
+        b.streakFreeFreezeButton.isEnabled = !buyingFreeFreeze
+    }
+
+    private var buyingFreeFreeze = false
+
+    private fun buyFreeFreeze() {
+        if (buyingFreeFreeze || !isAdded) return
+        buyingFreeFreeze = true
+        _binding?.streakFreeFreezeButton?.isEnabled = false
+        StreakSyncService.buyFreeze(requireContext().applicationContext) { success, message, _ ->
+            buyingFreeFreeze = false
+            if (!isAdded) return@buyFreeze
+            if (success) {
+                (activity as? MainActivity)?.refreshWalletUi()
+                // Kart kalkıyor, aşağıdaki "Seri dondurma" satırı "Hazır" oluyor: ayrı bildirim gereksiz.
+                render()
+            } else {
+                Toast.makeText(requireContext(), message, Toast.LENGTH_SHORT).show()
+                // Ret bayat önbellekten olabilir (hak başka cihazda kullanıldı): sunucudan tazele.
+                StreakSyncService.refreshFromServer(requireContext().applicationContext) {
+                    if (isAdded) render()
+                }
+                render()
+            }
+        }
     }
 
     /**
@@ -168,9 +210,47 @@ class StreakFragment : Fragment() {
     private fun renderRewards(b: FragmentStreakBinding) {
         val serverStreak = StreakRepository.serverCurrent(requireContext())
         val claimed = StreakRepository.claimedMilestones(requireContext())
-        StreakViews.buildMilestoneRows(b.streakRewards, serverStreak, claimed) { milestone ->
-            claimMilestone(milestone)
+        StreakViews.buildMilestoneRows(
+            b.streakRewards, serverStreak, claimed,
+            beadChestReady = StreakRepository.beadChestReady(requireContext()),
+        ) { milestone ->
+            if (milestone == StreakMilestones.BEAD_CHEST_MILESTONE) openBeadChest() else claimMilestone(milestone)
         }
+    }
+
+    private var beadChestOpening = false
+
+    /**
+     * 2. gün "boncuklu sandık": ödül toast yerine sandık ekranında açılıyor (ENDER sandık +
+     * garantili boncuk). Taşı sunucu sandık ekranı açılırken topluyor
+     * ([ServerRewards.claimStreakBeadChest]); ekran bu ekranın üstüne, kendi geri yığını
+     * girişiyle ekleniyor ve kapanınca yalnız kendini kaldırıyor.
+     */
+    private fun openBeadChest() {
+        if (beadChestOpening || !isAdded || parentFragmentManager.isStateSaved) return
+        beadChestOpening = true
+        // Sandık bu ekranın ÜSTÜNE açılıyor; kapanınca ödül satırları ve cüzdan tazelensin
+        // (onResume çalışmıyor). "chest_closed" anahtarı diğer sandık akışlarıyla ortak ve
+        // tek dinleyici kalabiliyor: onlar gibi yalnız akış sürerken kayıtlı, sonra temizleniyor.
+        val fm = parentFragmentManager
+        fm.setFragmentResultListener("chest_closed", viewLifecycleOwner) { _, _ ->
+            fm.clearFragmentResultListener("chest_closed")
+            beadChestOpening = false
+            (activity as? MainActivity)?.refreshWalletUi()
+            render()
+        }
+        val containerId = (view?.parent as? View)?.id ?: R.id.fragmentContainerID
+        parentFragmentManager.beginTransaction()
+            .add(
+                containerId,
+                NewChestFragment.newInstance(
+                    NewChestFragment.ChestRarity.RARE,
+                    source = AnalyticsLogger.CHEST_SOURCE_STREAK,
+                    streakBeadChest = true,
+                ),
+            )
+            .addToBackStack(NewChestFragment.BACK_STACK_STREAK_CHEST)
+            .commit()
     }
 
     private fun claimMilestone(milestone: Int) {

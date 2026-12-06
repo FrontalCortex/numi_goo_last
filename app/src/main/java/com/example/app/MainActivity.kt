@@ -5822,8 +5822,15 @@ class MainActivity : AppCompatActivity() {
         val view = binding.streakCelebration
         streakCelebrationShowing = true
         binding.streakCelebrationTitle.text = appString(R.string.ui_bugunku_hedefini_tamamladin)
-        binding.streakCelebrationSub.text =
-            if (streak <= 1) appString(R.string.ui_serin_basladi) else appString(R.string.ui_x_gunluk_seri, streak)
+        binding.streakCelebrationSub.text = when {
+            // 1. gün: yarına somut bir sebep ("🔥2 + boncuklu sandık"). Çocukların ~%78'i hiç
+            // 2 ardışık güne varamıyordu. Sandık 7 günlük beklemedeyse söz verilmiyor.
+            StreakMilestones.showTomorrowBeadChestTeaser(
+                streak, StreakRepository.beadChestAt(this), System.currentTimeMillis(),
+            ) -> appString(R.string.ui_yarin_gelirsen_boncuklu_sandik)
+            streak <= 1 -> appString(R.string.ui_serin_basladi)
+            else -> appString(R.string.ui_x_gunluk_seri, streak)
+        }
         binding.streakCelebrationLottie.playAnimation()
 
         view.setOnClickListener {
@@ -5860,6 +5867,45 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             .start()
+    }
+
+    // ── Sandıktan çıkan boncuk → "Abaküsünü süsle" ──────────────────────
+    //
+    // Sandık ders sonu zincirinin ortasında da açılıyor (rozet, yeni seri sorusu ardından
+    // geliyor). Düğmeye basılınca sekme hemen değiştirilseydi zincir yarıda kalırdı; seri
+    // kutlamasındaki gibi bütçeli yeniden deneme: ekran boşalınca özelleştirme sekmesi açılıyor.
+    private var customizationRequestDeadlineMs = 0L
+    private val customizationRequestRunnable = Runnable { tryOpenAbacusCustomization() }
+
+    /** Sandık ekranındaki "Abaküsünü süsle": uygun ilk anda özelleştirme sekmesini açar. */
+    fun requestAbacusCustomization() {
+        if (!::binding.isInitialized) return
+        customizationRequestDeadlineMs =
+            android.os.SystemClock.elapsedRealtime() + STREAK_CELEBRATION_RETRY_BUDGET_MS
+        binding.root.removeCallbacks(customizationRequestRunnable)
+        binding.root.postDelayed(customizationRequestRunnable, STREAK_CELEBRATION_RETRY_MS)
+    }
+
+    private fun tryOpenAbacusCustomization() {
+        if (!::binding.isInitialized || isFinishing) return
+        val busy = isTopLayerScreenOpen() || postLessonQueueBusy() || postLessonHandoffActive() ||
+            offMapNewStreakPromptPending || MainActivityChromeBlocker.currentLockDepth() > 0 ||
+            supportFragmentManager.isStateSaved
+        if (busy) {
+            if (android.os.SystemClock.elapsedRealtime() < customizationRequestDeadlineMs) {
+                binding.root.postDelayed(customizationRequestRunnable, STREAK_CELEBRATION_RETRY_MS)
+            }
+            return
+        }
+        customizationRequestDeadlineMs = 0L
+        val base = supportFragmentManager.findFragmentById(R.id.fragmentContainerID)
+        if (base is AbacusCustomizationFragment) return
+        // Sekme zaten seçiliyse (ör. seri ekranı onun üstünde açıktı) seçmek dinleyiciyi tetiklemez.
+        if (binding.bottomNavigationID.selectedItemId == R.id.shop) {
+            changeFragment(AbacusCustomizationFragment())
+        } else {
+            binding.bottomNavigationID.selectedItemId = R.id.shop
+        }
     }
 
     /**

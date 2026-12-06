@@ -94,6 +94,12 @@ object StreakSyncService {
                     ?.mapNotNull { it as? String }
                     ?.toSet()
                     .orEmpty()
+                // Son boncuklu sandık anı: 2. gün satırının ve ders sonu "yarın" yazısının
+                // 7 günlük beklemeyi bilmesi için (başka cihazda açılmış olabilir).
+                StreakRepository.rememberBeadChestAt(
+                    context,
+                    (doc.get("beadChestAtMs") as? Number)?.toLong() ?: 0L,
+                )
                 // Hatırlatma saati de geri geliyor: başka cihazda seçilmiş olabilir.
                 (doc.get("reminderLocalHour") as? Number)?.toInt()?.let {
                     StreakRepository.adoptServerReminderHour(context, it)
@@ -323,7 +329,7 @@ object StreakSyncService {
         milestone: Int,
         onResult: (success: Boolean, message: String, keys: Int, currency: Int) -> Unit,
     ) {
-        claim(hashMapOf("milestone" to milestone), onResult) {
+        claim(hashMapOf("milestone" to milestone), "milestone_$milestone", milestone, onResult) {
             StreakRepository.markMilestoneClaimed(context, milestone)
         }
     }
@@ -339,7 +345,7 @@ object StreakSyncService {
         onResult: (success: Boolean, message: String, keys: Int, currency: Int) -> Unit,
     ) {
         val days = StreakRepository.chosenChallengeDays(context)
-        claim(hashMapOf("kind" to "challenge"), onResult) { data ->
+        claim(hashMapOf("kind" to "challenge"), "challenge_$days", days, onResult) { data ->
             // Sunucu hangi günü ödüllendirdiğini döndürüyor; yerelde de onu işaretliyoruz ki
             // düğme, bir sonraki sunucu okumasını beklemeden kaybolsun.
             val claimed = (data?.get("challengeDays") as? Number)?.toInt() ?: days
@@ -388,9 +394,12 @@ object StreakSyncService {
      * İki ödül türünün ortak yolu: çağrı, kazanılanın metne dönüşü ve hata mesajı aynı.
      *
      * @param markClaimed Başarıda yerel işaret; sunucudan dönen gövdeyi alıyor.
+     * @param stage / [days] Ölçüm için (`streak_reward_claimed`): `milestone_3`, `challenge_5`…
      */
     private fun claim(
         payload: Map<String, Any>,
+        stage: String,
+        days: Int,
         onResult: (success: Boolean, message: String, keys: Int, currency: Int) -> Unit,
         markClaimed: (data: Map<*, *>?) -> Unit,
     ) {
@@ -408,6 +417,9 @@ object StreakSyncService {
                 val rewardKeys = (data?.get("rewardKeys") as? Number)?.toInt() ?: 0
                 val rewardGold = (data?.get("rewardGold") as? Number)?.toInt() ?: 0
                 markClaimed(data)
+                AnalyticsLogger.logStreakRewardClaimed(
+                    stage, days, StreakMilestones.claimedRewardType(rewardKeys, rewardGold), rewardKeys + rewardGold,
+                )
                 val what = listOfNotNull(
                     if (rewardKeys > 0) "$rewardKeys anahtar" else null,
                     if (rewardGold > 0) appString(R.string.ui_x_altin, rewardGold) else null,

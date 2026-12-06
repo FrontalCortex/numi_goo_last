@@ -702,6 +702,10 @@ class ChestFragment : Fragment() {
                             null
                         }
                         LessonSuccessRateRepository.recordItemFirstFinish(globalPartId, mapFragmentStepIndex, chestStars)
+                        // Maraton ilk kez geçildi: yarından itibaren yıldız/rekor görevleri açılır.
+                        if (updatedItem.type == LessonItem.TYPE_CHEST) {
+                            MissionsProgressStore.markMarathonPassed(requireContext())
+                        }
                     }
                     val beforeFilled = item.stepCompletionStatus.count { it }
                     val afterFilled = updatedItem.stepCompletionStatus.count { it }

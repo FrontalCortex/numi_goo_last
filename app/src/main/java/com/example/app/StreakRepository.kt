@@ -67,6 +67,17 @@ object StreakRepository {
     /** Onboarding'de sunulan günlük hedefler (dakika). */
     val GOAL_OPTIONS = listOf(5, 10, 20)
 
+    /**
+     * Kayıt (onboarding) hedef adımında sunulanlar: yalnız 5 (önerilen, ön seçili) ve 10.
+     * 20 dk seçenekten ÇIKMADI, seri ekranının hedef penceresinde ([GOAL_OPTIONS]) duruyor.
+     * Veri (06.12.2026): 20 dk seçenler seriyi yarı oranda tutturuyor, çocukların ~%78'i hiç
+     * 2 ardışık güne varamıyor; ilk hedef ulaşılabilir olmalı.
+     */
+    val ONBOARDING_GOAL_OPTIONS = listOf(5, 10)
+
+    /** Kayıtta ve yeni seri ekranında ön seçili meydan okuma (gün). Seçenekler değişmedi: 3/5/7. */
+    const val DEFAULT_CHALLENGE_PICK = 3
+
     /** Onboarding'de sunulan "kaç gün üst üste" hedefleri. */
     val CHALLENGE_OPTIONS = listOf(3, 5, 7)
 
@@ -862,6 +873,23 @@ object StreakRepository {
             ?.putString(KEY_SERVER_CLAIMED, updated.sorted().joinToString(","))
             ?.apply()
     }
+
+    /**
+     * Son boncuklu sandığın açıldığı an (ms, sunucu saati); 0 = bilinmiyor/hiç açılmadı.
+     * Sunucunun `streak/state.beadChestAtMs` alanından ve sandık açılışından işleniyor; yalnızca
+     * GÖSTERİM için (2. gün satırı, ders sonu "yarın" yazısı). Yetkili olan sunucu.
+     */
+    fun beadChestAt(context: Context): Long = prefs(context)?.getLong(KEY_BEAD_CHEST_AT, 0L) ?: 0L
+
+    fun rememberBeadChestAt(context: Context, atMs: Long) {
+        prefs(context)?.edit()?.putLong(KEY_BEAD_CHEST_AT, atMs.coerceAtLeast(0L))?.apply()
+    }
+
+    /** Boncuklu sandık şu an açılabilir mi (7 günlük bekleme bitti mi). */
+    fun beadChestReady(context: Context): Boolean =
+        StreakMilestones.beadChestReady(beadChestAt(context), System.currentTimeMillis())
+
+    private const val KEY_BEAD_CHEST_AT = "bead_chest_at"
 
     fun clearPendingCelebration(context: Context) {
         prefs(context)?.edit()

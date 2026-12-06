@@ -191,6 +191,72 @@
                 android:paddingBottom="14dp" />
 
             <!--
+              İlk seri dondurma ücretsiz: yalnızca hak duruyorsa ve elde dondurma yoksa görünüyor.
+              Hafta şeridinin hemen altında, çünkü aşağıdaki "Seri dondurma: Yok" satırını 18 kişi
+              açmıştı ve hiç alım yoktu; ücretsiz hak görülmüyordu. Bkz. StreakFragment.renderFreeFreezeCard.
+            -->
+            <LinearLayout
+                android:id="@+id/streakFreeFreezeCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:background="@drawable/bg_streak_option_selected"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:padding="16dp"
+                android:visibility="gone"
+                tools:visibility="visible">
+
+                <ImageView
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:layout_marginEnd="12dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/streak_freeze_ic" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/streakFreeFreezeTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textColor="@android:color/white"
+                        android:textSize="16sp"
+                        android:textStyle="bold"
+                        tools:text="İlk dondurman ücretsiz" />
+
+                    <TextView
+                        android:id="@+id/streakFreeFreezeSub"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:textColor="#93A5B3"
+                        android:textSize="13sp"
+                        tools:text="Bir gün çalışamazsan serin bozulmaz." />
+                </LinearLayout>
+
+                <!-- TextView: Button, Material temasında mor boyanıyor (aşağıdaki nota bkz.). -->
+                <TextView
+                    android:id="@+id/streakFreeFreezeButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:background="@drawable/bg_streak_claim"
+                    android:paddingStart="16dp"
+                    android:paddingTop="8dp"
+                    android:paddingEnd="16dp"
+                    android:paddingBottom="8dp"
+                    android:textColor="#1B2B31"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    tools:text="Ücretsiz al" />
+            </LinearLayout>
+
+            <!--
               Meydan okuma.
 
               Tıklanabilir DEĞİL: meydan okuma kayıt akışında bir kez seçiliyor ve

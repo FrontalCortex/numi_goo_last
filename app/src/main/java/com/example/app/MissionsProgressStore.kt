@@ -7,7 +7,6 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import java.util.Calendar
-import kotlin.random.Random
 
 /** Günlük / haftalık görev sayaçları ve görev seçimi yönetimi. */
 object MissionsProgressStore {
@@ -33,6 +32,8 @@ object MissionsProgressStore {
     private const val KEY_WEEKLY_SELECTION_NONCE = "weekly_selection_nonce"
     private const val KEY_DAILY_SELECTED_MISSION_IDS = "daily_selected_mission_ids"
     private const val KEY_WEEKLY_SELECTED_MISSION_IDS = "weekly_selected_mission_ids"
+    /** Yalnız yerel (buluta yazılmaz): bkz. [hasMarathonPassed]. */
+    private const val KEY_HAS_MARATHON_PASSED = "has_marathon_passed"
     private const val FIRESTORE_COLLECTION = "missionProgress"
     private const val FIRESTORE_DOC_STATE = "state"
     private const val FIELD_REWARD_CLAIMED_KEYS = "rewardClaimedKeys"
@@ -42,6 +43,7 @@ object MissionsProgressStore {
     @Volatile private var cloudSyncRequestedForUid: String? = null
     @Volatile private var cloudStateAppliedForUid: String? = null
     @Volatile private var lastSeenUid: String? = null
+    @Volatile private var marathonSignalRefreshedForUid: String? = null
     @Volatile private var applyingCloudState = false
     private var missionRealtimeListener: ListenerRegistration? = null
     private var missionRealtimeUid: String? = null
@@ -396,19 +398,124 @@ object MissionsProgressStore {
             .take(3)
         if (stored.size == 3) return stored
 
-        val key = when (window) {
-            MissionWindow.DAILY -> "${todayId(context)}_${p.getInt(KEY_DAILY_SELECTION_NONCE, 0)}"
-            MissionWindow.WEEKLY -> "${weekIdNow(context)}_${p.getInt(KEY_WEEKLY_SELECTION_NONCE, 0)}"
+        // Seçim kullanıcıya özel ve maraton durumuna bağlı (bkz. MissionSelector). Kayıtlı seçim
+        // varsa yukarıda döndü: gün/hafta içinde görevler sabit kalır, sinyal değişse bile.
+        val userKey = selectionUserKey(context)
+        val marathonPassed = hasMarathonPassed(context)
+        val generated = when (window) {
+            MissionWindow.DAILY -> MissionSelector.selectDaily(
+                userKey = userKey,
+                dayId = todayId(context),
+                nonce = p.getInt(KEY_DAILY_SELECTION_NONCE, 0),
+                hasMarathonPassed = marathonPassed,
+            )
+            MissionWindow.WEEKLY -> MissionSelector.selectWeekly(
+                userKey = userKey,
+                weekId = weekIdNow(context),
+                nonce = p.getInt(KEY_WEEKLY_SELECTION_NONCE, 0),
+                hasMarathonPassed = marathonPassed,
+            )
         }
-        val random = Random(key.hashCode())
-        val generated = MissionQuestCatalog.all
-            .filter { window in it.availableWindows }
-            .shuffled(random)
-            .take(3)
-            .map { it.id }
         p.edit().putString(keyForStoredIds, missionIdsCsv(generated)).apply()
         uploadStateToCloud(context)
+        // Payda ölçümü: seçim periyotta bir kez üretildiği için görev başına bir kez düşer.
+        val trigger = window.name.lowercase()
+        generated.forEach { AnalyticsLogger.logMissionShown("${trigger}_$it", trigger) }
         return generated
+    }
+
+    /**
+     * Seçim tohumunun kullanıcı parçası. Girişliyse uid, değilse cihaz kimliği: ikisi de yalnız
+     * cihazda tohum olarak kullanılır, analitiğe/sunucuya gitmez.
+     */
+    private fun selectionUserKey(context: Context): String {
+        currentUid()?.let { return it }
+        val androidId = try {
+            android.provider.Settings.Secure.getString(
+                context.applicationContext.contentResolver,
+                android.provider.Settings.Secure.ANDROID_ID,
+            )
+        } catch (_: Exception) {
+            null
+        }
+        return "device_${androidId ?: "guest"}"
+    }
+
+    /**
+     * Kullanıcı en az bir ünite maratonunu (TYPE_CHEST) geçti mi. Maraton görevleri (yıldız, rekor)
+     * ancak maraton oynanınca ilerlediği için yalnız bunlara verilir.
+     *
+     * Kaynaklar (biri yeterli; bayrak bir kez true olunca kalıcı, çünkü geçilmiş maraton geri alınmaz):
+     * 1. Kalıcı bayrak: [markMarathonPassed] (ChestFragment maraton ilk bitişinde çağırır).
+     * 2. Bellekteki açık bölümün dersleri ([GlobalLessonData.lessonItems]) — senkron, ucuz.
+     * 3. [refreshMarathonSignalAsync]: 1. bölümün ilerlemesini Firestore'dan okur (ilk maraton orada).
+     */
+    fun hasMarathonPassed(context: Context): Boolean {
+        if (prefs(context).getBoolean(KEY_HAS_MARATHON_PASSED, false)) return true
+        val inMemory = try {
+            GlobalLessonData.lessonItems.any {
+                it.type == com.example.app.model.LessonItem.TYPE_CHEST && it.stepIsFinish
+            }
+        } catch (_: Exception) {
+            false
+        }
+        if (inMemory) {
+            markMarathonPassed(context)
+            return true
+        }
+        refreshMarathonSignalAsync(context)
+        return false
+    }
+
+    fun markMarathonPassed(context: Context) {
+        val p = prefs(context)
+        if (!p.getBoolean(KEY_HAS_MARATHON_PASSED, false)) {
+            p.edit().putBoolean(KEY_HAS_MARATHON_PASSED, true).apply()
+        }
+        AnalyticsLogger.setHasMarathonPassed(true)
+    }
+
+    /**
+     * Bayrak yoksa 1. bölümü bir kez (süreç + kullanıcı başına) okur. Sonuç bu günün kayıtlı seçimini
+     * değiştirmez; bir sonraki seçimde ve kullanıcı özelliğinde kullanılır. Tüm bölümler (8 okuma)
+     * yerine yalnız 1. bölüm: maratona varmamış kullanıcı pratikte hep oradadır, başka bölümdeki
+     * kullanıcıyı da bellekteki liste yakalar.
+     */
+    private fun refreshMarathonSignalAsync(context: Context) {
+        val uid = currentUid() ?: return
+        if (marathonSignalRefreshedForUid == uid) return
+        marathonSignalRefreshedForUid = uid
+        val appCtx = context.applicationContext
+        try {
+            GlobalLessonData.loadLessonItemsForPart(appCtx, 1) { items ->
+                if (currentUid() != uid) return@loadLessonItemsForPart
+                val passed = items.any {
+                    it.type == com.example.app.model.LessonItem.TYPE_CHEST && it.stepIsFinish
+                }
+                if (passed) markMarathonPassed(appCtx) else AnalyticsLogger.setHasMarathonPassed(false)
+            }
+        } catch (_: Exception) {
+            marathonSignalRefreshedForUid = null
+        }
+    }
+
+    /** Sayaç artışıyla hedefe ulaşan seçili görevler için `mission_completed`. */
+    private fun logMissionCompletions(context: Context, before: Snapshot) {
+        val after = getSnapshot(context, applyCloudHydrate = false)
+        val byId = MissionQuestCatalog.all.associateBy { it.id }
+        val p = prefs(context)
+        MissionWindow.values().forEach { window ->
+            parseMissionIdsCsv(p.getString(missionIdsKeyForWindow(window), null))
+                .mapNotNull { byId[it] }
+                .forEach { mission ->
+                    val b = readCounter(before, window, mission.counterType)
+                    val a = readCounter(after, window, mission.counterType)
+                    if (b < mission.target && a >= mission.target) {
+                        val trigger = window.name.lowercase()
+                        AnalyticsLogger.logMissionCompleted("${trigger}_${mission.id}", trigger)
+                    }
+                }
+        }
     }
 
     fun selectedMissionsForWindow(context: Context, window: MissionWindow): List<MissionQuestDefinition> {
@@ -537,26 +644,31 @@ object MissionsProgressStore {
     fun recordStepFinishProgress(context: Context) {
         ensureResets(context)
         val p = prefs(context)
+        val before = getSnapshot(context, applyCloudHydrate = false)
         p.edit()
             .putInt(KEY_DAILY_STEP_FINISH_COUNT, p.getInt(KEY_DAILY_STEP_FINISH_COUNT, 0) + 1)
             .putInt(KEY_WEEKLY_STEP_FINISH_COUNT, p.getInt(KEY_WEEKLY_STEP_FINISH_COUNT, 0) + 1)
             .apply()
+        logMissionCompletions(context, before)
         uploadStateToCloud(context)
     }
 
     fun recordStepIncrementProgress(context: Context) {
         ensureResets(context)
         val p = prefs(context)
+        val before = getSnapshot(context, applyCloudHydrate = false)
         p.edit()
             .putInt(KEY_DAILY_STEP_INCREMENT_COUNT, p.getInt(KEY_DAILY_STEP_INCREMENT_COUNT, 0) + 1)
             .putInt(KEY_WEEKLY_STEP_INCREMENT_COUNT, p.getInt(KEY_WEEKLY_STEP_INCREMENT_COUNT, 0) + 1)
             .apply()
+        logMissionCompletions(context, before)
         uploadStateToCloud(context)
     }
 
     fun recordPerfectStepIncrementProgress(context: Context) {
         ensureResets(context)
         val p = prefs(context)
+        val before = getSnapshot(context, applyCloudHydrate = false)
         p.edit()
             .putInt(
                 KEY_DAILY_PERFECT_STEP_INCREMENT_COUNT,
@@ -567,16 +679,19 @@ object MissionsProgressStore {
                 p.getInt(KEY_WEEKLY_PERFECT_STEP_INCREMENT_COUNT, 0) + 1,
             )
             .apply()
+        logMissionCompletions(context, before)
         uploadStateToCloud(context)
     }
 
     fun recordChestRecordBreakProgress(context: Context) {
         ensureResets(context)
         val p = prefs(context)
+        val before = getSnapshot(context, applyCloudHydrate = false)
         p.edit()
             .putInt(KEY_DAILY_CHEST_RECORD_BREAK_COUNT, p.getInt(KEY_DAILY_CHEST_RECORD_BREAK_COUNT, 0) + 1)
             .putInt(KEY_WEEKLY_CHEST_RECORD_BREAK_COUNT, p.getInt(KEY_WEEKLY_CHEST_RECORD_BREAK_COUNT, 0) + 1)
             .apply()
+        logMissionCompletions(context, before)
         uploadStateToCloud(context)
     }
 
@@ -584,10 +699,12 @@ object MissionsProgressStore {
         if (amount <= 0) return
         ensureResets(context)
         val p = prefs(context)
+        val before = getSnapshot(context, applyCloudHydrate = false)
         p.edit()
             .putInt(KEY_DAILY_CHEST_STAR_GAIN_COUNT, p.getInt(KEY_DAILY_CHEST_STAR_GAIN_COUNT, 0) + amount)
             .putInt(KEY_WEEKLY_CHEST_STAR_GAIN_COUNT, p.getInt(KEY_WEEKLY_CHEST_STAR_GAIN_COUNT, 0) + amount)
             .apply()
+        logMissionCompletions(context, before)
         uploadStateToCloud(context)
     }
 
@@ -610,6 +727,7 @@ object MissionsProgressStore {
     fun applyPendingLearningMinutes(context: Context) {
         ensureResets(context)
         val p = prefs(context)
+        val before = getSnapshot(context, applyCloudHydrate = false)
         val dailyTotalMs = p.getLong(KEY_DAILY_LEARN_REMAINDER_MS, 0L)
         val weeklyTotalMs = p.getLong(KEY_WEEKLY_LEARN_REMAINDER_MS, 0L)
         val dailyMinuteGain = (dailyTotalMs / 60_000L).toInt()
@@ -621,6 +739,7 @@ object MissionsProgressStore {
             .putLong(KEY_DAILY_LEARN_REMAINDER_MS, dailyTotalMs % 60_000L)
             .putLong(KEY_WEEKLY_LEARN_REMAINDER_MS, weeklyTotalMs % 60_000L)
             .apply()
+        logMissionCompletions(context, before)
         uploadStateToCloud(context)
     }
 
