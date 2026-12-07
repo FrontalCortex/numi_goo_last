@@ -23,7 +23,10 @@ olarak doğrulandı. İlk kazanç bu: artık `.\gradlew compileDebugKotlin` çal
   `adb shell dumpsys package com.numigo.app | Select-String lastUpdateTime`. Bir tur, eski
   sürüm test edilip "düzeltme işe yaramadı" sanıldığı için kaybedildi.
 
-## Sobi cevap akışı ve GA4 incelemesi (07.12.2026 — dil düzeltmesi + ölçüm yapıldı, commit yok, deploy yok)
+## Sobi cevap akışı ve GA4 incelemesi (07.12.2026 — dil düzeltmesi + ölçüm yapıldı, commit ffcfb6d8; push/deploy yok)
+
+- Depo herkese açık: `docs/pazar` ve `docs/pazarlama` altındaki yeni iletişim listeleri bilerek commit'lenmedi.
+- GA4 özel boyut kontrolü: eksik kullanıcı boyutu yalnız `key_unlocker`; yeni Sobi olayları boyut istemiyor.
 
 - **Düzeltildi:** guard'a takılan cevabın yedek metni artık uygulama dilinde (`runTurn` → `lang`).
 - **Yeni GA4 olayları** (parametresiz): `sobi_fallback_tab/_lesson` (yedek metin),
