@@ -18,6 +18,13 @@ import kotlin.random.Random
  * - İLERLEME: en az bir maraton geçmişse maraton görevi (2 yıldız / rekor); geçmemişse ulaşamayacağı
  *   bir görev yerine katalogdaki maratonsuz görevlerden o gün seçilmemiş biri.
  *
+ * ## Sobi testi görevi (07.12.2026)
+ * "Sobi testini bitir" (1 test) KOLAY havuzuna girer, ama yalnızca Sobi testi açılmış çocukta
+ * ([sobiTestUnlocked]; haritadaki Sobi düğmesiyle aynı şart, SobiDailyTest.checkUnlocked). Kilitli çocuğa
+ * hiçbir havuzdan (ilerleme ve tamamlama dahil) gelmez: yapamayacağı görev, maratonsuz çocuğa maraton
+ * görevi vermekle aynı hata olurdu. Neden KOLAY: günün ilk testi ücretsiz ve 10 soru; "2 ders bitir" /
+ * "10 dakika öğren" kadar iş. Kilitli çocukta havuzlar eskisiyle aynı liste: seçimleri değişmiyor.
+ *
  * ## Haftalık
  * Maraton görevleri (5 yıldız, rekor kır) yalnız maraton geçmiş kullanıcıya; diğerleri maratonsuz
  * haftalıklardan 3 tane alır.
@@ -30,12 +37,19 @@ object MissionSelector {
     /** ORTA havuzu. */
     val DAILY_MEDIUM_IDS = listOf("finish_lessons_perfect_2", "finish_lessons_5", "finish_step_3")
 
+    /** "Sobi testini bitir": KOLAY havuzuna yalnızca Sobi testi açılmışsa eklenir. GA4'te "daily_finish_sobi_test_1". */
+    const val SOBI_TEST_MISSION_ID = "finish_sobi_test_1"
+
     const val SELECTION_SIZE = 3
 
     /** Yıldız ve rekor sayaçları yalnız maraton (ünite sonu sandığı) oynanınca artar. */
     fun isMarathonMission(def: MissionQuestDefinition): Boolean =
         def.counterType == MissionCounterType.CHEST_STAR_GAIN ||
             def.counterType == MissionCounterType.CHEST_RECORD_BREAK
+
+    /** Sobi testi sayacı yalnız Sobi testi açılmış çocukta artabilir. */
+    fun isSobiTestMission(def: MissionQuestDefinition): Boolean =
+        def.counterType == MissionCounterType.SOBI_TEST_FINISH
 
     /**
      * Kullanıcı + periyot + nonce'tan tohum. `String.hashCode` yerine FNV-1a 64 + splitmix64
@@ -61,14 +75,17 @@ object MissionSelector {
         dayId: String,
         nonce: Int,
         hasMarathonPassed: Boolean,
+        sobiTestUnlocked: Boolean = false,
         catalog: List<MissionQuestDefinition> = MissionQuestCatalog.all,
     ): List<String> {
         val random = Random(seed(userKey, dayId, nonce, MissionWindow.DAILY))
-        val daily = catalog.filter { MissionWindow.DAILY in it.availableWindows }
+        // Kilitli çocukta Sobi görevi baştan katalog dışı: aşağıdaki hiçbir havuz (ilerleme, tamamlama) onu seçemez.
+        val daily = catalog.filter { MissionWindow.DAILY in it.availableWindows && (sobiTestUnlocked || !isSobiTestMission(it)) }
         val dailyIds = daily.map { it.id }.toSet()
         val picked = mutableListOf<String>()
 
-        DAILY_EASY_IDS.filter { it in dailyIds }.randomOrNull(random)?.let { picked += it }
+        val easyPool = if (sobiTestUnlocked) DAILY_EASY_IDS + SOBI_TEST_MISSION_ID else DAILY_EASY_IDS
+        easyPool.filter { it in dailyIds }.randomOrNull(random)?.let { picked += it }
         DAILY_MEDIUM_IDS.filter { it in dailyIds && it !in picked }.randomOrNull(random)?.let { picked += it }
 
         val marathonIds = daily.filter { isMarathonMission(it) }.map { it.id }

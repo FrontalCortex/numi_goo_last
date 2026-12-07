@@ -28,6 +28,9 @@ object MissionsProgressStore {
     private const val KEY_WEEKLY_LEARN_MINUTES_COUNT = "weekly_learn_minutes_count"
     private const val KEY_DAILY_LEARN_REMAINDER_MS = "daily_learn_remainder_ms"
     private const val KEY_WEEKLY_LEARN_REMAINDER_MS = "weekly_learn_remainder_ms"
+    /** Bitirilen Sobi testi ("Sobi testini bitir" görevi; 07.12.2026). */
+    private const val KEY_DAILY_SOBI_TEST_COUNT = "daily_sobi_test_count"
+    private const val KEY_WEEKLY_SOBI_TEST_COUNT = "weekly_sobi_test_count"
     private const val KEY_DAILY_SELECTION_NONCE = "daily_selection_nonce"
     private const val KEY_WEEKLY_SELECTION_NONCE = "weekly_selection_nonce"
     private const val KEY_DAILY_SELECTED_MISSION_IDS = "daily_selected_mission_ids"
@@ -62,6 +65,10 @@ object MissionsProgressStore {
         val weeklyChestStarGainCount: Int,
         val dailyLearnMinutesCount: Int,
         val weeklyLearnMinutesCount: Int,
+        // Varsayılanlı: ders sonu ekranı (MissionChestRewardFragment) Snapshot'ı kendi argümanlarından
+        // kuruyor; ders Sobi testi sayacını değiştirmediği için orada 0 kalması doğru.
+        val dailySobiTestCount: Int = 0,
+        val weeklySobiTestCount: Int = 0,
     )
 
     private fun prefs(ctx: Context): android.content.SharedPreferences {
@@ -108,6 +115,8 @@ object MissionsProgressStore {
             KEY_WEEKLY_CHEST_STAR_GAIN_COUNT to p.getInt(KEY_WEEKLY_CHEST_STAR_GAIN_COUNT, 0),
             KEY_DAILY_LEARN_MINUTES_COUNT to p.getInt(KEY_DAILY_LEARN_MINUTES_COUNT, 0),
             KEY_WEEKLY_LEARN_MINUTES_COUNT to p.getInt(KEY_WEEKLY_LEARN_MINUTES_COUNT, 0),
+            KEY_DAILY_SOBI_TEST_COUNT to p.getInt(KEY_DAILY_SOBI_TEST_COUNT, 0),
+            KEY_WEEKLY_SOBI_TEST_COUNT to p.getInt(KEY_WEEKLY_SOBI_TEST_COUNT, 0),
             KEY_DAILY_LEARN_REMAINDER_MS to p.getLong(KEY_DAILY_LEARN_REMAINDER_MS, 0L),
             KEY_WEEKLY_LEARN_REMAINDER_MS to p.getLong(KEY_WEEKLY_LEARN_REMAINDER_MS, 0L),
             KEY_DAILY_SELECTION_NONCE to p.getInt(KEY_DAILY_SELECTION_NONCE, 0),
@@ -272,6 +281,8 @@ object MissionsProgressStore {
             KEY_WEEKLY_CHEST_STAR_GAIN_COUNT to p.getInt(KEY_WEEKLY_CHEST_STAR_GAIN_COUNT, 0),
             KEY_DAILY_LEARN_MINUTES_COUNT to p.getInt(KEY_DAILY_LEARN_MINUTES_COUNT, 0),
             KEY_WEEKLY_LEARN_MINUTES_COUNT to p.getInt(KEY_WEEKLY_LEARN_MINUTES_COUNT, 0),
+            KEY_DAILY_SOBI_TEST_COUNT to p.getInt(KEY_DAILY_SOBI_TEST_COUNT, 0),
+            KEY_WEEKLY_SOBI_TEST_COUNT to p.getInt(KEY_WEEKLY_SOBI_TEST_COUNT, 0),
             KEY_DAILY_LEARN_REMAINDER_MS to p.getLong(KEY_DAILY_LEARN_REMAINDER_MS, 0L),
             KEY_WEEKLY_LEARN_REMAINDER_MS to p.getLong(KEY_WEEKLY_LEARN_REMAINDER_MS, 0L),
             KEY_DAILY_SELECTION_NONCE to p.getInt(KEY_DAILY_SELECTION_NONCE, 0),
@@ -330,6 +341,8 @@ object MissionsProgressStore {
             .putInt(KEY_WEEKLY_CHEST_STAR_GAIN_COUNT, intOf(KEY_WEEKLY_CHEST_STAR_GAIN_COUNT))
             .putInt(KEY_DAILY_LEARN_MINUTES_COUNT, intOf(KEY_DAILY_LEARN_MINUTES_COUNT))
             .putInt(KEY_WEEKLY_LEARN_MINUTES_COUNT, intOf(KEY_WEEKLY_LEARN_MINUTES_COUNT))
+            .putInt(KEY_DAILY_SOBI_TEST_COUNT, intOf(KEY_DAILY_SOBI_TEST_COUNT))
+            .putInt(KEY_WEEKLY_SOBI_TEST_COUNT, intOf(KEY_WEEKLY_SOBI_TEST_COUNT))
             .putLong(KEY_DAILY_LEARN_REMAINDER_MS, longOf(KEY_DAILY_LEARN_REMAINDER_MS))
             .putLong(KEY_WEEKLY_LEARN_REMAINDER_MS, longOf(KEY_WEEKLY_LEARN_REMAINDER_MS))
             .putInt(KEY_DAILY_SELECTION_NONCE, intOf(KEY_DAILY_SELECTION_NONCE))
@@ -373,6 +386,7 @@ object MissionsProgressStore {
                 MissionCounterType.CHEST_RECORD_BREAK -> snapshot.dailyChestRecordBreakCount
                 MissionCounterType.CHEST_STAR_GAIN -> snapshot.dailyChestStarGainCount
                 MissionCounterType.LEARN_MINUTES -> snapshot.dailyLearnMinutesCount
+                MissionCounterType.SOBI_TEST_FINISH -> snapshot.dailySobiTestCount
             }
             MissionWindow.WEEKLY -> when (counterType) {
                 MissionCounterType.STEP_FINISH -> snapshot.weeklyStepFinishCount
@@ -381,6 +395,7 @@ object MissionsProgressStore {
                 MissionCounterType.CHEST_RECORD_BREAK -> snapshot.weeklyChestRecordBreakCount
                 MissionCounterType.CHEST_STAR_GAIN -> snapshot.weeklyChestStarGainCount
                 MissionCounterType.LEARN_MINUTES -> snapshot.weeklyLearnMinutesCount
+                MissionCounterType.SOBI_TEST_FINISH -> snapshot.weeklySobiTestCount
             }
         }
     }
@@ -408,6 +423,9 @@ object MissionsProgressStore {
                 dayId = todayId(context),
                 nonce = p.getInt(KEY_DAILY_SELECTION_NONCE, 0),
                 hasMarathonPassed = marathonPassed,
+                // Haritadaki Sobi düğmesiyle aynı şart; seçim kaydedildiği için gün içinde açılsa da
+                // bugünkü görevler değişmez, ertesi gün havuza girer.
+                sobiTestUnlocked = SobiDailyTest.isUnlockedNow(context),
             )
             MissionWindow.WEEKLY -> MissionSelector.selectWeekly(
                 userKey = userKey,
@@ -570,6 +588,7 @@ object MissionsProgressStore {
             ed.putInt(KEY_DAILY_CHEST_RECORD_BREAK_COUNT, 0)
             ed.putInt(KEY_DAILY_CHEST_STAR_GAIN_COUNT, 0)
             ed.putInt(KEY_DAILY_LEARN_MINUTES_COUNT, 0)
+            ed.putInt(KEY_DAILY_SOBI_TEST_COUNT, 0)
             ed.putLong(KEY_DAILY_LEARN_REMAINDER_MS, 0L)
             ed.remove(KEY_DAILY_SELECTED_MISSION_IDS)
         }
@@ -582,6 +601,7 @@ object MissionsProgressStore {
             ed.putInt(KEY_WEEKLY_CHEST_RECORD_BREAK_COUNT, 0)
             ed.putInt(KEY_WEEKLY_CHEST_STAR_GAIN_COUNT, 0)
             ed.putInt(KEY_WEEKLY_LEARN_MINUTES_COUNT, 0)
+            ed.putInt(KEY_WEEKLY_SOBI_TEST_COUNT, 0)
             ed.putLong(KEY_WEEKLY_LEARN_REMAINDER_MS, 0L)
             ed.remove(KEY_WEEKLY_SELECTED_MISSION_IDS)
         }
@@ -611,6 +631,8 @@ object MissionsProgressStore {
             weeklyChestStarGainCount = p.getInt(KEY_WEEKLY_CHEST_STAR_GAIN_COUNT, 0),
             dailyLearnMinutesCount = p.getInt(KEY_DAILY_LEARN_MINUTES_COUNT, 0),
             weeklyLearnMinutesCount = p.getInt(KEY_WEEKLY_LEARN_MINUTES_COUNT, 0),
+            dailySobiTestCount = p.getInt(KEY_DAILY_SOBI_TEST_COUNT, 0),
+            weeklySobiTestCount = p.getInt(KEY_WEEKLY_SOBI_TEST_COUNT, 0),
         )
     }
 
@@ -660,6 +682,22 @@ object MissionsProgressStore {
         p.edit()
             .putInt(KEY_DAILY_STEP_INCREMENT_COUNT, p.getInt(KEY_DAILY_STEP_INCREMENT_COUNT, 0) + 1)
             .putInt(KEY_WEEKLY_STEP_INCREMENT_COUNT, p.getInt(KEY_WEEKLY_STEP_INCREMENT_COUNT, 0) + 1)
+            .apply()
+        logMissionCompletions(context, before)
+        uploadStateToCloud(context)
+    }
+
+    /**
+     * Bir Sobi testi SONUNA kadar çözüldü ("Sobi testini bitir" görevi). Yalnızca test özetinden
+     * (HomeworkPlayerFragment.finishSobiTest) çağrılır: yarıda bırakılan test özete varmadığı için sayılmaz.
+     */
+    fun recordSobiTestFinishProgress(context: Context) {
+        ensureResets(context)
+        val p = prefs(context)
+        val before = getSnapshot(context, applyCloudHydrate = false)
+        p.edit()
+            .putInt(KEY_DAILY_SOBI_TEST_COUNT, p.getInt(KEY_DAILY_SOBI_TEST_COUNT, 0) + 1)
+            .putInt(KEY_WEEKLY_SOBI_TEST_COUNT, p.getInt(KEY_WEEKLY_SOBI_TEST_COUNT, 0) + 1)
             .apply()
         logMissionCompletions(context, before)
         uploadStateToCloud(context)
@@ -763,6 +801,8 @@ object MissionsProgressStore {
             .putInt(KEY_WEEKLY_CHEST_STAR_GAIN_COUNT, 0)
             .putInt(KEY_DAILY_LEARN_MINUTES_COUNT, 0)
             .putInt(KEY_WEEKLY_LEARN_MINUTES_COUNT, 0)
+            .putInt(KEY_DAILY_SOBI_TEST_COUNT, 0)
+            .putInt(KEY_WEEKLY_SOBI_TEST_COUNT, 0)
             .putLong(KEY_DAILY_LEARN_REMAINDER_MS, 0L)
             .putLong(KEY_WEEKLY_LEARN_REMAINDER_MS, 0L)
             .remove(KEY_DAILY_SELECTED_MISSION_IDS)

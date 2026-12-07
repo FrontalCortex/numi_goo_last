@@ -113,6 +113,7 @@
     <string name="mission_gain_one_star_in_unit_eval">اربح 5 نجمات</string>
     <string name="mission_gain_two_stars">اربح نجمتين</string>
     <string name="mission_learn_for_10_minutes">تعلّم لمدة 10 دقائق</string>
+    <string name="mission_finish_sobi_test">أنهِ اختبار Sobi</string>
     <string name="mission_completed_label">خذ المكافأة!</string>
     <string name="mission_reward_claimed_label">تم أخذ المكافأة!</string>
     <string name="mission_chest_toast">تم فتح الصندوق</string>

@@ -22,7 +22,13 @@ import kotlin.random.Random
  *  - Sorular ödev motoruyla ([HomeworkEngine]) üretiliyor: yalnızca izin verilen kurallarla hamle seçiyor,
  *    çok sayılı soruyu kurabiliyor. Üretilen soru çalışılan kuralı gerçekten içermiyorsa atılıyor. O
  *    seviyede kurulamıyorsa (ör. yalnızca 5'lik kuralla çok sayı) bir alt seviye deneniyor.
- *  - Yalnızca çocuğun verisi olan kurallar: hiç görmediği bir kural çıkmaz.
+ *  - Yalnızca çocuğun DERSLERDE GÖRDÜĞÜ kurallar (07.12.2026 düzeltmesi): bir kural ancak haritada o
+ *    kuralın bölümünden en az bir adım oynanmışsa ([seenFromLessons]; Part 1–2 abaküslü, 4–5 körleme)
+ *    teste girer, sorunun HİÇBİR hamlesi görülmemiş kurala düşmez. Eskiden abaküslü kurallar kural
+ *    istatistiğinden geliyordu ("verisi olan kural görülmüştür" varsayımı); ama istatistiğe Sobi
+ *    ekranındaki örnekler, öğretmen ödevi, başka hesabın bu cihazdaki sayımı ve bu hata yüzünden
+ *    önceki testlerin kendisi de yazıyor. İlk 3 dersi bitmiş çocuğa ekranda "kuralsız toplama"
+ *    yazarken soruların boncuk kuralı dahil bütün toplama kurallarıyla gelmesi bundandı.
  *
  * ABAKÜSSÜZ (ZİHİNDEN) SORULAR (kullanıcı kararları 07.11.2026): soroban'ın asıl hedefi zihinden hesap ve
  * Part 4–5 körleme dersleri bunu öğretiyor; test yalnızca abaküslü soru verirken bu eksik hiç ölçülmüyordu.
@@ -146,26 +152,59 @@ object SobiTestPlanner {
         val mentalAllowed: Set<String> = emptySet(),
         /** Abaküssüz soru sayısı. */
         val mentalSlots: Int = 0,
-    )
+    ) {
+        /**
+         * Panelde zayıf kural satırlarının altında "ayrıca" diye yazılacak kurallar: sorularda çıkabilecek
+         * ama satırı olmayan kurallar (pekiştirme soruları ve sorunun öbür hamleleri). Ekrandaki liste ile
+         * soruların tutarlı olması için (07.12.2026): 10'luk sorusunun öbür basamakları kuralsız, pekiştirme
+         * sorusu başka bir görülmüş kural olabiliyor; çocuk/veli bunu başlamadan görsün. Öneksiz, müfredat sırasıyla.
+         */
+        val alsoRules: List<String>
+            get() {
+                val focus = (weak + mentalWeak).map { baseKey(it.key) }.toSet()
+                // Yalnızca soruların gerçekten içerdiği işlemler: görülmüş ama hiç sorulmayacak bir
+                // işlemin kuralları (ör. verisi olmayan çıkarma) listeyi şişirmesin.
+                val ops = (weak + strong + mentalWeak).map { baseKey(it.key) }.filter { !isMulKey(it) }
+                    .map { it.substringBefore('_') }.toSet()
+                val all = (allowed + mentalAllowed).filter { it.substringBefore('_') in ops } +
+                    strong.map { it.key }.filter { isMulKey(it) }
+                return all.filter { it !in focus }.distinct().sortedWith(compareBy({ ruleOrder(it) }, { it }))
+            }
+    }
+
+    /**
+     * Derslerden görülmüş abaküslü toplama/çıkarma kuralları ([seenFromLessons] sonucundan): Part 1–2'de
+     * görülen (öneksiz) ve körlemede (Part 4–5, "m_") görülen. Körlemede bir kuralı çalışmış çocuk o kuralı
+     * öğrenmiş sayılır (anahtarla atlayıp Part 1'i geçmiş olabilir). Sobi sekmesindeki kural önerisi
+     * ([com.example.app.SobiRuleTip]) de bu süzgeçten geçiyor: istatistikteki kirli veri öneriye de sızmasın.
+     */
+    fun abacusSeen(lessonSeen: Set<String>): Set<String> =
+        lessonSeen.mapNotNull { k -> baseKey(k).takeIf { KEY.matches(it) && (k == it || k == mentalKey(it)) } }.toSet()
 
     /**
      * [lessonSeen]: derslerden görülmüş olanlar ([seenFromLessons]): öneksiz toplama/çıkarma kuralı
-     * (körlemede, yani abaküssüz görülmüş), "mulA_2x1" (Part 3), "mulM_2x1" (Part 6).
+     * (Part 1–2, abaküslü), "m_" önekli (körleme Part 4–5, abaküssüz), "mulA_2x1" (Part 3), "mulM_2x1"
+     * (Part 6). Ders görülmemişse (istatistikte verisi olsa bile) kural teste girmez; hiç görülmüş kural
+     * yoksa test yok (null).
      */
     fun choose(scores: List<RuleScore>, levels: Map<String, Int>, lessonSeen: Set<String> = emptySet()): Choice? {
         val byKey = scores.associateBy { it.key }
-        val known = scores.filter { KEY.matches(it.key) && it.total > 0 }
+        val seenAbacus = abacusSeen(lessonSeen)
+        // Kural başarısı yalnızca görülmüş kurallardan: görülmemiş kuralın sayımı (Sobi örneği, öğretmen
+        // ödevi, eski hatalı test) ne zayıf ne pekiştirme kuralı olabilir.
+        val known = scores.filter { KEY.matches(it.key) && it.total > 0 && it.key in seenAbacus }
         // Abaküslü çarpma çiftleri: yalnızca dersi görülmüşse; verisi yoksa sıfırla (pekiştirmede gelsin).
         val mulA = lessonSeen.filter { isMulKey(it) && !isMentalKey(it) }.map { byKey[it] ?: RuleScore(it, 0, 0) }
         val pool = known + mulA
         val rated = pool.filter { it.total >= MIN_OPS }.sortedWith(compareBy({ it.percent }, { -it.total }))
         if (rated.isEmpty()) return null
         val weak = rated.filter { it.percent < WEAK_PCT }.take(2).ifEmpty { listOf(rated.first()) }
-        val allowed = withDirect(known.map { it.key })
+        // Soruların hamleleri: görülmüş kurallar (verisi olmasa da: dersi oynanmış, kural öğretilmiş).
+        val allowed = withDirect(seenAbacus)
         val strong = pool.filter { s -> weak.none { it.key == s.key } }
         val current = (weak + strong).filter { hasLevel(it.key) }.associate { it.key to levelOf(it, levels) }.toMutableMap()
 
-        val seen = lessonSeen.filter { KEY.matches(it) }.toSet()
+        val seen = lessonSeen.filter { it.startsWith(MENTAL_PREFIX) && KEY.matches(baseKey(it)) }.map { baseKey(it) }.toSet()
         val mulM = lessonSeen.filter { isMulKey(it) && isMentalKey(it) }
         if (seen.isEmpty() && mulM.isEmpty()) return Choice(weak, strong, allowed, current)
         val mScores = seen.map { byKey[mentalKey(it)] ?: RuleScore(mentalKey(it), 0, 0) } +
@@ -261,18 +300,25 @@ object SobiTestPlanner {
                 repeat(TRIES_PER_LEVEL) {
                     val q = runCatching { HomeworkEngine.generateQuestion(cfg, rnd) }.getOrNull() ?: return@repeat
                     // Abaküssüzde de kurallar abaküsteki hamlelerden: zihinden hesap abaküsü canlandırmak,
-                    // yani aynı kural. Abaküssüzde ayrıca sorunun hiçbir hamlesi görülmemiş bir kurala
-                    // düşmemeli (motor zaten izin verilenle kuruyor; bu, "görmediği kural çıkmaz"
-                    // sözünün ikinci kilidi). Abaküslüde eski davranış korunuyor.
+                    // yani aynı kural. Sorunun hiçbir hamlesi görülmemiş bir kurala düşmemeli: motor
+                    // zaten izin verilenle kuruyor; bu, "görmediği kural çıkmaz" sözünün ikinci kilidi
+                    // (07.12.2026'dan beri abaküslüde de: elde zinciri sınıflandırması motorla açıklayıcı
+                    // arasında ayrışsa bile soru atılsın, çocuğa gösterilmesin).
                     val used = rulesOf(q)
-                    if (key in used && (withAbacus || used.all { it in allowed })) return Question(q, key, lv, mental = !withAbacus)
+                    if (key in used && used.all { it in allowed }) return Question(q, key, lv, mental = !withAbacus)
                 }
             }
             lv--
         }
         // Tek basamaklı çıkarmada 10'luk ve boncuk kuralı kurulamıyor (başlangıç tek basamak): örnek
-        // seçicinin 18'e kadar başlangıçlı soruları.
-        val (base, n) = ExamplePicker.pick(key, rnd.nextInt(), 1, allowed) ?: return null
+        // seçicinin 18'e kadar başlangıçlı soruları. ExamplePicker 1. düzeyde [allowed]'a bakmıyor (tek
+        // hamle, ama 10'luk çıkarmanın soldaki ödüncü başka kurala düşebilir): burada süzülüyor.
+        val picks = ExamplePicker.candidates(key).filter { (base, n) ->
+            val used = rulesOf(HomeworkQuestion(op, listOf(base.toLong(), Math.abs(n).toLong())))
+            key in used && used.all { it in allowed }
+        }
+        if (picks.isEmpty()) return null
+        val (base, n) = picks[rnd.nextInt(picks.size)]
         return Question(HomeworkQuestion(op, listOf(base.toLong(), Math.abs(n).toLong())), key, 1, mental = !withAbacus)
     }
 
@@ -310,27 +356,40 @@ object SobiTestPlanner {
 
     private fun orderOf(key: String): Int = ORDER.indexOf(baseKey(key))
 
+    /** Paneldeki "ayrıca" listesinin sırası: toplama/çıkarma müfredat sırasıyla, çarpma en sonda. */
+    private fun ruleOrder(key: String): Int = ORDER.indexOf(key).takeIf { it >= 0 && !isMulKey(key) } ?: ORDER.size
+
     /**
-     * Bölüm başlıkları → öğrettikleri kural. Part 3: abaküslü çarpma ("mulA_"); Part 4 / 5: körleme toplama
-     * / çıkarma (öneksiz kural = abaküssüz görülmüş); Part 6: körleme çarpma ("mulM_"; kolay ve zor bölümü
-     * aynı çift). Başlığın altındaki her ders ve ünite maratonu o kural. Kimlikler
-     * [com.example.app.model.LessonItem.stableId]: hiç değişmiyor, liste sırası değişse bile eşleme kopmaz.
-     * 10'luk toplamada iki bölüm var (1–5, 6–9).
+     * Bölüm başlıkları → öğrettikleri kural. Part 1 / 2: abaküslü toplama / çıkarma (öneksiz); Part 3:
+     * abaküslü çarpma ("mulA_"); Part 4 / 5: körleme toplama / çıkarma ("m_" = abaküssüz görülmüş); Part 6:
+     * körleme çarpma ("mulM_"; kolay ve zor bölümü aynı çift). Başlığın altındaki her ders ve ünite maratonu
+     * o kural. Kimlikler [com.example.app.model.LessonItem.stableId]: hiç değişmiyor, liste sırası değişse
+     * bile eşleme kopmaz. 10'luk toplamada iki bölüm var (1–5, 6–9). Part 1'in ilk bölümü ("sayıları
+     * abaküste tanıma") kural öğretmiyor: listede yok, dersleri hiçbir kurala sayılmaz.
      */
     val LESSON_SECTIONS: Map<String, String> = mapOf(
+        "p1_i05_kuralsiz_toplama" to "add_direct",
+        "p1_i11_5_lik_toplama" to "add_five",
+        "p1_i16_10_luk_toplama_1_2_3_4_5" to "add_ten",
+        "p1_i22_10_luk_toplama_6_7_8_9" to "add_ten",
+        "p1_i28_boncuk_kurali" to "add_bead",
+        "p2_i00_kuralsiz_cikarma" to "sub_direct",
+        "p2_i04_5_lik_cikarma" to "sub_five",
+        "p2_i09_10_luk_cikarma" to "sub_ten",
+        "p2_i15_boncuk_cikarma" to "sub_bead",
         "p3_i00_2_ye_1_carpma" to "mulA_2x1",
         "p3_i05_2_ye_2_carpma" to "mulA_2x2",
         "p3_i10_3_e_1_carpma" to "mulA_3x1",
         "p3_i15_3_e_2_carpma" to "mulA_3x2",
-        "p4_i00_kuralsiz_toplama" to "add_direct",
-        "p4_i05_5_lik_toplama" to "add_five",
-        "p4_i10_10_luk_toplama_1_2_3_4_5" to "add_ten",
-        "p4_i15_10_luk_toplama_6_7_8_9" to "add_ten",
-        "p4_i20_boncuk_kurali" to "add_bead",
-        "p5_i00_kuralsiz_cikarma" to "sub_direct",
-        "p5_i05_5_lik_cikarma" to "sub_five",
-        "p5_i10_10_luk_cikarma" to "sub_ten",
-        "p5_i15_boncuk_cikarma" to "sub_bead",
+        "p4_i00_kuralsiz_toplama" to "m_add_direct",
+        "p4_i05_5_lik_toplama" to "m_add_five",
+        "p4_i10_10_luk_toplama_1_2_3_4_5" to "m_add_ten",
+        "p4_i15_10_luk_toplama_6_7_8_9" to "m_add_ten",
+        "p4_i20_boncuk_kurali" to "m_add_bead",
+        "p5_i00_kuralsiz_cikarma" to "m_sub_direct",
+        "p5_i05_5_lik_cikarma" to "m_sub_five",
+        "p5_i10_10_luk_cikarma" to "m_sub_ten",
+        "p5_i15_boncuk_cikarma" to "m_sub_bead",
         "p6_i00_2_ye_1_carpma_kolay" to "mulM_2x1",
         "p6_i05_2_ye_1_carpma_zor" to "mulM_2x1",
         "p6_i10_2_ye_2_carpma_kolay" to "mulM_2x2",

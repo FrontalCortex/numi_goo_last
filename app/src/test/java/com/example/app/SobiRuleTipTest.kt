@@ -12,17 +12,20 @@ import org.junit.Test
 /** [SobiRuleTip]: öneri yalnızca belirgin zayıflıkta; örnek o kuralı kullanan, abaküste çözülebilen işlem. */
 class SobiRuleTipTest {
 
+    /** Bütün abaküslü kuralların dersi görülmüş. */
+    private val ALL = setOf("add_direct", "add_five", "add_ten", "add_bead", "sub_direct", "sub_five", "sub_ten", "sub_bead")
+
     @Test
     fun veri_yoksa_ya_da_azsa_oneri_yok() {
-        assertNull(SobiRuleTip.pick(emptyList()))
+        assertNull(SobiRuleTip.pick(emptyList(), ALL))
         // 9 işlem: eşiğin altında, oran ne kadar kötü olursa olsun.
-        assertNull(SobiRuleTip.pick(listOf(Entry("add_ten", 0, 9))))
+        assertNull(SobiRuleTip.pick(listOf(Entry("add_ten", 0, 9)), ALL))
     }
 
     @Test
     fun basari_yuksekse_oneri_yok() {
-        assertNull(SobiRuleTip.pick(listOf(Entry("add_ten", 40, 10)))) // %80
-        assertNull(SobiRuleTip.pick(listOf(Entry("add_five", 3, 1), Entry("sub_ten", 15, 5)))) // az veri; %75 sınırda
+        assertNull(SobiRuleTip.pick(listOf(Entry("add_ten", 40, 10)), ALL)) // %80
+        assertNull(SobiRuleTip.pick(listOf(Entry("add_five", 3, 1), Entry("sub_ten", 15, 5)), ALL)) // az veri; %75 sınırda
     }
 
     @Test
@@ -33,19 +36,29 @@ class SobiRuleTipTest {
                 Entry("sub_five", 5, 5), // %50
                 Entry("add_direct", 50, 1),
             ),
+            ALL,
         )
         assertEquals("sub_five", pick?.key)
     }
 
     @Test
+    fun gorulmemis_kural_onerilmez() {
+        // Yalnızca kuralsız toplama dersi oynanmış; istatistikte (Sobi örneği, eski hatalı test) boncuk
+        // kuralı çok kötü görünse de öneri çıkmaz (07.12.2026).
+        val entries = listOf(Entry("add_bead", 0, 20), Entry("add_ten", 2, 15), Entry("add_direct", 30, 2))
+        assertNull(SobiRuleTip.pick(entries, setOf("add_direct")))
+        assertEquals("add_ten", SobiRuleTip.pick(entries, setOf("add_direct", "add_ten"))?.key)
+    }
+
+    @Test
     fun esit_oranda_cok_islemli_kural() {
-        val pick = SobiRuleTip.pick(listOf(Entry("add_five", 5, 5), Entry("sub_ten", 10, 10)))
+        val pick = SobiRuleTip.pick(listOf(Entry("add_five", 5, 5), Entry("sub_ten", 10, 10)), ALL)
         assertEquals("sub_ten", pick?.key)
     }
 
     @Test
     fun zihinden_ve_carpma_anahtarlari_sayilmaz() {
-        assertNull(SobiRuleTip.pick(listOf(Entry("m_add_ten", 0, 20), Entry("mulA_2x1", 0, 20))))
+        assertNull(SobiRuleTip.pick(listOf(Entry("m_add_ten", 0, 20), Entry("mulA_2x1", 0, 20)), ALL))
     }
 
     @Test

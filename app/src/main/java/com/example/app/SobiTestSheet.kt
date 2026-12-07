@@ -66,6 +66,9 @@ class SobiTestSheet(private val fragment: Fragment) {
                 }
             }
             mascot.play(BunnyMascotView.Emote.GREET)
+            // Ölçüm burada: bütün girişler bu panelden geçiyor ve dinleyici açılış başına bir kez çalışıyor
+            // (veri gelince yapılan yeniden doldurma saymıyor).
+            AnalyticsLogger.logSobiTestPanel()
         }
         d.setOnDismissListener { if (dialog === d) dialog = null }
         dialog = d
@@ -115,6 +118,17 @@ class SobiTestSheet(private val fragment: Fragment) {
                 }
             }
             rules.addView(row)
+        }
+        // Sorularda çıkabilecek öbür (görülmüş) kurallar: pekiştirme soruları ve sorunun öbür hamleleri
+        // (07.12.2026). Yalnızca zayıf kural yazılıp sorularda başka kurallar çıkınca liste yanlış söylüyordu.
+        val also = choice.alsoRules
+        if (also.isNotEmpty()) {
+            rules.addView(TextView(ctx).apply {
+                text = appString(R.string.sobi_test_also_rules, also.joinToString(", ") { SobiDailyTest.ruleLabel(it) })
+                setTextColor(ContextCompat.getColor(ctx, R.color.dark_text_secondary))
+                textSize = 13f
+                setPadding(0, (6 * resources.displayMetrics.density).toInt(), 0, 0)
+            })
         }
 
         val options = view.findViewById<LinearLayout>(R.id.sobiTestOptions)

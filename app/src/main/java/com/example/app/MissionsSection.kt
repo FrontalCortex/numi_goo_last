@@ -155,11 +155,16 @@ class MissionsSection(
         }
 
         val canClaim = done && !q.isClaimed
-        view.isClickable = canClaim
-        view.isFocusable = canClaim
+        // Bitmemiş "Sobi testini bitir" görevine dokununca Sobi'nin testi paneli açılır (haritadaki Sobi
+        // düğmesiyle aynı panel): görev yalnızca test açılmış çocuğa seçildiği için panel boş kalmaz.
+        val opensSobiTest = !done && q.missionId == MissionSelector.SOBI_TEST_MISSION_ID
+        view.isClickable = canClaim || opensSobiTest
+        view.isFocusable = canClaim || opensSobiTest
         view.setOnClickListener {
             if (canClaim) {
                 onQuestClicked(q)
+            } else if (opensSobiTest && host.isAdded) {
+                SobiTestSheet(host).show()
             }
         }
 

@@ -45,8 +45,12 @@ object SobiDailyTest {
     private const val KEY_PAID_DAY = "extra_paid_day"
     private const val KEY_PAID_INDEX = "extra_paid_index"
     private const val KEY_UNLOCKED = "unlocked_"
-    /** Eski adıyla kalıyor: önceki sürümün biriktirdiği kurallar boşa gitmesin (çarpma çiftleri de buraya). */
-    private const val KEY_LESSON_SEEN = "mental_seen_"
+    /**
+     * Derslerden görülmüş kuralların önbelleği. 07.12.2026'da anlamı değişti (öneksiz kural artık Part 1–2
+     * abaküslü, körleme "m_" önekli; eski "mental_seen_" önbelleğinde öneksiz = körleme idi): eski önbellek
+     * yeni anlamla okunmasın diye yeni ad. Eskisi yalnızca bir kez ders listesinden yeniden kuruluyor.
+     */
+    private const val KEY_LESSON_SEEN = "lesson_seen_v2_"
     /**
      * Sobi testi düğmesi Part 1'in 6. sıradaki dersi (lessonItems[6]) bitince açılıyor (kullanıcı kararı
      * 02.11.2026): ondan önce kural seviyesi ölçülecek kadar ders yok, test boş kalırdı.
@@ -60,7 +64,8 @@ object SobiDailyTest {
 
     /**
      * Plan için gereken her şey: kural başarısı ve kayıtlı seviyeler (abaküssüz olanlar "m_" önekli) ve
-     * derslerden görülmüş kurallar ([loadLessonSeen]: körlemede görülmüş toplama/çıkarma kuralı öneksiz, çarpma çifti "mulA_2x1" / "mulM_2x1").
+     * derslerden görülmüş kurallar ([loadLessonSeen]: Part 1–2'de görülmüş toplama/çıkarma kuralı öneksiz,
+     * körlemede görülmüş "m_" önekli, çarpma çifti "mulA_2x1" / "mulM_2x1").
      */
     data class Info(
         val scores: List<SobiTestPlanner.RuleScore>,
@@ -133,6 +138,25 @@ object SobiDailyTest {
         GlobalLessonData.loadLessonItemsForPart(context, UNLOCK_PART) { items ->
             finish(items.getOrNull(UNLOCK_INDEX)?.stepIsFinish == true)
         }
+    }
+
+    /**
+     * [checkUnlocked]'ın beklemeyen hali: günlük görev seçimi ([MissionsProgressStore]) senkron ve "Sobi
+     * testini bitir" görevi aynı şartla verilmeli (07.12.2026). Önbellek ya da bellekteki Part 1 listesi
+     * yetmezse false döner ve [checkUnlocked] arkada çalışıp önbelleği doldurur; bir sonraki seçim (ertesi
+     * gün) doğru olur. Maraton görevinin sinyaliyle (MissionsProgressStore.hasMarathonPassed) aynı yol.
+     */
+    fun isUnlockedNow(context: Context): Boolean {
+        val key = KEY_UNLOCKED + (FirebaseAuth.getInstance().currentUser?.uid ?: "guest")
+        val p = prefs(context)
+        if (p.getBoolean(key, false)) return true
+        val current = GlobalLessonData.lessonItems
+        if (GlobalLessonData.globalPartId == UNLOCK_PART && current.size > UNLOCK_INDEX && current[UNLOCK_INDEX].stepIsFinish) {
+            p.edit().putBoolean(key, true).apply()
+            return true
+        }
+        runCatching { checkUnlocked(context) { } }
+        return false
     }
 
     /**
@@ -219,8 +243,8 @@ object SobiDailyTest {
     }
 
     /**
-     * Derslerden görülmüş kurallar: Part 3 (abaküslü çarpma), Part 4 / 5 (körleme toplama / çıkarma), Part 6
-     * (körleme çarpma) ([SobiTestPlanner.seenFromLessons]; kullanıcı kararları 07–08.11.2026: o kuralın
+     * Derslerden görülmüş kurallar: Part 1 / 2 (abaküslü toplama / çıkarma), Part 3 (abaküslü çarpma), Part 4 / 5
+     * (körleme toplama / çıkarma), Part 6 (körleme çarpma) ([SobiTestPlanner.seenFromLessons]; kullanıcı kararları 07–08.11.2026: o kuralın
      * herhangi bir dersinin en az bir adımı bitmiş). Ders geri alınmadığı için hesap başına önbellekte
      * birikiyor; hepsi görülmüşse Firestore'a hiç gidilmiyor. Harita o part'taysa bellekteki liste güncel
      * (ders dönüşünde hemen sayılsın).
@@ -348,6 +372,11 @@ object SobiDailyTest {
     private val KEYS = listOf("add_direct", "add_five", "add_ten", "add_bead", "sub_direct", "sub_five", "sub_ten", "sub_bead")
     /** Seviyesi saklanan anahtarlar: abaküslü ve abaküssüz ("m_add_ten"). */
     private val LEVEL_KEYS = KEYS + KEYS.map { SobiTestPlanner.mentalKey(it) }
-    /** Abaküslü çarpma (3), körleme toplama (4), çıkarma (5), çarpma (6). Part 1–2 abaküslü toplama/çıkarma: onlarda görülme veriden. */
-    private val LESSON_PARTS = listOf(3, 4, 5, 6)
+    /**
+     * Abaküslü toplama (1), çıkarma (2), çarpma (3), körleme toplama (4), çıkarma (5), çarpma (6). Part 1–2
+     * eskiden okunmuyordu, abaküslü kuralın görülmesi kural istatistiğinden sayılıyordu; istatistiğe derste
+     * görülmemiş kurallar da yazılabildiği için (Sobi örnekleri, hatalı eski testler) test görülmemiş kural
+     * soruyordu (07.12.2026).
+     */
+    private val LESSON_PARTS = listOf(1, 2, 3, 4, 5, 6)
 }

@@ -119,6 +119,7 @@
     <string name="mission_gain_one_star_in_unit_eval">Kumpulkan 5 bintang</string>
     <string name="mission_gain_two_stars">Kumpulkan 2 bintang</string>
     <string name="mission_learn_for_10_minutes">Belajar selama 10 menit</string>
+    <string name="mission_finish_sobi_test">Selesaikan kuis Sobi</string>
     <string name="mission_completed_label">Ambil hadiah!</string>
     <string name="mission_reward_claimed_label">Hadiah sudah diambil!</string>
     <string name="mission_chest_toast">peti terbuka</string>

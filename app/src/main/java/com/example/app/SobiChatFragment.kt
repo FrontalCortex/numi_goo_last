@@ -25,6 +25,7 @@ import androidx.fragment.app.Fragment
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.example.app.abacus.SobiTestPlanner
 import com.example.app.homework.DepthPress
 import com.google.firebase.auth.FirebaseAuth
 
@@ -226,6 +227,14 @@ class SobiChatFragment : Fragment() {
                     if (reached) chip.post { chip.visibility = View.VISIBLE }
                 }
             }
+            // "Bana test hazırla" da haritadaki Sobi testi düğmesiyle aynı şarta bağlı (07.12.2026): sekme o
+            // şartı atlıyordu.
+            if (label == R.string.sobi_tab_starter_test) {
+                chip.visibility = View.GONE
+                SobiDailyTest.checkUnlocked(ctx) { unlocked ->
+                    if (unlocked) chip.post { chip.visibility = View.VISIBLE }
+                }
+            }
             box.addView(chip, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT,
             ).apply { topMargin = dp(ctx, 8) })
@@ -248,7 +257,18 @@ class SobiChatFragment : Fragment() {
         val tip = ruleTip ?: return
         val ctx = context ?: return
         ruleTipBound = true
-        val weak = SobiRuleTip.pick(SobiRuleStats.snapshot(ctx))
+        tip.visibility = View.GONE
+        // Görülen kurallar ders listesinden (Firestore olabilir): gelene dek öneri gizli. Görünüm bu arada
+        // yeniden kurulduysa (ruleTip başka) eski görünüme yazılmasın.
+        SobiDailyTest.loadLessonSeen(ctx) { seen ->
+            tip.post {
+                if (!isAdded || ruleTip !== tip) return@post
+                showRuleTip(tip, SobiRuleTip.pick(SobiRuleStats.snapshot(tip.context), SobiTestPlanner.abacusSeen(seen)))
+            }
+        }
+    }
+
+    private fun showRuleTip(tip: TextView, weak: SobiRuleStats.Entry?) {
         // Örnek şimdiden denenir: bulunamazsa öneri hiç gösterilmesin (dokununca boşa çıkmasın).
         if (weak == null || SobiRuleTip.example(weak.key, 0) == null) {
             tip.visibility = View.GONE
@@ -489,10 +509,25 @@ class SobiChatFragment : Fragment() {
         return nums.takeIf { MistakeReviewDialog.canReview(it) }
     }
 
+    /**
+     * Sobi "Teste başla" düğmesini elle yazılan istekte de koyabiliyor (sunucu açılma durumunu bilmiyor):
+     * kilitliyse panel yerine ne zaman açılacağı söylenir, düğme sessiz kalmasın.
+     */
+    private fun openTestIfUnlocked() {
+        val ctx = context ?: return
+        SobiDailyTest.checkUnlocked(ctx) { unlocked ->
+            view?.post {
+                if (!isAdded) return@post
+                if (unlocked) SobiTestSheet(this).show()
+                else android.widget.Toast.makeText(ctx, appString(R.string.sobi_tab_test_locked), android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     private fun onButton(a: ServerSobi.Action) {
         AnalyticsLogger.logSobiButton(a.kind)
         when (a.kind) {
-            ServerSobi.ACTION_TEST -> SobiTestSheet(this).show()
+            ServerSobi.ACTION_TEST -> openTestIfUnlocked()
             ServerSobi.ACTION_CREDITS -> openCredits()
             ServerSobi.ACTION_PRO -> openPro()
             ServerSobi.ACTION_LESSON -> a.part?.let { (activity as? MainActivity)?.openLessonPart(it) }

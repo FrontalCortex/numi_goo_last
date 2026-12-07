@@ -25,10 +25,15 @@ object SobiRuleTip {
 
     private val RULE_KEY = Regex("""^(add|sub)_(direct|five|ten|bead)$""")
 
-    /** Belirgin zayıf kural; yoksa null (öneri gösterilmez). */
-    fun pick(entries: List<SobiRuleStats.Entry>): SobiRuleStats.Entry? =
+    /**
+     * Belirgin zayıf kural; yoksa null (öneri gösterilmez). [seen]: haritada dersi oynanmış abaküslü kurallar
+     * ([com.example.app.abacus.SobiTestPlanner.abacusSeen]). Görülmemiş kural önerilmez (07.12.2026): kural
+     * istatistiğine Sobi örnekleri ve eski hatalı Sobi testleri görülmemiş kural da yazmış olabiliyor; çocuğa
+     * hiç öğrenmediği bir kuralda "zorlanıyorsun" demek hem yanlış hem incitici.
+     */
+    fun pick(entries: List<SobiRuleStats.Entry>, seen: Set<String>): SobiRuleStats.Entry? =
         entries
-            .filter { RULE_KEY.matches(it.key) }
+            .filter { RULE_KEY.matches(it.key) && it.key in seen }
             .filter { it.correct + it.wrong >= MIN_OPS && it.wrong >= MIN_WRONG && percent(it) < MAX_PERCENT }
             .sortedWith(compareBy<SobiRuleStats.Entry>({ percent(it) }, { -(it.correct + it.wrong) }))
             .firstOrNull()

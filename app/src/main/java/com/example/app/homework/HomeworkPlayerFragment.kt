@@ -102,6 +102,12 @@ class HomeworkPlayerFragment : Fragment() {
         private const val ARG_SOBI_CURRENT = "sobi_current"
         private const val ARG_SOBI_PLAYED = "sobi_played"
         private const val ARG_SOBI_MENTAL = "sobi_mental"
+        private const val ARG_SOBI_STAT_KEYS = "sobi_stat_keys"
+
+        // Ölçüm bayrakları saklanıyor: ekran yeniden kurulunca test baştan çiziliyor, olaylar ikinci kez gitmesin.
+        private const val STATE_LOG_STARTED = "sobi_log_started"
+        private const val STATE_LOG_ENDED = "sobi_log_ended"
+        private const val STATE_LOG_ANSWERED = "sobi_log_answered"
 
         /** Sobi'nin testi ([com.example.app.abacus.SobiTestPlanner.Plan]): sorular, araları, kuralların seviyeleri. */
         fun newSobiTest(plan: com.example.app.abacus.SobiTestPlanner.Plan) = HomeworkPlayerFragment().apply {
@@ -116,6 +122,8 @@ class HomeworkPlayerFragment : Fragment() {
                 putLongArray(ARG_SOBI_NUMBERS, plan.questions.flatMap { it.question.numbers }.toLongArray())
                 putLongArray(ARG_SOBI_INTERVALS, plan.questions.map { it.intervalMs }.toLongArray())
                 putStringArrayList(ARG_SOBI_WEAK, ArrayList(weak))
+                // Sorunun asıl kuralı (ölçüm için): sayılardan geri çıkarılamıyor, bir soruda birkaç kural olabiliyor.
+                putStringArrayList(ARG_SOBI_STAT_KEYS, ArrayList(plan.questions.map { it.statKey }))
                 putIntArray(ARG_SOBI_CURRENT, weak.map { plan.current[it] ?: 1 }.toIntArray())
                 putIntArray(ARG_SOBI_PLAYED, weak.map { plan.played[it] ?: 1 }.toIntArray())
             }
@@ -129,6 +137,13 @@ class HomeworkPlayerFragment : Fragment() {
     private var sobiIntervals: LongArray = LongArray(0)
     /** Sobi testinde soru başına abaküssüz mü (kullanıcı kararı 07.11.2026: tek testte karışık). */
     private var sobiMental: BooleanArray = BooleanArray(0)
+
+    // Sobi testi ölçümü (bkz. AnalyticsLogger "Sobi testi hunisi"); ödevde hiçbiri kalkmıyor.
+    private var sobiStartLogged = false
+    /** Bitti ya da bırakıldı olayı gitti: ikisinden yalnızca biri, bir kez. */
+    private var sobiEndLogged = false
+    /** Sonucu gönderilen en büyük soru numarası (1'den). */
+    private var sobiAnswersLogged = 0
 
     /**
      * Şu anki soru abaküslü mü. Ödevde bütün ödev için tek ayar ([HomeworkConfig.withAbacus]); Sobi
@@ -200,6 +215,11 @@ class HomeworkPlayerFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
         homeworkId = requireArguments().getString(ARG_HOMEWORK_ID).orEmpty()
         sobiMode = requireArguments().containsKey(ARG_SOBI_OPS)
+        savedInstanceState?.let {
+            sobiStartLogged = it.getBoolean(STATE_LOG_STARTED, sobiStartLogged)
+            sobiEndLogged = it.getBoolean(STATE_LOG_ENDED, sobiEndLogged)
+            sobiAnswersLogged = it.getInt(STATE_LOG_ANSWERED, sobiAnswersLogged)
+        }
         // Derslerdeki gibi: dönüşte geçiş reklamı sorulsun (kapı MainActivity.checkAndShowInterstitialAdIfAllowed).
         if (sobiMode && savedInstanceState == null) com.example.app.GlobalValues.shouldShowAdOnReturn = true
         binding.quitButton.setOnClickListener { requestQuit() }
@@ -277,6 +297,17 @@ class HomeworkPlayerFragment : Fragment() {
         blockTally.clear()
         setPlayVisible(true)
         showQuestion()
+        if (!sobiStartLogged) {
+            sobiStartLogged = true
+            com.example.app.AnalyticsLogger.logSobiTestStart()
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_LOG_STARTED, sobiStartLogged)
+        outState.putBoolean(STATE_LOG_ENDED, sobiEndLogged)
+        outState.putInt(STATE_LOG_ANSWERED, sobiAnswersLogged)
     }
 
     /**
@@ -300,9 +331,15 @@ class HomeworkPlayerFragment : Fragment() {
     private fun finishSobiTest() {
         val b = _binding ?: return
         val ctx = requireContext()
+        if (!sobiEndLogged) {
+            sobiEndLogged = true
+            com.example.app.AnalyticsLogger.logSobiTestFinish()
+        }
         com.example.app.SobiDailyTest.markDone(ctx)
         com.example.app.MissionsProgressStore.recordStepIncrementProgress(ctx)
         if (blockCorrect == questions.size) com.example.app.MissionsProgressStore.recordPerfectStepIncrementProgress(ctx)
+        // "Sobi testini bitir" günlük görevi: yalnızca buradan, yani test sonuna varınca (yarıda bırakılan sayılmaz).
+        com.example.app.MissionsProgressStore.recordSobiTestFinishProgress(ctx)
         // Sandık isteği şimdiden: açılıştaki gecikme gizlensin (görev sandıklarıyla aynı).
         com.example.app.ServerRewards.prefetchChest("COMMON")
         setPlayVisible(false)
@@ -582,6 +619,7 @@ class HomeworkPlayerFragment : Fragment() {
         b.answerInput.visibility = View.GONE
         val correct = given == q.answer
         if (correct) blockCorrect++
+        logSobiAnswer(correct)
         countRules(q, given, correct)
         setFlash(HomeworkText.questionLine(q).let { if (q.op == HomeworkOp.MUL) "$it = ${q.answer}" else q.answer.toString() })
         b.resultTitle.text = if (correct) appString(R.string.hw_player_correct)
@@ -598,6 +636,19 @@ class HomeworkPlayerFragment : Fragment() {
         // Ses ve ses düzeyi AbacusFragment.showResultPanel ile aynı.
         if (correct) playSound(R.raw.correct_answer_sound, 0.3f) else playSound(R.raw.incorrect_answer_sound, 1f)
         showResultPanel()
+    }
+
+    /**
+     * Sorunun sonucu ölçüme. Soruda tek deneme var (cevaplanınca Kontrol kapanıyor); numara sınırı yalnızca
+     * ekran yeniden kurulup test baştan başlarsa aynı soru ikinci kez sayılmasın diye.
+     */
+    private fun logSobiAnswer(correct: Boolean) {
+        if (!sobiMode) return
+        val number = questionIndex + 1
+        if (number <= sobiAnswersLogged) return
+        val key = requireArguments().getStringArrayList(ARG_SOBI_STAT_KEYS)?.getOrNull(questionIndex) ?: return
+        sobiAnswersLogged = number
+        com.example.app.AnalyticsLogger.logSobiTestAnswer(key, number, correct)
     }
 
     /** Sobi testinde yanlışta "Sobi ile analiz et": soru Sobi ekranında, hatalı işlemden adım adım. */
@@ -900,6 +951,12 @@ class HomeworkPlayerFragment : Fragment() {
 
     /** @param showInterstitialAd Sobi testinden çıkışta geçiş reklamı (ödevde hiç yok). */
     private fun close(showInterstitialAd: Boolean = sobiMode) {
+        // Bırakma ölçümü burada: kullanıcının her çıkışı (çarpı, geri tuşu, onay penceresi) buradan geçiyor,
+        // uygulamanın arka plana alınması geçmiyor. İlk soruda onaysız çıkış da sayılır.
+        if (sobiStartLogged && !sobiEndLogged) {
+            sobiEndLogged = true
+            com.example.app.AnalyticsLogger.logSobiTestQuit(questionIndex + 1)
+        }
         handler.removeCallbacksAndMessages(null)
         hideKeyboard()
         val main = activity as? MainActivity

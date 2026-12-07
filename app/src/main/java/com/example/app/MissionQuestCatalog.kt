@@ -9,6 +9,8 @@ enum class MissionCounterType {
     CHEST_RECORD_BREAK,
     CHEST_STAR_GAIN,
     LEARN_MINUTES,
+    /** Bitirilen Sobi testi (günlük ya da ek; yarıda bırakılan sayılmaz): HomeworkPlayerFragment.finishSobiTest. */
+    SOBI_TEST_FINISH,
 }
 
 data class MissionQuestDefinition(
@@ -109,6 +111,15 @@ object MissionQuestCatalog {
             target = 10,
             counterType = MissionCounterType.PERFECT_STEP_INCREMENT,
             availableWindows = setOf(MissionWindow.WEEKLY),
+        ),
+        // KOLAY havuzunda, yalnızca Sobi testi açılmış çocuğa (MissionSelector.SOBI_TEST_MISSION_ID;
+        // 07.12.2026). Listenin sonunda: öbür görevlerin seçim sırası (ve bugünkü seçimler) değişmesin.
+        MissionQuestDefinition(
+            id = MissionSelector.SOBI_TEST_MISSION_ID,
+            titleResId = R.string.mission_finish_sobi_test,
+            target = 1,
+            counterType = MissionCounterType.SOBI_TEST_FINISH,
+            availableWindows = setOf(MissionWindow.DAILY),
         ),
     )
 }

@@ -123,6 +123,8 @@
     <string name="sobi_test_subtitle">10 soru · bitirince sandık</string>
     <string name="sobi_test_subtitle_extra">Bugünkü testi bitirdin, aferin! 10 soru daha · yine sandık</string>
     <string name="sobi_test_rules_label">BUGÜN ÇALIŞACAĞIMIZ KURALLAR</string>
+    <!-- Sobi testi paneli: zayıf kural satırlarının altında, sorularda çıkabilecek öbür (derste görülmüş) kurallar (SobiTestPlanner.Choice.alsoRules); %1$s virgülle kural adları. -->
+    <string name="sobi_test_also_rules">Sorularda ayrıca: %1$s</string>
     <string name="sobi_test_difficulty_label">NE KADAR ZOR OLSUN?</string>
     <string name="sobi_test_level_of">Seviye %1$d/%2$d</string>
     <string name="sobi_test_level_short">Seviye %1$d</string>
@@ -191,6 +193,7 @@
     <string name="sobi_tab_starter_test">Bana test hazırla</string>
     <string name="sobi_tab_starter_credits">Krediler nasıl çalışır?</string>
     <string name="sobi_tab_button_test">Teste başla ›</string>
+    <string name="sobi_tab_test_locked">İlk toplama dersini bitirince Sobi testi açılacak.</string>
     <string name="sobi_tab_button_credits">Kredi al ›</string>
     <string name="sobi_tab_search">Sohbetlerde ara</string>
     <string name="sobi_tab_button_lesson">📚 %1$s derslerine git ›</string>

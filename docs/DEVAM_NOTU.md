@@ -30,6 +30,13 @@ olarak doğrulandı. İlk kazanç bu: artık `.\gradlew compileDebugKotlin` çal
 - Push edildi, sunucu yayında (07.12).
 - Giriş yolları (09.11–06.12, testçi dahil): sekme 82 kişi, ders içi Sobi ekranı 82 kişi; ders içinin eğitim/analiz
   ayrımı ölçülmüyor.
+- **Sobi testi görülmemiş kural soruyordu (07.12, düzeltildi, commit yok, telefona kuruldu, test bekliyor):** görülen
+  kural istatistikten okunuyordu; artık Part 1–6 ders ilerlemesinden (`SobiTestPlanner`). Yeni günlük görev
+  `finish_sobi_test_1` (yalnız testi açılmış çocukta, KOLAY, COMMON sandık; dokununca test paneli).
+  Sekmedeki "test hazırla" balonu ve "Teste başla" artık aynı açılma şartında (kilitliyse balon gizli, düğme
+  uyarı veriyor). Açık: sunucuya giden sohbet bağlamı hâlâ süzülmemiş istatistik kullanıyor.
+  Sobi testi GA4 olayları eklendi (commit yok): `sobi_test_panel/_start/_finish/_quit(step)/_answer(outcome=kural,
+  step, is_correct)`; öğretmen ödevinde atılmaz, yeni boyut gerekmez. Panel olayı "ders çöz" hâlini de sayar.
 - Telefona kuruldu (07.12); ders balonu kullanıcıda çalıştı. "10'luk toplamayı anlat" başlangıç balonu artık yalnız
   10'luk toplamaya gelmiş çocukta (`SobiDailyTest.checkReachedTenAdd`).
 - **Yapıldı (07.12, commit yok):** `sobi_open_*` / `sobi_review_shown_*` / `sobi_nudge_shown_*`

@@ -108,6 +108,7 @@
     <string name="sobi_test_subtitle">10 questions · a chest when you finish</string>
     <string name="sobi_test_subtitle_extra">You finished today\'s quiz, well done! 10 more questions · another chest</string>
     <string name="sobi_test_rules_label">RULES WE\'LL PRACTICE TODAY</string>
+    <string name="sobi_test_also_rules">Also in the questions: %1$s</string>
     <string name="sobi_test_difficulty_label">HOW HARD SHOULD IT BE?</string>
     <string name="sobi_test_level_of">Level %1$d/%2$d</string>
     <string name="sobi_test_level_short">Level %1$d</string>
@@ -171,6 +172,7 @@
     <string name="sobi_tab_starter_test">Make me a quiz</string>
     <string name="sobi_tab_starter_credits">How do credits work?</string>
     <string name="sobi_tab_button_test">Start quiz ›</string>
+    <string name="sobi_tab_test_locked">The Sobi quiz opens when you finish your first addition lesson.</string>
     <string name="sobi_tab_button_credits">Get credits ›</string>
     <string name="sobi_tab_search">Search chats</string>
     <string name="sobi_tab_button_lesson">📚 Go to %1$s lessons ›</string>

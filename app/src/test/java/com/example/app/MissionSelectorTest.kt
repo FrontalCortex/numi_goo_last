@@ -104,8 +104,49 @@ class MissionSelectorTest {
         assertTrue(base != MissionSelector.seed("a", "2026-1", 0, MissionWindow.WEEKLY))
     }
 
+    // ── "Sobi testini bitir" (07.12.2026) ─────────────────────────────────
+
+    private val sobi = MissionSelector.SOBI_TEST_MISSION_ID
+
+    @Test
+    fun sobi_test_mission_never_for_locked_users() {
+        for (uid in uids) for (day in days) for (passed in listOf(true, false)) {
+            val ids = MissionSelector.selectDaily(uid, day, 0, passed, sobiTestUnlocked = false)
+            assertFalse("$uid $day $ids", sobi in ids)
+        }
+    }
+
+    @Test
+    fun locked_users_selection_is_unchanged_by_the_new_mission() {
+        // Yeni görev kilitli çocuğun seçimini hiç değiştirmemeli (bugün seçilmiş görevler aynı kalsın).
+        val old = MissionQuestCatalog.all.filter { it.id != sobi }
+        for (uid in uids.take(50)) for (day in days.take(20)) for (passed in listOf(true, false)) {
+            assertEquals(
+                MissionSelector.selectDaily(uid, day, 0, passed, catalog = old),
+                MissionSelector.selectDaily(uid, day, 0, passed, sobiTestUnlocked = false),
+            )
+        }
+    }
+
+    @Test
+    fun sobi_test_mission_is_easy_for_unlocked_users() {
+        var seen = 0
+        for (uid in uids) for (day in days.take(10)) for (passed in listOf(true, false)) {
+            val ids = MissionSelector.selectDaily(uid, day, 0, passed, sobiTestUnlocked = true)
+            assertEquals(3, ids.distinct().size)
+            assertTrue(ids[0] in MissionSelector.DAILY_EASY_IDS + sobi)
+            assertTrue(ids[1] in MissionSelector.DAILY_MEDIUM_IDS)
+            if (passed) assertTrue("$uid $day $ids", isMarathon(ids[2]))
+            if (ids[0] == sobi) seen++
+        }
+        // KOLAY havuzunda 3 görevden biri: kabaca üçte bir.
+        val total = uids.size * 10 * 2
+        assertTrue("sobi $seen / $total", seen in (total / 5)..(total / 2))
+    }
+
     @Test
     fun all_pool_ids_exist_in_catalog() {
+        assertTrue(byId[sobi]?.availableWindows == setOf(MissionWindow.DAILY))
         (MissionSelector.DAILY_EASY_IDS + MissionSelector.DAILY_MEDIUM_IDS).forEach {
             assertTrue(it, byId[it]?.availableWindows?.contains(MissionWindow.DAILY) == true)
         }

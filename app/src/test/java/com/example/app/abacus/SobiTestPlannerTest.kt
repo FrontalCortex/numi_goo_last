@@ -12,10 +12,12 @@ import kotlin.random.Random
 class SobiTestPlannerTest {
 
     private val add = listOf(RuleScore("add_direct", 40, 2), RuleScore("add_five", 30, 3), RuleScore("add_ten", 12, 10))
+    /** Part 1'de bu üç toplama kuralının dersi oynanmış (07.12.2026: görülme ders ilerlemesinden). */
+    private val seenAdd = setOf("add_direct", "add_five", "add_ten")
 
     @Test
     fun en_zayif_kural_cogunlukta_gorulmemis_kural_yok() {
-        val plan = SobiTestPlanner.plan(add, emptyMap(), 0, seed = 7)!!
+        val plan = SobiTestPlanner.plan(add, emptyMap(), 0, seed = 7, lessonSeen = seenAdd)!!
         assertEquals(listOf("add_ten"), plan.weak.map { it.key })
         assertEquals(SobiTestPlanner.QUESTION_COUNT, plan.questions.size)
         assertEquals("sorular tekrar etmesin", plan.questions.size, plan.questions.map { it.question.numbers }.toSet().size)
@@ -32,7 +34,7 @@ class SobiTestPlannerTest {
     @Test
     fun seviyeye_gore_basamak_ve_sayi_adedi() {
         // 10'luk toplama 5. seviye: 2 basamaklı 3 sayı, 2,4 sn.
-        val plan = SobiTestPlanner.plan(add, mapOf("add_ten" to 5), 0, seed = 11)!!
+        val plan = SobiTestPlanner.plan(add, mapOf("add_ten" to 5), 0, seed = 11, lessonSeen = seenAdd)!!
         val ten = plan.questions.filter { it.rule == "add_ten" }
         assertTrue(ten.isNotEmpty())
         for (q in ten) {
@@ -42,7 +44,7 @@ class SobiTestPlannerTest {
             assertEquals(2400L, q.intervalMs)
         }
         // "Zor" seçimi: 6. seviye (2 basamaklı 4 sayı).
-        val hard = SobiTestPlanner.plan(add, mapOf("add_ten" to 5), +1, seed = 11)!!
+        val hard = SobiTestPlanner.plan(add, mapOf("add_ten" to 5), +1, seed = 11, lessonSeen = seenAdd)!!
         assertEquals(6, hard.played["add_ten"])
         assertTrue(hard.questions.filter { it.rule == "add_ten" }.all { it.question.numbers.size == 4 })
     }
@@ -51,7 +53,8 @@ class SobiTestPlannerTest {
     fun yuksek_seviye_cikarma_cok_sayi() {
         val scores = listOf(RuleScore("add_direct", 50, 0), RuleScore("sub_direct", 30, 1), RuleScore("sub_five", 20, 2),
             RuleScore("sub_ten", 15, 9))
-        val plan = SobiTestPlanner.plan(scores, mapOf("sub_ten" to 12), 0, seed = 5)!!
+        val plan = SobiTestPlanner.plan(scores, mapOf("sub_ten" to 12), 0, seed = 5,
+            lessonSeen = setOf("add_direct", "sub_direct", "sub_five", "sub_ten"))!!
         val sub = plan.questions.filter { it.rule == "sub_ten" }
         assertTrue(sub.isNotEmpty())
         for (q in sub) {
@@ -100,7 +103,7 @@ class SobiTestPlannerTest {
     fun abakussuz_gorulmemisse_test_tamamen_abakuslu() {
         // Abaküssüz sayım olsa bile (ör. eski veri) körleme dersi bitmemişse zihinden soru yok.
         val scores = add + RuleScore("m_add_ten", 2, 9)
-        val plan = SobiTestPlanner.plan(scores, emptyMap(), 0, seed = 7)!!
+        val plan = SobiTestPlanner.plan(scores, emptyMap(), 0, seed = 7, lessonSeen = seenAdd)!!
         assertTrue(plan.questions.none { it.mental })
         assertTrue(plan.mentalWeak.isEmpty())
     }
@@ -108,7 +111,7 @@ class SobiTestPlannerTest {
     @Test
     fun abakussuz_yalnizca_gorulen_kurallardan() {
         // Körlemede kuralsız ve 5'lik dersi bitmiş, 10'luk değil: 10'luk abaküslüde zayıf ama zihinden gelmez.
-        val plan = SobiTestPlanner.plan(add, emptyMap(), 0, seed = 3, lessonSeen = setOf("add_direct", "add_five"))!!
+        val plan = SobiTestPlanner.plan(add, emptyMap(), 0, seed = 3, lessonSeen = seenAdd + setOf("m_add_direct", "m_add_five"))!!
         val mental = plan.questions.filter { it.mental }
         assertEquals(3, mental.size)
         // Henüz zihinden sayım yok: en yeni görülen kural, 1. seviyeden.
@@ -128,7 +131,7 @@ class SobiTestPlannerTest {
         // Abaküslü en zayıf %54, zihinden 10'luk %20: fark 20 puandan çok → 5 zihinden soru.
         val scores = add + RuleScore("m_add_ten", 3, 12) + RuleScore("m_add_direct", 20, 0)
         val plan = SobiTestPlanner.plan(scores, mapOf("m_add_ten" to 4), 0, seed = 9,
-            lessonSeen = setOf("add_direct", "add_five", "add_ten"))!!
+            lessonSeen = seenAdd + setOf("m_add_direct", "m_add_five", "m_add_ten"))!!
         assertEquals(listOf("m_add_ten"), plan.mentalWeak.map { it.key })
         val mental = plan.questions.filter { it.mental }
         assertEquals(5, mental.size)
@@ -164,7 +167,7 @@ class SobiTestPlannerTest {
             // Tanınmayan başlık bölümü kapatır.
             h("p4_yeni_bolum"), l("p4_x", true),
         )
-        assertEquals(setOf("add_five", "add_ten"), SobiTestPlanner.seenFromLessons(part4))
+        assertEquals(setOf("m_add_five", "m_add_ten"), SobiTestPlanner.seenFromLessons(part4))
         assertEquals(emptySet<String>(), SobiTestPlanner.seenFromLessons(listOf(l("p5_i01", true))))
     }
 
@@ -173,7 +176,7 @@ class SobiTestPlannerTest {
     @Test
     fun carpma_dersi_gorulmemisse_gelmez() {
         // Ödevden çarpma verisi olsa bile Part 3 dersi görülmemişse test toplama/çıkarma.
-        val plan = SobiTestPlanner.plan(add + RuleScore("mulA_2x1", 2, 20), emptyMap(), 0, seed = 4)!!
+        val plan = SobiTestPlanner.plan(add + RuleScore("mulA_2x1", 2, 20), emptyMap(), 0, seed = 4, lessonSeen = seenAdd)!!
         assertTrue(plan.questions.none { it.question.op == HomeworkOp.MUL })
     }
 
@@ -181,7 +184,7 @@ class SobiTestPlannerTest {
     fun carpma_zayifsa_kural_gibi_secilir() {
         // 2×1 çarpma %13: 10'luk toplamadan (%54) zayıf → ilk zayıf kural; seviye yok.
         val scores = add + RuleScore("mulA_2x1", 2, 13)
-        val plan = SobiTestPlanner.plan(scores, emptyMap(), 0, seed = 6, lessonSeen = setOf("mulA_2x1", "mulA_2x2"))!!
+        val plan = SobiTestPlanner.plan(scores, emptyMap(), 0, seed = 6, lessonSeen = seenAdd + setOf("mulA_2x1", "mulA_2x2"))!!
         assertEquals(listOf("mulA_2x1", "add_ten"), plan.weak.map { it.key })
         assertNull(plan.current["mulA_2x1"])
         assertNull(plan.played["mulA_2x1"])
@@ -199,7 +202,7 @@ class SobiTestPlannerTest {
     @Test
     fun zihinden_carpma_part6dan() {
         // Körleme çarpması görülmüş, zihinden toplama görülmemiş: zihinden sorular 2×1 çarpma.
-        val plan = SobiTestPlanner.plan(add, emptyMap(), 0, seed = 8, lessonSeen = setOf("mulM_2x1"))!!
+        val plan = SobiTestPlanner.plan(add, emptyMap(), 0, seed = 8, lessonSeen = seenAdd + "mulM_2x1")!!
         assertEquals(listOf("mulM_2x1"), plan.mentalWeak.map { it.key })
         val mental = plan.questions.filter { it.mental }
         assertEquals(3, mental.size)

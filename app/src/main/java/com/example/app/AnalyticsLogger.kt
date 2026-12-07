@@ -111,6 +111,11 @@ object AnalyticsLogger {
     private const val EV_SOBI_NUDGE_SHOWN = "sobi_nudge_shown_"
     private const val EV_SOBI_RULE_TIP_SHOWN = "sobi_rule_tip_shown"
     private const val EV_SOBI_RULE_TIP_TAP = "sobi_rule_tip_tap"
+    private const val EV_SOBI_TEST_PANEL = "sobi_test_panel"
+    private const val EV_SOBI_TEST_START = "sobi_test_start"
+    private const val EV_SOBI_TEST_FINISH = "sobi_test_finish"
+    private const val EV_SOBI_TEST_QUIT = "sobi_test_quit"
+    private const val EV_SOBI_TEST_ANSWER = "sobi_test_answer"
     private const val EV_FRIEND_ADDED_SEARCH = "friend_added_search"
     private const val EV_FRIEND_ADDED_LIST = "friend_added_list"
     private const val EV_FRIEND_ADDED_PROFILE = "friend_added_profile"
@@ -2557,6 +2562,36 @@ object AnalyticsLogger {
 
     /** Zayıf kural önerisine dokunuldu (ücretsiz abaküs gösterimi açıldı). */
     fun logSobiRuleTipTap() = safe { fa -> fa.logEvent(EV_SOBI_RULE_TIP_TAP) {} }
+
+    // ── Sobi testi hunisi (panel → başladı → cevaplar → bitti / bırakıldı) ──
+    //
+    // Yeni parametre YOK (özel boyut kotası dolu): kayıtlı `step`, `outcome`, `is_correct`. Hepsi metin,
+    // çünkü sayı gönderilen parametre Explore'da "(not set)" çıkıyor. Öğretmen ödevinde atılmaz.
+
+    /** Test paneli açıldı (harita düğmesi, Sobi sekmesi, görev kartı; "veri yok" hali de dahil). */
+    fun logSobiTestPanel() = safe { fa -> fa.logEvent(EV_SOBI_TEST_PANEL) {} }
+
+    /** Test oynatıcıda başladı (ilk soru ekranda). */
+    fun logSobiTestStart() = safe { fa -> fa.logEvent(EV_SOBI_TEST_START) {} }
+
+    /** Son sorunun ardından özet ekranına gelindi. */
+    fun logSobiTestFinish() = safe { fa -> fa.logEvent(EV_SOBI_TEST_FINISH) {} }
+
+    /** Başlanan test bitmeden kullanıcı çıktı. [step]: bırakıldığında ekrandaki soru (1'den). */
+    fun logSobiTestQuit(step: Int) = safe { fa ->
+        fa.logEvent(EV_SOBI_TEST_QUIT) {
+            param(P_STEP, step.toString())
+        }
+    }
+
+    /** Sorunun sonucu belli oldu. [ruleKey]: sorunun kural anahtarı (`add_ten`, `m_add_ten`, `mulA_2x1`). */
+    fun logSobiTestAnswer(ruleKey: String, step: Int, isCorrect: Boolean) = safe { fa ->
+        fa.logEvent(EV_SOBI_TEST_ANSWER) {
+            param(P_OUTCOME, sanitize(ruleKey))
+            param(P_STEP, step.toString())
+            param(P_IS_CORRECT, if (isCorrect) "true" else "false")
+        }
+    }
 
     // ── Crashlytics ─────────────────────────────────────────────────────────
 

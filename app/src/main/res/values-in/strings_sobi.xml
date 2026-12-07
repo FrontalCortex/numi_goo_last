@@ -120,6 +120,7 @@
     <string name="sobi_test_subtitle">10 soal · selesai dapat peti</string>
     <string name="sobi_test_subtitle_extra">Kamu sudah menyelesaikan kuis hari ini, hebat! 10 soal lagi · dapat peti lagi</string>
     <string name="sobi_test_rules_label">RUMUS YANG KITA LATIH HARI INI</string>
+    <string name="sobi_test_also_rules">Di soal juga ada: %1$s</string>
     <string name="sobi_test_difficulty_label">SESULIT APA?</string>
     <string name="sobi_test_level_of">Level %1$d/%2$d</string>
     <string name="sobi_test_level_short">Level %1$d</string>
@@ -186,6 +187,7 @@
     <string name="sobi_tab_starter_test">Siapkan kuis untukku</string>
     <string name="sobi_tab_starter_credits">Bagaimana cara kerja kredit?</string>
     <string name="sobi_tab_button_test">Mulai kuis ›</string>
+    <string name="sobi_tab_test_locked">Kuis Sobi terbuka setelah kamu menyelesaikan pelajaran penjumlahan pertama.</string>
     <string name="sobi_tab_button_credits">Beli kredit ›</string>
     <string name="sobi_tab_search">Cari di obrolan</string>
     <string name="sobi_tab_button_lesson">📚 Ke pelajaran %1$s ›</string>

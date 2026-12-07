@@ -108,6 +108,7 @@
     <string name="sobi_test_subtitle">10 أسئلة · صندوق عند الانتهاء</string>
     <string name="sobi_test_subtitle_extra">أنهيتَ اختبار اليوم، أحسنت! 10 أسئلة أخرى · وصندوق آخر</string>
     <string name="sobi_test_rules_label">القواعد التي سنتدرّب عليها اليوم</string>
+    <string name="sobi_test_also_rules">وفي الأسئلة أيضًا: %1$s</string>
     <string name="sobi_test_difficulty_label">ما مدى الصعوبة؟</string>
     <string name="sobi_test_level_of">المستوى %1$d/%2$d</string>
     <string name="sobi_test_level_short">المستوى %1$d</string>
@@ -171,6 +172,7 @@
     <string name="sobi_tab_starter_test">أعِدّ لي اختبارًا</string>
     <string name="sobi_tab_starter_credits">كيف يعمل الرصيد؟</string>
     <string name="sobi_tab_button_test">ابدأ الاختبار ›</string>
+    <string name="sobi_tab_test_locked">يُفتح اختبار Sobi بعد إنهاء أول درس في الجمع.</string>
     <string name="sobi_tab_button_credits">اشترِ رصيدًا ›</string>
     <string name="sobi_tab_search">البحث في المحادثات</string>
     <string name="sobi_tab_button_lesson">📚 اذهب إلى دروس %1$s ›</string>

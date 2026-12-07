@@ -113,6 +113,7 @@
     <string name="mission_gain_one_star_in_unit_eval">Earn 5 stars</string>
     <string name="mission_gain_two_stars">Earn 2 stars</string>
     <string name="mission_learn_for_10_minutes">Learn for 10 minutes</string>
+    <string name="mission_finish_sobi_test">Finish a Sobi quiz</string>
     <string name="mission_completed_label">Claim reward!</string>
     <string name="mission_reward_claimed_label">Reward claimed!</string>
     <string name="mission_chest_toast">chest opened</string>
