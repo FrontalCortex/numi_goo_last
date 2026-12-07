@@ -309,6 +309,9 @@ class SobiChatFragment : Fragment() {
             suggestion = suggestion,
             onResult = { reply ->
                 sending = false
+                // Ölçüm sohbet kontrolünden önce: cevap ekrana basılmasa da sonuç gerçekleşti.
+                if (reply.unavailable) AnalyticsLogger.logSobiError(AnalyticsLogger.SOBI_SCREEN_TAB)
+                else if (reply.fellBack) AnalyticsLogger.logSobiFallback(AnalyticsLogger.SOBI_SCREEN_TAB)
                 // Bu arada başka bir sohbete geçildiyse cevap o sohbete düşmesin (sunucuda kayıtlı).
                 if (state.sessionId != forSession) return@sendGeneral
                 state.sessionId = reply.sessionId
@@ -325,6 +328,7 @@ class SobiChatFragment : Fragment() {
             },
             onFailure = { e ->
                 sending = false
+                if (ServerSobi.isFailure(e)) AnalyticsLogger.logSobiError(AnalyticsLogger.SOBI_SCREEN_TAB)
                 if (state.sessionId != forSession) return@sendGeneral
                 val msg = when {
                     ServerSobi.isDailyLimit(e) -> {

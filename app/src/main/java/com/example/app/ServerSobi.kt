@@ -43,6 +43,8 @@ object ServerSobi {
         val turnLimitReached: Boolean,
         /** Model şu an çağrılamadı; [text] kural motorunun yedek metni. */
         val unavailable: Boolean,
+        /** Modelin cevabı denetime takıldı; [text] yedek metin. Hazır cevaplarda hep false. */
+        val fellBack: Boolean,
         /** Bugün kalan ücretsiz mesaj. */
         val remainingToday: Int?,
         /** Kalan Sobi kredisi (ücretsiz hak bitince her model mesajı 1). */
@@ -179,6 +181,7 @@ object ServerSobi {
                         suggestions = (data["suggestions"] as? List<*>).orEmpty().filterIsInstance<String>(),
                         turnLimitReached = data["turnLimitReached"] == true,
                         unavailable = data["unavailable"] == true,
+                        fellBack = data["fellBack"] == true,
                         remainingToday = (data["remainingToday"] as? Number)?.toInt(),
                         credits = (data["credits"] as? Number)?.toInt(),
                         messageIndex = (data["messageIndex"] as? Number)?.toInt(),
@@ -323,6 +326,9 @@ object ServerSobi {
     /** Günlük ücretsiz hak da kredi de bitti (`resource-exhausted`). */
     fun isDailyLimit(e: Exception): Boolean =
         (e as? FirebaseFunctionsException)?.code == FirebaseFunctionsException.Code.RESOURCE_EXHAUSTED
+
+    /** Cevap gerçekten alınamadı mı: hak bitişi ve kısıtlı hesap sunucunun bilinçli reddi, arıza değil. */
+    fun isFailure(e: Exception): Boolean = !isDailyLimit(e) && !isRestricted(e)
 
     /** Ek test için anahtar yetmiyor (`failed-precondition`). */
     fun isNotEnoughKeys(e: Exception): Boolean =

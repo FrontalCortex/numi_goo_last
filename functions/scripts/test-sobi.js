@@ -492,6 +492,22 @@ async function main() {
     assert.strictEqual(r.reply, 'Birlikte bakalım.');
     assert.strictEqual(JSON.parse(env.store.get('sobiChats/u1/sessions/oturum12345').historyJson).length, 2);
   });
+  await test('denetime takılan cevabın yedek metni uygulamanın dilinde (ders ve genel sohbet)', async () => {
+    const env = fakeEnv();
+    // Genel sohbette ek talimattaki sayılar serbest; takılması için hiçbir kaynakta olmayan bir sayı.
+    const bad = () => say('Sonuç 7777 olur.');
+    const fn = createSobiChat({ ...env, createClient: () => fakeClient([bad(), bad()]) });
+    env.store.set('users/u1', {});
+    const warn = console.warn; console.warn = () => {};
+    const step = await fn({ message: 'help', lang: 'en', context: { base: 8, target: 14 } }, { auth: { uid: 'u1' } });
+    // Genel sohbetin bağlamını sunucu sonradan kuruyor ve içinde `lang` yok: dil ayrıca geçmeli.
+    const general = await fn({ message: 'help', lang: 'en', mode: 'genel' }, { auth: { uid: 'u1' } });
+    console.warn = warn;
+    assert.strictEqual(step.fellBack, true);
+    assert.strictEqual(step.reply, `Let's look at it together on the abacus! You can tap "Show me".`);
+    assert.strictEqual(general.fellBack, true);
+    assert.ok(general.reply.startsWith("I couldn't answer that right now."));
+  });
   await test('API hatası: yedek metin, hak düşmüyor', async () => {
     const env = fakeEnv();
     const Anthropic = require('@anthropic-ai/sdk').default;

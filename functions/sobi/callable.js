@@ -188,6 +188,7 @@ module.exports = function createSobiChat({ functions, admin, db, isAskQuestionRe
         childText: message,
         note: session ? session.pendingNote || null : null,
         extraSources: general ? GENERAL_SOURCES : null,
+        lang,
       });
       let result;
       try {

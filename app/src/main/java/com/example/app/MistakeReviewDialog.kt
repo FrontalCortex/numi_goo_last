@@ -857,6 +857,9 @@ class MistakeReviewDialog : DialogFragment() {
             context = context,
             onResult = { reply ->
                 sendingPage = -1
+                // Ölçüm en başta: ekran kapanmış olsa da (aşağıdaki erken dönüşler) sayılsın.
+                if (reply.unavailable) AnalyticsLogger.logSobiError(AnalyticsLogger.SOBI_SCREEN_LESSON)
+                else if (reply.fellBack) AnalyticsLogger.logSobiFallback(AnalyticsLogger.SOBI_SCREEN_LESSON)
                 tracker.sessionId = reply.sessionId
                 if (reply.remainingToday != null && reply.credits != null) showBalance(reply.remainingToday, reply.credits)
                 val shown = when {
@@ -889,6 +892,7 @@ class MistakeReviewDialog : DialogFragment() {
             },
             onFailure = { e ->
                 sendingPage = -1
+                if (ServerSobi.isFailure(e)) AnalyticsLogger.logSobiError(AnalyticsLogger.SOBI_SCREEN_LESSON)
                 val msg = when {
                     ServerSobi.isDailyLimit(e) -> {
                         AnalyticsLogger.logSobiLimit(AnalyticsLogger.SOBI_SCREEN_LESSON)

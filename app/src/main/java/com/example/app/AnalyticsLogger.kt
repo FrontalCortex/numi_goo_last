@@ -103,6 +103,8 @@ object AnalyticsLogger {
     private const val EV_SOBI_MESSAGE = "sobi_message_"
     private const val EV_SOBI_EXAMPLE = "sobi_example_"
     private const val EV_SOBI_LIMIT = "sobi_limit_"
+    private const val EV_SOBI_FALLBACK = "sobi_fallback_"
+    private const val EV_SOBI_ERROR = "sobi_error_"
     private const val EV_SOBI_BUTTON = "sobi_btn_"
     private const val EV_FRIEND_ADDED_SEARCH = "friend_added_search"
     private const val EV_FRIEND_ADDED_LIST = "friend_added_list"
@@ -2484,6 +2486,18 @@ object AnalyticsLogger {
 
     /** Hak ve kredi bitti, mesaj ya da örnek açılamadı: `sobi_limit_tab` / `sobi_limit_lesson`. */
     fun logSobiLimit(screen: String) = safe { fa -> fa.logEvent(EV_SOBI_LIMIT + sanitize(screen)) {} }
+
+    /**
+     * Modelin cevabı sunucu denetimine takıldı, çocuk yedek metni gördü: `sobi_fallback_tab` /
+     * `sobi_fallback_lesson`. `sobi_message_*`'a oranı, Sobi'nin ne sıklıkta cevapsız bıraktığı.
+     */
+    fun logSobiFallback(screen: String) = safe { fa -> fa.logEvent(EV_SOBI_FALLBACK + sanitize(screen)) {} }
+
+    /**
+     * Mesaja cevap alınamadı (ağ, zaman aşımı, sunucu hatası ya da model çağrılamadı):
+     * `sobi_error_tab` / `sobi_error_lesson`. Hak bitişi, kısıtlı hesap, tur sınırı hata değil.
+     */
+    fun logSobiError(screen: String) = safe { fa -> fa.logEvent(EV_SOBI_ERROR + sanitize(screen)) {} }
 
     /**
      * Sobi sekmesinde Sobi'nin koyduğu düğmeye dokunuldu: `sobi_btn_test`, `sobi_btn_kredi`,

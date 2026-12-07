@@ -421,9 +421,10 @@ function addUsage(total, u) {
  * @param {object} p.context    sanitizeContext çıktısı
  * @param {string} p.childText  Çocuğun mesajı (henüz temizlenmemiş)
  * @param {string} [p.note]     Önceki turda çocuğa gösterilen yedek metin (denetime takıldıysa)
+ * @param {string} [p.lang]     Yedek metnin dili. Genel sohbetin bağlamında `lang` yok, bu yüzden ayrıca veriliyor
  * @returns {Promise<{reply, actions, suggestions, history, usage, fellBack, reasons, stopReason, masked}>}
  */
-async function runTurn({ client, system, history, context, childText, note, extraSources = null, model = DEFAULT_MODEL, effort = DEFAULT_EFFORT }) {
+async function runTurn({ client, system, history, context, childText, note, extraSources = null, model = DEFAULT_MODEL, effort = DEFAULT_EFFORT, lang = 'tr' }) {
   const messages = [...(history || [])];
   const { text: cleaned, masked } = guard.cleanChildText(childText);
   const messageInStep = previousInStep(history, stepKey(contextBlock(context))) + 1;
@@ -507,7 +508,7 @@ async function runTurn({ client, system, history, context, childText, note, extr
       fellBack = true;
     }
   }
-  const shown = fellBack ? guard.fallbackReply(context, tools) : reply;
+  const shown = fellBack ? guard.fallbackReply(context, tools, lang) : reply;
   return {
     reply: shown,
     modelReply: reply,
