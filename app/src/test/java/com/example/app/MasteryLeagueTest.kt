@@ -310,6 +310,34 @@ class MasteryLeagueTest {
         assertEquals(300, merged.points)
     }
 
+    // ── "Seni geçti" ipucu ─────────────────────────────────────────────────────
+
+    @Test
+    fun gecisAniRakibinPuaniKullaniciyaYetistigiAndir() {
+        val key = MasteryLeague.leagueKey(user, "u")
+        // Bazı rakiplerin altında kalan, ama zamanla geçilebileceği bir puan: rakipler 7 günde yükselir.
+        val state = joined(LeagueTier.GOLD, points = 300)
+        val found = (0..400 step 20).mapNotNull { p ->
+            MasteryLeague.nextOvertake(state.copy(points = p), key, t0, 7 * day)?.let { p to it }
+        }
+        assertTrue("bazı puanlarda geçiş olmalı", found.isNotEmpty())
+        for ((p, o) in found) {
+            val s = state.copy(points = p)
+            val elapsedAt = o.atMs - s.joinedAtMs
+            // Geçiş anında rakip puana ulaşmış, bir dakika önce ulaşmamış olmalı.
+            assertTrue(o.rival.score(elapsedAt) >= p)
+            assertTrue(o.rival.score(elapsedAt - 2 * 60_000L) < p)
+            assertTrue(o.atMs > t0)
+            // Sıra: kullanıcı geçildikten sonraki gerçek sıralama ile aynı.
+            assertEquals(MasteryLeague.userRank(s, key, o.atMs), o.rankAfter)
+        }
+    }
+
+    @Test
+    fun baslamamisLigdeGecisYok() {
+        assertNull(MasteryLeague.nextOvertake(LeagueState(), "k", t0, 7 * day))
+    }
+
     // ── Adlar ───────────────────────────────────────────────────────────────────
 
     @Test

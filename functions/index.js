@@ -34,6 +34,8 @@ const {
   currentSeason,
   millisUntilCurrentSeasonEnds,
 } = require('./seasonCalendar');
+// Ustalık "seni geçti" bildirimi: karar ve metin (bkz. masteryOvertaken.js).
+const masteryOvertaken = require('./masteryOvertaken');
 // Kurs sınıfları ve soru havuzu ayrımı; karar mantığı orada, Firestore işi "Kurs sınıfları"
 // bölümünde.
 const classes = require('./classes');
@@ -3289,6 +3291,25 @@ exports._runPendingChestNotices = runPendingChestNotices;
 // KİME GİTMİYOR
 //   Sonsuz enerjisi olanlara (Pro, Premium, onaylı öğretmen) — onlar için dolum diye bir şey
 //   yok, `energy_full_time` alanı anlamsız.
+//
+// ERTESİ GÜN TELAFİSİ (07.12.2026)
+//   Anlık bildirim yalnızca dolumdan sonraki 70 dakika içinde ve yerel 15–21 arasındaysa gidiyordu.
+//   Son 7 günde enerjisi tükenen 41 kişinin 21'i akşam 21–23'te ya da okul saatinde dolduğu için
+//   hiç bildirim almadı. Telafi: enerjisi son 24 saatte dolmuş, dolumdan beri uygulamayı açmamış
+//   ve bu dolum için bildirim almamış kullanıcıya, yerel saati 15 olan taramada ikinci bir metinle
+//   (`source = next_day`) gidiyor.
+//
+// AYNI DOLUM İÇİN İKİ BİLDİRİM YOK
+//   Bildirim gönderilince dolum zamanı `users/{uid}.energyNoticeForMs` alanına yazılıyor (yalnız
+//   sunucu yazar, bkz. firestore.rules serverOnlyFields). Hem anlık hem telafi yolu bu alana bakıyor;
+//   70 dakikalık pencere saatlik taramayla örtüştüğü için eskiden ardışık iki taramada aynı dolum
+//   iki kez bildirilebiliyordu, o da kapandı.
+//
+// "UYGULAMAYI AÇMAMIŞ" NASIL ANLAŞILIYOR
+//   `users/{uid}/streak/state.lastSeenAt` (submitStreakDay'in günlük "buradayım" çağrısı: günün İLK
+//   açılışında güncellenir). Yani gün içinde ikinci kez açıp enerji harcamadan çıkan kullanıcı
+//   "açmamış" görünebilir; bu bilinçli kabul edilen küçük hata payı. Kaydı hiç olmayan kullanıcıya
+//   gönderiliyor (streakReminder.js ile aynı tercih).
 
 /** Enerjisi bu süre içinde dolmuş kullanıcılara bildirim gönderilir. */
 const ENERGY_NOTICE_WINDOW_MS = 70 * 60 * 1000;
@@ -3302,6 +3323,12 @@ const ENERGY_NOTICE_SCAN_LIMIT = 1000;
 /** Aynı anda kaç kullanıcıya gönderilsin. */
 const ENERGY_NOTICE_CONCURRENCY = 25;
 
+/** Ertesi gün telafisi: enerjisi en çok bu kadar önce dolmuş kullanıcılara bakılır. */
+const ENERGY_NEXT_DAY_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+/** Ertesi gün telafisinin gönderildiği yerel saat (okul sonrası penceresinin başı). */
+const ENERGY_NEXT_DAY_LOCAL_HOUR = 15;
+
 /**
  * Bu kullanıcıya enerji bildirimi gönderilmeli mi.
  *
@@ -3310,8 +3337,10 @@ const ENERGY_NOTICE_CONCURRENCY = 25;
  *
  * @param infiniteEnergy `hasInfiniteEnergy(userData)` sonucu.
  */
-function energyNoticeDecision({ infiniteEnergy, utcOffsetMinutes }, nowMs) {
+function energyNoticeDecision({ infiniteEnergy, utcOffsetMinutes, energyFullMs, noticedForMs }, nowMs) {
   if (infiniteEnergy) return null;
+  // Bu dolum için zaten bildirim gitti (70 dk pencere saatlik taramalarla örtüşüyor).
+  if (energyFullMs != null && noticedForMs === energyFullMs) return null;
 
   const offset = normalizeOffset(utcOffsetMinutes);
   if (offset === null) return null;
@@ -3331,19 +3360,51 @@ function energyNoticeDecision({ infiniteEnergy, utcOffsetMinutes }, nowMs) {
   };
 }
 
+/**
+ * Ertesi gün telafisi: dolumu kaçıran kullanıcıya bir kez, yerel 15:00 taramasında.
+ *
+ * Saf; `energyFullMs` kullanıcının `energy_full_time` değeri, `lastSeenMs` seri belgesindeki son
+ * görülme (yoksa null), `noticedForMs` bildirimin gittiği son dolum.
+ */
+function energyNextDayDecision(
+  { infiniteEnergy, utcOffsetMinutes, energyFullMs, noticedForMs, lastSeenMs },
+  nowMs
+) {
+  if (infiniteEnergy) return null;
+  const full = Number(energyFullMs);
+  if (!Number.isFinite(full) || full <= 0) return null;
+  // Anlık yolun penceresindekiler ona ait (aynı taramada ikisi birden göndermesin); 24 saatten
+  // eskisi telafi için çok geç.
+  if (full > nowMs - ENERGY_NOTICE_WINDOW_MS || full <= nowMs - ENERGY_NEXT_DAY_MAX_AGE_MS) return null;
+  if (noticedForMs === full) return null;
+  // Dolumdan sonra uygulamayı açmış: bildirime gerek kalmadı.
+  if (lastSeenMs != null && lastSeenMs >= full) return null;
+
+  const offset = normalizeOffset(utcOffsetMinutes);
+  if (offset === null) return null;
+  if (localHourOf(nowMs, offset) !== ENERGY_NEXT_DAY_LOCAL_HOUR) return null;
+
+  return {
+    text: { title: 'Enerjin dolu ⚡', body: 'Seni bekliyor, kaldığın yerden devam et.' },
+    textEn: { title: 'Your lives are full ⚡', body: 'Waiting for you. Pick up where you left off.' },
+    textId: { title: 'Nyawamu penuh ⚡', body: 'Menunggumu. Lanjutkan dari tempat terakhir.' },
+    textAr: { title: 'قلوبك ممتلئة ⚡', body: 'في انتظارك، أكمل من حيث توقفت.' },
+  };
+}
+
 /** Tarama gövdesi; zamanlayıcıyı beklemeden test edilebilsin diye ayrı. */
 async function runEnergyFullNotices(nowMs) {
-  // Enerjisi SON BİR SAAT İÇİNDE dolmuş olanlar. Tek alan aralık sorgusu, yeni indeks
-  // gerekmiyor. "Dolu olan herkes" sorgulanamazdı: çoğu kullanıcının enerjisi dolu ve
-  // onlara her saat bildirim gitmesi anlamsız olurdu.
+  // Enerjisi SON 24 SAAT İÇİNDE dolmuş olanlar: ilk 70 dakika anlık yola, daha eskisi ertesi gün
+  // telafisine ait. Tek alan aralık sorgusu, yeni indeks gerekmiyor. "Dolu olan herkes"
+  // sorgulanamazdı: çoğu kullanıcının enerjisi dolu ve onlara her saat bildirim gitmesi anlamsız olurdu.
   const snap = await db
     .collection('users')
-    .where(ENERGY_FIELD, '>', nowMs - ENERGY_NOTICE_WINDOW_MS)
+    .where(ENERGY_FIELD, '>', nowMs - ENERGY_NEXT_DAY_MAX_AGE_MS)
     .where(ENERGY_FIELD, '<=', nowMs)
     .limit(ENERGY_NOTICE_SCAN_LIMIT)
     .get();
 
-  const counts = { scanned: snap.size, sent: 0, skipped: 0, failed: 0 };
+  const counts = { scanned: snap.size, sent: 0, sentNextDay: 0, skipped: 0, failed: 0 };
   const docs = snap.docs;
 
   for (let i = 0; i < docs.length; i += ENERGY_NOTICE_CONCURRENCY) {
@@ -3352,13 +3413,42 @@ async function runEnergyFullNotices(nowMs) {
       chunk.map(async (doc) => {
         try {
           const userData = doc.data() || {};
-          const decision = energyNoticeDecision(
-            {
-              infiniteEnergy: hasInfiniteEnergy(userData),
-              utcOffsetMinutes: userData.utcOffsetMinutes,
-            },
-            nowMs
-          );
+          const fullMs = Number(userData[ENERGY_FIELD]);
+          const infiniteEnergy = hasInfiniteEnergy(userData);
+          const instant = fullMs > nowMs - ENERGY_NOTICE_WINDOW_MS;
+          const offset = normalizeOffset(userData.utcOffsetMinutes);
+
+          let decision = null;
+          if (instant) {
+            decision = energyNoticeDecision(
+              {
+                infiniteEnergy,
+                utcOffsetMinutes: userData.utcOffsetMinutes,
+                energyFullMs: fullMs,
+                noticedForMs: userData.energyNoticeForMs,
+              },
+              nowMs
+            );
+          } else if (
+            !infiniteEnergy &&
+            userData.energyNoticeForMs !== fullMs &&
+            offset !== null &&
+            localHourOf(nowMs, offset) === ENERGY_NEXT_DAY_LOCAL_HOUR
+          ) {
+            // Seri belgesi yalnızca telafi adayında okunuyor (yerel 15:00 + bildirilmemiş): ucuz ön eleme.
+            const streakSnap = await streakDocRef(doc.id).get();
+            const seenTs = streakSnap.exists ? (streakSnap.data() || {}).lastSeenAt : null;
+            decision = energyNextDayDecision(
+              {
+                infiniteEnergy,
+                utcOffsetMinutes: userData.utcOffsetMinutes,
+                energyFullMs: fullMs,
+                noticedForMs: userData.energyNoticeForMs,
+                lastSeenMs: seenTs && typeof seenTs.toMillis === 'function' ? seenTs.toMillis() : null,
+              },
+              nowMs
+            );
+          }
           if (!decision) {
             counts.skipped++;
             return;
@@ -3372,10 +3462,18 @@ async function runEnergyFullNotices(nowMs) {
             en: decision.textEn,
             id: decision.textId,
             ar: decision.textAr,
+            // İstemci `variant`ı notification_shown/opened'a `source` olarak yazıyor.
+            data: { variant: instant ? 'instant' : 'next_day' },
             userData,
           });
-          if (result.sent) counts.sent++;
-          else counts.skipped++;
+          if (!result.sent) {
+            counts.skipped++;
+            return;
+          }
+          counts.sent++;
+          if (!instant) counts.sentNextDay++;
+          // Aynı dolum için ikinci bildirim gitmesin (yalnız sunucu yazar).
+          await doc.ref.set({ energyNoticeForMs: fullMs }, { merge: true });
         } catch (e) {
           counts.failed++;
           console.error('runEnergyFullNotices: hata', { uid: doc.id, error: e.message });
@@ -3399,7 +3497,136 @@ exports.sendEnergyFullNotices = functions
 
 // Testler için.
 exports._energyNoticeDecision = energyNoticeDecision;
+exports._energyNextDayDecision = energyNextDayDecision;
 exports._runEnergyFullNotices = runEnergyFullNotices;
+
+// ─── USTALIK: "SENİ GEÇTİ" BİLDİRİMİ ───────────────────────────────────────
+//
+// İstemci (MasteryNudge.kt) arka plana geçerken bir rakibin kullanıcıyı ilk geçeceği anı hesaplayıp
+// `users/{uid}/notifyHints/mastery` belgesine yazıyor; bu tarama anı gelmiş ipuçlarını gönderiyor.
+// Karar ve metin masteryOvertaken.js'te (saf, test edilebilir).
+//
+// SORGU: `collectionGroup('notifyHints')` üzerinde `atMs` aralığı → tek alanlı collection-group
+// indeksi gerekiyor (firestore.indexes.json fieldOverrides; deploy-rules iş akışı indeksleri de
+// deploy ediyor). Yerel saat penceresi (15–21) sorguya konamıyor (kullanıcıya bağlı), kod içinde
+// eleniyor; pencereye girmeyen ipuçları 48 saat dolana kadar her saat yeniden değerlendirilir.
+//
+// KULLANICIYA GÖRÜNEN HİÇBİR YERDE rakibin gerçek oyuncu olmadığını ele veren söz yok.
+
+/** Tek taramada en fazla kaç ipucu. */
+const MASTERY_NOTICE_SCAN_LIMIT = 1000;
+const MASTERY_NOTICE_CONCURRENCY = 25;
+
+async function runMasteryOvertakenNotices(nowMs) {
+  const snap = await db
+    .collectionGroup('notifyHints')
+    .where('atMs', '<=', nowMs)
+    .where('atMs', '>', nowMs - masteryOvertaken.MASTERY_NOTICE_MAX_AGE_MS)
+    .limit(MASTERY_NOTICE_SCAN_LIMIT)
+    .get();
+
+  const counts = { scanned: snap.size, sent: 0, skipped: 0, failed: 0 };
+  const docs = snap.docs.filter((d) => d.id === 'mastery');
+
+  for (let i = 0; i < docs.length; i += MASTERY_NOTICE_CONCURRENCY) {
+    const chunk = docs.slice(i, i + MASTERY_NOTICE_CONCURRENCY);
+    await Promise.all(
+      chunk.map(async (doc) => {
+        try {
+          const uid = doc.ref.parent.parent && doc.ref.parent.parent.id;
+          if (!uid) return;
+          const hint = doc.data() || {};
+
+          // Ucuz eleme: zaten gönderilmiş / süresi dolmuş ipucu için başka okuma yapılmıyor.
+          const quick = masteryOvertaken.masteryOvertakenDecision(
+            hint,
+            { utcOffsetMinutes: 0, lastSeenMs: null, sentMs: [] },
+            nowMs
+          );
+          if (!quick.send && quick.reason !== 'wait' && quick.reason !== 'no_offset') {
+            counts.skipped++;
+            return;
+          }
+
+          const [userSnap, streakSnap, ledgerSnap] = await Promise.all([
+            db.collection('users').doc(uid).get(),
+            streakDocRef(uid).get(),
+            notifyLedgerRef(uid).get(),
+          ]);
+          if (!userSnap.exists) {
+            counts.skipped++;
+            return;
+          }
+          const userData = userSnap.data() || {};
+          const seenTs = streakSnap.exists ? (streakSnap.data() || {}).lastSeenAt : null;
+          const ledger = ledgerSnap.exists ? ledgerSnap.data() || {} : {};
+
+          const decision = masteryOvertaken.masteryOvertakenDecision(
+            hint,
+            {
+              utcOffsetMinutes: userData.utcOffsetMinutes,
+              lastSeenMs: seenTs && typeof seenTs.toMillis === 'function' ? seenTs.toMillis() : null,
+              sentMs: ledger.masteryOvertakenSent,
+            },
+            nowMs
+          );
+          if (!decision.send) {
+            counts.skipped++;
+            return;
+          }
+
+          const result = await sendUserNotification(uid, {
+            type: 'reward',
+            topic: 'mastery_overtaken',
+            title: decision.text.title,
+            body: decision.text.body,
+            en: decision.textEn,
+            id: decision.textId,
+            ar: decision.textAr,
+            data: decision.data,
+            userData,
+          });
+          if (!result.sent) {
+            counts.skipped++;
+            return;
+          }
+          counts.sent++;
+          // Aynı an için ikinci bildirim gitmesin + haftalık sayaç (son 7 günün gönderimleri).
+          await Promise.all([
+            doc.ref.set({ sentForAtMs: Number(hint.atMs) }, { merge: true }),
+            notifyLedgerRef(uid).set(
+              {
+                masteryOvertakenSent: [
+                  ...masteryOvertaken.recentMasterySends(ledger.masteryOvertakenSent, nowMs),
+                  nowMs,
+                ],
+              },
+              { merge: true }
+            ),
+          ]);
+        } catch (e) {
+          counts.failed++;
+          console.error('runMasteryOvertakenNotices: hata', { path: doc.ref.path, error: e.message });
+        }
+      })
+    );
+  }
+
+  console.log('runMasteryOvertakenNotices tamamlandı', counts);
+  return counts;
+}
+
+exports.sendMasteryOvertakenNotices = functions
+  .runWith({ timeoutSeconds: 300, memory: '256MB' })
+  .pubsub.schedule('every 1 hours')
+  .timeZone('Etc/UTC')
+  .onRun(async () => {
+    await runMasteryOvertakenNotices(Date.now());
+    return null;
+  });
+
+// Testler için.
+exports._runMasteryOvertakenNotices = runMasteryOvertakenNotices;
 
 // ─── SEZON BİTİŞ BİLDİRİMİ ──────────────────────────────────────────────────
 //

@@ -123,6 +123,9 @@ data class LeagueState(
     val hasPendingTop: Boolean get() = topReached && !topShown
 }
 
+/** [MasteryLeague.nextOvertake] sonucu: [atMs]'de [rival] kullanıcıyı geçer, kullanıcı [rankAfter]. sıraya düşer. */
+data class LeagueOvertake(val atMs: Long, val rival: LeagueBot, val rankAfter: Int)
+
 object MasteryLeague {
     const val GROUP_SIZE = LeagueBots.BOT_COUNT + 1
     /** Bir turun kabaca kupası (5 soru, kısa seri): 10 + 10 + 15 + 15 + 15. */
@@ -180,6 +183,36 @@ object MasteryLeague {
         val t = elapsed(state, nowMs)
         val best = bots(state, userKey).maxOf { it.score(t) }
         return (best + 1 - state.points).coerceAtLeast(0)
+    }
+
+    /**
+     * Kullanıcıyı bırakılan puanıyla [horizonMs] içinde İLK geçecek rakip ve an (bildirim ipucu:
+     * [MasteryNudge]). Kullanıcı oynamazsa puanı sabit, rakiplerin puanı zamanla [LeagueBot.score]
+     * ile artıyor ve monoton; o yüzden geçiş anı ikili aramayla bulunuyor (dakika hassasiyeti).
+     * Eşitlikte kullanıcı arkada ([standings]): rakip puanı >= kullanıcı puanı olunca geçmiş sayılır.
+     *
+     * @return null: lig başlamamış ya da pencerede kimse geçmiyor.
+     */
+    fun nextOvertake(state: LeagueState, userKey: String, nowMs: Long, horizonMs: Long): LeagueOvertake? {
+        if (state.joinedAtMs <= 0L) return null
+        val t0 = elapsed(state, nowMs)
+        val t1 = t0 + horizonMs
+        val bots = bots(state, userKey)
+        var first: Pair<LeagueBot, Long>? = null
+        for (bot in bots) {
+            if (bot.score(t0) >= state.points) continue
+            if (bot.score(t1) < state.points) continue
+            var lo = t0
+            var hi = t1
+            while (hi - lo > 60_000L) {
+                val mid = lo + (hi - lo) / 2
+                if (bot.score(mid) >= state.points) hi = mid else lo = mid
+            }
+            if (first == null || hi < first.second) first = bot to hi
+        }
+        val (rival, t) = first ?: return null
+        val rankAfter = 1 + bots.count { it.score(t) >= state.points }
+        return LeagueOvertake(state.joinedAtMs + t, rival, rankAfter)
     }
 
     /**

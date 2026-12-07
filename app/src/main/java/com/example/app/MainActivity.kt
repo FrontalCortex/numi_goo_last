@@ -279,6 +279,12 @@ class MainActivity : AppCompatActivity() {
         /** Seri hatırlatmasının metin varyantı (v1..v5); notification_opened'a `source` olarak gider. */
         const val EXTRA_NOTIFICATION_VARIANT = "notification_variant"
 
+        /**
+         * Ustalık "seni geçti" bildiriminden gelindi; değer ünite kimliği ([com.example.app.mastery.MasteryUnit.id]).
+         * Harita yatışınca o ünitenin Ustalık paneli açılır ([openMasteryFromNotification]).
+         */
+        const val EXTRA_OPEN_MASTERY = "open_mastery"
+
         /** Havuz bildiriminden gelindi: öğretmene doğrudan Havuz sekmesi açılır. */
         const val EXTRA_OPEN_TEACHER_POOL = "open_teacher_pool"
 
@@ -4187,6 +4193,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
+        // Arka plana geçerken: bir Ustalık rakibinin seni geçeceği anı sunucuya ipucu olarak bırak.
+        com.example.app.mastery.MasteryNudge.refresh(this)
         SessionDeviceManager.releaseActiveSessionIfOwned(this)
         if (binding.recordingOverlayContainer.visibility == View.VISIBLE) {
             startService(Intent(this, ScreenRecordingService::class.java).setAction(ScreenRecordingService.ACTION_STOP_AND_DISCARD))
@@ -4234,6 +4242,20 @@ class MainActivity : AppCompatActivity() {
     /** Opens QuestionChatFragment when launched from FCM notification (EXTRA_OPEN_QUESTION_ID). */
     private fun handleOpenQuestionIdFromIntent() {
         recordNotificationOpenIfAny()
+
+        // Ustalık "seni geçti": harita yatışınca ilgili ünitenin paneli. Alıcı hesap bu değilse
+        // (bildirim başka hesaba gelmişse) açılmaz.
+        val masteryUnitId = intent?.extras?.getString(EXTRA_OPEN_MASTERY)
+        if (!masteryUnitId.isNullOrEmpty()) {
+            val recipient = intent?.extras?.getString(EXTRA_NOTIFICATION_RECIPIENT_UID)
+            intent?.removeExtra(EXTRA_OPEN_MASTERY)
+            intent?.removeExtra(EXTRA_NOTIFICATION_RECIPIENT_UID)
+            val currentUid = auth.currentUser?.uid
+            if (currentUid != null && (recipient.isNullOrEmpty() || recipient == currentUid)) {
+                openMasteryFromNotification(masteryUnitId)
+            }
+            return
+        }
 
         // Havuz bildirimi: öğretmeni doğrudan Havuz sekmesine götür. Bildirim "havuzda yeni
         // soru var" diyorsa açılan ekranın havuz olması gerekiyor; yalnızca uygulamayı açmak
@@ -4318,6 +4340,46 @@ class MainActivity : AppCompatActivity() {
             .commit()
 
         clearNotificationExtras()
+    }
+
+    private var pendingMasteryUnitId: String? = null
+    private var masteryOpenDeadlineMs = 0L
+    private val masteryOpenRunnable = Runnable { tryOpenPendingMastery() }
+
+    /**
+     * "Seni geçti" bildirimi (ve debug kancası): ünitenin Ustalık giriş panelini açar. Ders sonu
+     * ekranları / seri / sandık zinciri sürerken beklenir ([tryOpenAbacusCustomization] deseni:
+     * bütçeli yeniden deneme). Panel mevcut sarmalla açılıyor: çevrimiçi ve girişli olma kontrolü.
+     */
+    private fun openMasteryFromNotification(unitId: String) {
+        if (!::binding.isInitialized) return
+        if (com.example.app.mastery.MasteryUnit.byId(unitId) == null) {
+            Log.w("MainActivity", "openMasteryFromNotification: bilinmeyen ünite $unitId")
+            return
+        }
+        pendingMasteryUnitId = unitId
+        masteryOpenDeadlineMs = android.os.SystemClock.elapsedRealtime() + STREAK_CELEBRATION_RETRY_BUDGET_MS
+        binding.root.removeCallbacks(masteryOpenRunnable)
+        binding.root.postDelayed(masteryOpenRunnable, STREAK_CELEBRATION_RETRY_MS)
+    }
+
+    private fun tryOpenPendingMastery() {
+        val unitId = pendingMasteryUnitId ?: return
+        if (!::binding.isInitialized || isFinishing || isDestroyed) return
+        val busy = isTopLayerScreenOpen() || postLessonQueueBusy() || postLessonHandoffActive() ||
+            offMapNewStreakPromptPending || MainActivityChromeBlocker.currentLockDepth() > 0 ||
+            supportFragmentManager.isStateSaved
+        if (busy) {
+            if (android.os.SystemClock.elapsedRealtime() < masteryOpenDeadlineMs) {
+                binding.root.postDelayed(masteryOpenRunnable, STREAK_CELEBRATION_RETRY_MS)
+            } else {
+                pendingMasteryUnitId = null
+            }
+            return
+        }
+        pendingMasteryUnitId = null
+        val unit = com.example.app.mastery.MasteryUnit.byId(unitId) ?: return
+        requireOnlineAndLoggedInOrLogin { com.example.app.mastery.MasteryDialogs.showEntry(this, unit) }
     }
 
     private fun clearNotificationExtras() {
@@ -5986,6 +6048,17 @@ class MainActivity : AppCompatActivity() {
      */
     private fun handleDebugIntent() {
         if (!BuildConfig.DEBUG) return
+        // `--ez debug_open_mastery true --es debug_mastery_unit <unitId>`: "seni geçti" bildiriminin
+        // deep link yolunu bildirimsiz tetikler (unitId yoksa ilk ünite).
+        if (intent?.getBooleanExtra("debug_open_mastery", false) == true) {
+            val unitId = intent.getStringExtra("debug_mastery_unit")
+                ?: com.example.app.mastery.MasteryUnit.all.first().id
+            intent.removeExtra("debug_open_mastery")
+            intent.removeExtra("debug_mastery_unit")
+            Log.d("MasteryNudge", "debug: deep link tetiklendi, unit=$unitId")
+            openMasteryFromNotification(unitId)
+            return
+        }
         if (intent?.getBooleanExtra("debug_show_day2_notif_panel", false) != true) return
         intent.removeExtra("debug_show_day2_notif_panel")
         showDay2NotificationPanel(debugPreview = true)

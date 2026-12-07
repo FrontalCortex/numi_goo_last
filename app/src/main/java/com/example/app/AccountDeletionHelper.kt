@@ -174,6 +174,8 @@ object AccountDeletionHelper {
         deleteSingleDoc(userDoc.collection("abacusCustomization").document("state"))
         deleteSingleDoc(userDoc.collection("missionProgress").document("state"))
         deleteSingleDoc(userDoc.collection("dailyQuestion").document("current"))
+        // Ustalık "seni geçti" bildirim ipucu (MasteryNudge).
+        deleteSingleDoc(userDoc.collection("notifyHints").document("mastery"))
 
         // Çok dokümanlı düz (leaf) alt koleksiyonlar
         deleteAllDocsInCollection(firestore, userDoc.collection("cupHistory"))

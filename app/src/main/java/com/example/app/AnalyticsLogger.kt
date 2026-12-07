@@ -245,12 +245,6 @@ object AnalyticsLogger {
     private const val P_MISSED_DAYS = "missed_days"
     private const val P_STREAK_SAVED = "streak_saved"
     private const val P_CAN_AFFORD = "can_afford"
-    /**
-     * Seri uzunluğu METİN olarak (streak_day_done). `streak_days` sayı/metrik: dağılımı
-     * okunamıyordu (yalnız toplam/ortalama). Bu parametre boyut olarak kaydedilecek
-     * (07.12.2026 kullanıcı kararı; bu iş için izin verilen tek yeni parametre).
-     */
-    private const val P_STREAK_LEN = "streak_len"
     private const val P_AVATAR_PART = "avatar_part"
     private const val P_AVATAR_STYLE = "avatar_style"
     private const val P_CHANGED_PARTS = "changed_parts"
@@ -2077,8 +2071,6 @@ object AnalyticsLogger {
             param(P_OUTCOME, sanitize(outcome))
             param(P_STREAK_DAYS, streakDays.toLong())
             param(P_GOAL_MINUTES, goalMinutes.toLong())
-            // Aynı değer metin olarak: boyut olunca seri uzunluğunun DAĞILIMI okunabilsin.
-            param(P_STREAK_LEN, streakDays.toString())
         }
     }
 

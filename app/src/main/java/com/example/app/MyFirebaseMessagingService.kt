@@ -98,6 +98,7 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
             type, topic, channelId, title, body, data["questionId"], recipientUid,
             homeworkId = data["homeworkId"], classId = data["classId"],
             variant = data["variant"],
+            masteryUnitId = data["unitId"],
         )
     }
 
@@ -266,7 +267,7 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
      */
     private fun logShown(topic: String, variant: String?) {
         val enabled = NotificationManagerCompat.from(this).areNotificationsEnabled()
-        val streakVariant = if (StreakReminderTracker.isStreakTopic(topic)) variant else null
+        val streakVariant = if (carriesVariant(topic)) variant else null
         AnalyticsLogger.notificationShown(topic, streakVariant, if (enabled) null else "blocked")
         if (enabled) StreakReminderTracker.recordShown(this, topic)
     }
@@ -290,6 +291,7 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
         homeworkId: String? = null,
         classId: String? = null,
         variant: String? = null,
+        masteryUnitId: String? = null,
     ) {
         createChannelIfNeeded(channelId)
 
@@ -308,6 +310,9 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
         } else if (topic == TOPIC_SEASON_ENDING) {
             // Kendi kimliği: enerji/sandık ödül bildirimleri (90_002) sezon uyarısını silmesin.
             SEASON_ENDING_NOTIFICATION_ID
+        } else if (topic == TOPIC_MASTERY_OVERTAKEN) {
+            // Kendi kimliği: enerji/sandık ödül bildirimleri (90_002) bunu silmesin, bu da onları.
+            MASTERY_OVERTAKEN_NOTIFICATION_ID
         } else if (type == TYPE_HOMEWORK_DONE && !homeworkId.isNullOrEmpty()) {
             // Ödev başına tek bildirim: her bitirişte metin ("8/12 öğrenci bitirdi") güncelleniyor,
             // sınıf bitirdikçe öğretmenin bildirim çekmecesi dolmuyor.
@@ -320,8 +325,14 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(MainActivity.EXTRA_NOTIFICATION_TOPIC, topic)
             // Seri hatırlatması metin varyantı: dokunulunca notification_opened'a taşınıyor.
-            if (StreakReminderTracker.isStreakTopic(topic) && !variant.isNullOrBlank()) {
+            if (carriesVariant(topic) && !variant.isNullOrBlank()) {
                 putExtra(MainActivity.EXTRA_NOTIFICATION_VARIANT, variant)
+            }
+            // "Seni geçti": dokunulunca ilgili ünitenin Ustalık paneli. Alıcı hesap da gidiyor:
+            // başka hesaba geçilmişse MainActivity paneli açmıyor.
+            if (topic == TOPIC_MASTERY_OVERTAKEN && !masteryUnitId.isNullOrEmpty()) {
+                putExtra(MainActivity.EXTRA_OPEN_MASTERY, masteryUnitId)
+                if (!recipientUid.isNullOrEmpty()) putExtra(MainActivity.EXTRA_NOTIFICATION_RECIPIENT_UID, recipientUid)
             }
             // Havuz bildirimi doğrudan Havuz sekmesini açıyor; öteki türlerde uygulamanın
             // normal açılışı doğru yer.
@@ -535,6 +546,20 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
         /** Sunucudaki konu etiketi (functions/index.js → runSeasonEndingNotices). */
         private const val TOPIC_SEASON_ENDING = "season_ending"
         private const val SEASON_ENDING_NOTIFICATION_ID = 90_007
+
+        /** Ustalık "seni geçti" (functions/index.js → sendMasteryOvertakenNotices); türü `reward`. */
+        private const val TOPIC_MASTERY_OVERTAKEN = "mastery_overtaken"
+        private const val MASTERY_OVERTAKEN_NOTIFICATION_ID = 90_008
+
+        /** Enerji dolum bildirimi (functions/index.js → runEnergyFullNotices). */
+        private const val TOPIC_ENERGY_FULL = "energy_full"
+
+        /**
+         * `variant` verisini `source` olarak ölçüme taşıyan konular: seri hatırlatması (v1..v5) ve
+         * enerji dolumu (instant / next_day). Yeni GA4 parametresi açılmadığı için ortak `source`.
+         */
+        private fun carriesVariant(topic: String): Boolean =
+            StreakReminderTracker.isStreakTopic(topic) || topic == TOPIC_ENERGY_FULL
         /**
          * Davetin kendi kimliği: `account` türünün ortak kimliğini (90_003) kullansaydı deneme
          * süresi uyarısı gibi bir hesap bildiriminin yerine geçip onu silerdi.

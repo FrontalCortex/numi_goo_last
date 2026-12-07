@@ -362,7 +362,7 @@ object MasteryLeagueDialogs {
         return AvatarConfig(style, style.defaults + values)
     }
 
-    private fun language(context: Context): String {
+    internal fun language(context: Context): String {
         val locales = context.resources.configuration.locales
         return if (locales.isEmpty) "en" else locales[0].language
     }

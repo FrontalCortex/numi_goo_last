@@ -603,6 +603,36 @@ check('yerel 20:00 → gönderiliyor', energyOf({ utcOffsetMinutes: 480 }) !== n
 // Sonsuz enerjisi olanda dolum diye bir şey yok, alan anlamsız.
 check('sonsuz enerji → gönderilmiyor', energyOf({ infiniteEnergy: true }), null);
 check('saat dilimi bilinmiyorsa gönderilmiyor', energyOf({ utcOffsetMinutes: null }), null);
+// Aynı dolum için ikinci bildirim yok (energyNoticeForMs): 70 dk pencere saatlik taramayla örtüşüyor.
+check('bu dolum için bildirim gitmiş → gönderilmiyor', energyOf({ energyFullMs: NOON - 5 * 60000, noticedForMs: NOON - 5 * 60000 }), null);
+check('önceki dolumun kaydı engellemiyor', energyOf({ energyFullMs: NOON - 5 * 60000, noticedForMs: NOON - 86400000 }) !== null, true);
+
+console.log('\n=== ENERJİ DOLDU: ERTESİ GÜN TELAFİSİ ===');
+const energyNextDayDecision = evalFromIndex(
+  'energyNextDayDecision',
+  [],
+  ['ENERGY_NOTICE_WINDOW_MS', 'ENERGY_NEXT_DAY_MAX_AGE_MS', 'ENERGY_NEXT_DAY_LOCAL_HOUR']
+);
+const HOURMS = 3600000;
+// NOON'da +180 → yerel 15:00; dolum dün gece 23:00 UTC (yerel 02:00) → 13 saat önce.
+const nextOf = (patch) =>
+  energyNextDayDecision(
+    { infiniteEnergy: false, utcOffsetMinutes: 180, energyFullMs: NOON - 13 * HOURMS, noticedForMs: null, lastSeenMs: null, ...patch },
+    NOON
+  );
+check('yerel 15:00, dolumdan beri açmamış → gidiyor', nextOf({}) !== null, true);
+check('metin "Enerjin dolu ⚡"', nextOf({}).text.title, 'Enerjin dolu ⚡');
+check('metin 4 dilde (en/id/ar)', !!(nextOf({}).textEn && nextOf({}).textId && nextOf({}).textAr), true);
+check('dolumdan sonra açmış → gitmiyor', nextOf({ lastSeenMs: NOON - 2 * HOURMS }), null);
+check('dolumdan ÖNCE görülmüş → gidiyor', nextOf({ lastSeenMs: NOON - 20 * HOURMS }) !== null, true);
+check('bu dolum için bildirim gitmiş → gitmiyor', nextOf({ noticedForMs: NOON - 13 * HOURMS }), null);
+check('yerel 16:00 → gitmiyor (yalnız 15 taraması)', nextOf({ utcOffsetMinutes: 240 }), null);
+check('yerel 14:00 → gitmiyor', nextOf({ utcOffsetMinutes: 120 }), null);
+check('sonsuz enerji → gitmiyor', nextOf({ infiniteEnergy: true }), null);
+check('saat dilimi bilinmiyor → gitmiyor', nextOf({ utcOffsetMinutes: null }), null);
+check('dolum 70 dk içinde → anlık yola ait, telafi değil', nextOf({ energyFullMs: NOON - 30 * 60000 }), null);
+check('dolum 25 saat önce → çok eski', nextOf({ energyFullMs: NOON - 25 * HOURMS }), null);
+check('dolum zamanı yok → gitmiyor', nextOf({ energyFullMs: undefined }), null);
 
 console.log('\n=== BEKLEYEN SANDIK ===');
 const pendingChestCount = evalFromIndex(
@@ -795,6 +825,43 @@ calls.forEach((b) => check(`Arapçası da var: ${b.match(/topic: ([^,\n]+)/)?.[1
 // Soru durumu bildirimlerinin üçü de Endonezceli (çağrı notice.id'yi geçiriyor).
 check('soru durumu: üç Endonezce karşılık', (grabFunction('questionStatusNotice').match(/\n\s+id: \{/g) || []).length, 3);
 check('soru durumu: üç Arapça karşılık', (grabFunction('questionStatusNotice').match(/\n\s+ar: \{/g) || []).length, 3);
+
+console.log('\n=== USTALIK: SENİ GEÇTİ ===');
+const mo = require('../masteryOvertaken');
+const MO_NOW = NOON; // yerel +180 → 15:00
+const moHint = (patch = {}) => ({
+  atMs: MO_NOW - 2 * HOURMS, rivalName: 'Elif', tier: 'gold', rankAfter: 5, unitId: 'p1_addition_direct', ...patch,
+});
+const moOf = (hint = {}, ctx = {}, now = MO_NOW) =>
+  mo.masteryOvertakenDecision(moHint(hint), { utcOffsetMinutes: 180, lastSeenMs: null, sentMs: [], ...ctx }, now);
+check('anı gelmiş, yerel 15:00 → gidiyor', moOf().send, true);
+check('başlık rakip adıyla', moOf().text.title, 'Elif seni geçti! 😮');
+check('gövde lig adı ve sıra', moOf().text.body.includes('Altın Lig') && moOf().text.body.includes('5.'), true);
+check('data.unitId', moOf().data.unitId, 'p1_addition_direct');
+check('en/id/ar metin var', !!(moOf().textEn && moOf().textId && moOf().textAr), true);
+check('Arapça lig adı', moOf().textAr.body.includes('الدوري الذهبي'), true);
+check('Endonezce lig adı', moOf().textId.body.includes('Liga Emas'), true);
+// Çocuk rakiplerin bot olduğunu bilmemeli: hiçbir dilde o kelime geçmesin.
+const allText = JSON.stringify([moOf().text, moOf().textEn, moOf().textId, moOf().textAr]);
+check('metinlerde "bot" kelimesi yok', /\bbots?\b/i.test(allText), false);
+check('anı henüz gelmedi → bekler', moOf({ atMs: MO_NOW + 1000 }).reason, 'not_yet');
+check('48 saati aştı → vazgeç', moOf({ atMs: MO_NOW - 49 * HOURMS }).reason, 'expired');
+check('zaten gönderilmiş (sentForAtMs)', moOf({ sentForAtMs: MO_NOW - 2 * HOURMS }).reason, 'already_sent');
+check('yeni atMs eski sentForAtMs ile engellenmez', moOf({ sentForAtMs: MO_NOW - 9 * HOURMS }).send, true);
+check('yerel 12:00 → sonraki taramaya bekler', moOf({}, { utcOffsetMinutes: 0 }).reason, 'wait');
+check('yerel 21:00 → bekler', moOf({}, { utcOffsetMinutes: 540 }).reason, 'wait');
+check('yerel 20:00 → gider', moOf({}, { utcOffsetMinutes: 480 }).send, true);
+check('saat dilimi bilinmiyor → gitmez', moOf({}, { utcOffsetMinutes: null }).reason, 'no_offset');
+check('anından sonra uygulamayı açmış → gitmez', moOf({}, { lastSeenMs: MO_NOW - HOURMS }).reason, 'seen');
+check('anından ÖNCE görülmüş → gider', moOf({}, { lastSeenMs: MO_NOW - 5 * HOURMS }).send, true);
+check('haftada 2 doluysa gitmez', moOf({}, { sentMs: [MO_NOW - 86400000, MO_NOW - 2 * 86400000] }).reason, 'weekly_max');
+check('1 gönderim varsa gider', moOf({}, { sentMs: [MO_NOW - 86400000] }).send, true);
+check('8 gün önceki gönderimler sayılmaz', moOf({}, { sentMs: [MO_NOW - 8 * 86400000, MO_NOW - 9 * 86400000] }).send, true);
+check('bozuk ipucu: ad yok', moOf({ rivalName: '' }).reason, 'bad_hint');
+check('bozuk ipucu: bilinmeyen lig', moOf({ tier: 'x' }).reason, 'bad_hint');
+check('bozuk ipucu: sıra 1 (geçilme yok)', moOf({ rankAfter: 1 }).reason, 'bad_hint');
+check('ad kontrol karakterlerinden arındırılır', mo.cleanRivalName('Al\ni'), 'Ali');
+check('tarama reward türünde "mastery_overtaken" gönderiyor', /type: 'reward',\s*\n\s*topic: 'mastery_overtaken'/.test(indexSrc), true);
 
 console.log(`\n${fail === 0 ? 'TÜMÜ GEÇTİ' : 'BAŞARISIZ'} — ${pass} geçti, ${fail} hata`);
 process.exit(fail === 0 ? 0 : 1);
