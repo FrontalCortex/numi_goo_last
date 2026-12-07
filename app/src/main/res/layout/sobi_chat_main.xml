@@ -156,6 +156,26 @@
                 android:textColor="@color/dark_text_secondary"
                 android:textSize="15sp" />
 
+            <!-- Zorlandığı kural önerisi (SobiChatFragment.bindRuleTip, SobiRuleTip): yalnızca belirgin
+                 zayıf kural varsa görünür; dokununca o kuralın örneği abaküs ekranında, ücretsiz. -->
+            <TextView
+                android:id="@+id/sobiChatRuleTip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:background="@drawable/bg_hw_send"
+                android:gravity="center"
+                android:maxWidth="340dp"
+                android:paddingStart="16dp"
+                android:paddingTop="10dp"
+                android:paddingEnd="16dp"
+                android:paddingBottom="13dp"
+                android:textAlignment="center"
+                android:textColor="#FFFFFF"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
             <LinearLayout
                 android:id="@+id/sobiChatStarters"
                 android:layout_width="wrap_content"

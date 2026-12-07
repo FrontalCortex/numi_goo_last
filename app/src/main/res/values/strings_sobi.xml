@@ -64,6 +64,8 @@
     <string name="review_step_label_number">Adım %1$d / %2$d · %3$s işleniyor</string>
     <string name="review_intro_found">Hatanı buldum! %1$s\n\nŞimdi bu soruyu birlikte adım adım çözelim.</string>
     <string name="review_intro_unknown">Bu soruyu birlikte adım adım çözelim; nerede şaştığını beraber bulalım.</string>
+    <!-- Gösterim (Sobi sekmesi "abaküste gör", zorlanılan kural önerisi): çocuk bir cevap vermedi. %1$s işlem ("8 + 7"). -->
+    <string name="review_intro_show">Gel, %1$s işlemini abaküste birlikte adım adım çözelim.</string>
     <string name="review_step_write">Önce %1$d sayısını abaküse yaz, sonra \"Kontrol Et\"e dokun.</string>
     <string name="review_step_add">%1$s basamağına %2$d ekle.\n%3$s: %4$s.</string>
     <string name="review_step_sub">%1$s basamağından %2$d çıkar.\n%3$s: %4$s.</string>
@@ -201,4 +203,6 @@
     <string name="sobi_tab_cancel">Vazgeç</string>
     <string name="sobi_tab_load_error">Sohbet açılamadı. İnternetini kontrol edip yeniden dener misin?</string>
     <string name="sobi_tab_login">Sobi ile konuşmak için giriş yapmalısın.</string>
+    <!-- Boş sohbette zorlanılan kural önerisi (SobiRuleTip); %1$s kuralın adı ("10'luk toplama"). Suçlamadan, davet. -->
+    <string name="sobi_tab_rule_tip">Biraz zorlandığın bir konu var: %1$s. Abaküste birlikte bakalım mı? ›</string>
 </resources>

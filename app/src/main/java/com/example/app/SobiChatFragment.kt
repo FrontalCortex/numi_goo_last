@@ -94,6 +94,8 @@ class SobiChatFragment : Fragment() {
         listView = view.findViewById(R.id.sobiDrawerList)
         listEmpty = view.findViewById(R.id.sobiDrawerEmpty)
         mascot = view.findViewById(R.id.sobiChatMascot)
+        ruleTip = view.findViewById<TextView>(R.id.sobiChatRuleTip).also { DepthPress.attach(it) }
+        ruleTipBound = false
 
         // Tablette liste zaten görünüyor: ☰ gereksiz.
         val menu = view.findViewById<View>(R.id.sobiChatMenu)
@@ -185,6 +187,7 @@ class SobiChatFragment : Fragment() {
         speaker?.shutdown()
         speaker = null
         mascot = null
+        ruleTip = null
         balanceBar = null
         super.onDestroyView()
     }
@@ -215,10 +218,53 @@ class SobiChatFragment : Fragment() {
                 setOnClickListener { send(text, key) }
             }
             DepthPress.attach(chip)
+            // Konuya gelmemiş çocukta 10'luk balonu gizli ([SobiDailyTest.checkReachedTenAdd]); sırası bozulmasın
+            // diye yerinde duruyor, ders listesi gelince açılıyor.
+            if (label == R.string.sobi_tab_starter_ten) {
+                chip.visibility = View.GONE
+                SobiDailyTest.checkReachedTenAdd(ctx) { reached ->
+                    if (reached) chip.post { chip.visibility = View.VISIBLE }
+                }
+            }
             box.addView(chip, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT,
             ).apply { topMargin = dp(ctx, 8) })
         }
+    }
+
+    // ── Zorlandığı kural önerisi ────────────────────────────────────────────
+    //
+    // Boş sohbette, çocuğun belirgin biçimde zorlandığı abaküslü kural varsa ([SobiRuleTip]) "Biraz
+    // zorlandığın bir konu var: 10'luk toplama…" (07.12.2026). Dokununca sunucuya mesaj GİTMİYOR ve hak /
+    // kredi düşmüyor: Sobi'nin "abaküste gör" düğmesiyle aynı yol ([showReview] → MistakeReviewDialog,
+    // kural motoru, ücretsiz). Örnek kural motorundan ([ExamplePicker]); yeni örnek açan startSobiExample
+    // (hak/kredi düşürür) kullanılmıyor. Veri yoksa ya da zayıflık belirgin değilse hiçbir şey görünmez.
+
+    private var ruleTip: TextView? = null
+    /** Bu görünümde öneri hesaplandı mı (görünüm yeniden kurulunca yeniden). */
+    private var ruleTipBound = false
+
+    private fun bindRuleTip() {
+        val tip = ruleTip ?: return
+        val ctx = context ?: return
+        ruleTipBound = true
+        val weak = SobiRuleTip.pick(SobiRuleStats.snapshot(ctx))
+        // Örnek şimdiden denenir: bulunamazsa öneri hiç gösterilmesin (dokununca boşa çıkmasın).
+        if (weak == null || SobiRuleTip.example(weak.key, 0) == null) {
+            tip.visibility = View.GONE
+            tip.setOnClickListener(null)
+            return
+        }
+        tip.text = appString(R.string.sobi_tab_rule_tip, SobiDailyTest.ruleLabel(weak.key))
+        tip.visibility = View.VISIBLE
+        tip.setOnClickListener {
+            // Her dokunuşta başka bir örnek (aynı kuraldan).
+            val nums = SobiRuleTip.example(weak.key, kotlin.random.Random.nextInt())
+                ?.takeIf { MistakeReviewDialog.canReview(it) } ?: return@setOnClickListener
+            AnalyticsLogger.logSobiRuleTipTap()
+            showReview(nums, nums.sum())
+        }
+        AnalyticsLogger.logSobiRuleTipShown()
     }
 
     // ── Sohbet ─────────────────────────────────────────────────────────────
@@ -241,6 +287,9 @@ class SobiChatFragment : Fragment() {
         val empty = state.items.isEmpty() && !sending
         // Sobi boş sohbete her geçişte bir kez el sallar (yeniden çizimlerde değil).
         if (empty && shownEmpty != true) mascot?.post { mascot?.greet() }
+        // Öneri boş sohbet her yeniden göründüğünde (ve görünüm yeniden kurulunca) bir kez hesaplanır:
+        // çizimler arasında değişmesin, gösterim olayı da her çizimde atılmasın.
+        if (empty && (shownEmpty != true || !ruleTipBound)) bindRuleTip()
         shownEmpty = empty
         emptyView.visibility = if (empty) View.VISIBLE else View.GONE
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }

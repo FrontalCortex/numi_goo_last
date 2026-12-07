@@ -63,6 +63,7 @@
     <string name="review_step_label_number">Langkah %1$d / %2$d · mengerjakan %3$s</string>
     <string name="review_intro_found">Aku menemukan kesalahanmu! %1$s\n\nSekarang ayo kerjakan soal ini bersama langkah demi langkah.</string>
     <string name="review_intro_unknown">Ayo kerjakan soal ini bersama langkah demi langkah; kita cari bersama di mana kamu keliru.</string>
+    <string name="review_intro_show">Ayo kerjakan %1$s bersama di sempoa, langkah demi langkah.</string>
     <string name="review_step_write">Pertama tulis angka %1$d di sempoa, lalu ketuk \"Periksa\".</string>
     <string name="review_step_add">Tambahkan %2$d ke kolom %1$s.\n%3$s: %4$s.</string>
     <string name="review_step_sub">Kurangi %2$d dari kolom %1$s.\n%3$s: %4$s.</string>
@@ -197,4 +198,5 @@
     <string name="sobi_tab_cancel">Batal</string>
     <string name="sobi_tab_load_error">Obrolan tidak bisa dibuka. Bisa periksa internetmu lalu coba lagi?</string>
     <string name="sobi_tab_login">Kamu harus masuk dulu untuk mengobrol dengan Sobi.</string>
+    <string name="sobi_tab_rule_tip">Ada yang masih agak sulit buatmu: %1$s. Mau kita lihat bersama di sempoa? ›</string>
 </resources>

@@ -301,7 +301,12 @@ class MistakeReviewDialog : DialogFragment() {
             openPage(p)
             return
         }
+        // Gösterim: Sobi sekmesindeki "abaküste gör" ve zorlanılan kural önerisi doğru sonucu cevap diye
+        // veriyor; çocuk bir şey cevaplamadı. "Cevabın 15 oldu, doğrusu 15" / "nerede şaştığını bulalım"
+        // yerine yalnızca birlikte çözme daveti (07.12.2026). Dersteki analizde cevap hep yanlış, değişmez.
+        val showOnly = answer == numbers.sum() && diagnosis == null && sequenceMistakes.isEmpty()
         val intro = when {
+            showOnly -> appString(R.string.review_intro_show, questionText(numbers))
             sequenceMistakes.isNotEmpty() -> appString(
                 R.string.review_intro_sequence, sequenceMistakes.size, MistakeAnalyzer.ruleSummary(sequenceMistakes),
             )
@@ -309,7 +314,7 @@ class MistakeReviewDialog : DialogFragment() {
             else -> appString(R.string.review_intro_unknown)
         }
         // Soru üstte yazmıyor: iki sayılı soruda ilk mesajda (uzun flaş dizisinde hata başlıkları yeter).
-        val question = if (numbers.size == 2) {
+        val question = if (numbers.size == 2 && !showOnly) {
             appString(R.string.review_intro_question, questionText(numbers), answer, numbers.sum())
         } else null
         val tip = diagnosis?.move?.let { m ->

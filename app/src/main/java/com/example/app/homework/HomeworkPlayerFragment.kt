@@ -614,6 +614,7 @@ class HomeworkPlayerFragment : Fragment() {
         DepthPress.attach(button)
         button.setOnClickListener {
             if (childFragmentManager.findFragmentByTag(com.example.app.MistakeReviewDialog.TAG) != null) return@setOnClickListener
+            com.example.app.AnalyticsLogger.logSobiOpen(com.example.app.AnalyticsLogger.SOBI_OPEN_TEST)
             com.example.app.MistakeReviewDialog.newInstance(
                 numbers, given.toInt(), log, appString(R.string.sobi_test_title),
                 marks = if (marks.size == numbers.size) marks else emptyList(),

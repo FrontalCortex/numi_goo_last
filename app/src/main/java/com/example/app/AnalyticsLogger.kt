@@ -106,6 +106,11 @@ object AnalyticsLogger {
     private const val EV_SOBI_FALLBACK = "sobi_fallback_"
     private const val EV_SOBI_ERROR = "sobi_error_"
     private const val EV_SOBI_BUTTON = "sobi_btn_"
+    private const val EV_SOBI_OPEN = "sobi_open_"
+    private const val EV_SOBI_REVIEW_SHOWN = "sobi_review_shown_"
+    private const val EV_SOBI_NUDGE_SHOWN = "sobi_nudge_shown_"
+    private const val EV_SOBI_RULE_TIP_SHOWN = "sobi_rule_tip_shown"
+    private const val EV_SOBI_RULE_TIP_TAP = "sobi_rule_tip_tap"
     private const val EV_FRIEND_ADDED_SEARCH = "friend_added_search"
     private const val EV_FRIEND_ADDED_LIST = "friend_added_list"
     private const val EV_FRIEND_ADDED_PROFILE = "friend_added_profile"
@@ -2504,6 +2509,54 @@ object AnalyticsLogger {
      * `sobi_btn_pro`, `sobi_btn_ders`, `sobi_btn_goster`, `sobi_btn_alistirma` (sunucudaki `tur` adları).
      */
     fun logSobiButton(kind: String) = safe { fa -> fa.logEvent(EV_SOBI_BUTTON + sanitize(kind)) {} }
+
+    /*
+     * Sobi'ye hangi kapıdan giriliyor (07.12.2026): sekme dışındaki girişler ve onları çağıran
+     * gösterimler. Kırılım yine olay adında (parametre yok, boyut kotası dolu). Oran için
+     * `sobi_open_tut_wrong / sobi_review_shown_tut`, `sobi_open_tut_nudge / sobi_nudge_shown_wrong` gibi.
+     * Bir dokunuş tek olay atar: balona dokunmak balon kaynağıyla, arkasındaki düğme kendi kaynağıyla.
+     */
+
+    /** Öğreticide sağ üstteki sabit Sobi düğmesi. */
+    const val SOBI_OPEN_TUT_CHIP = "tut_chip"
+    /** Öğreticide yanlış cevap panelindeki "Sobi'ye sor". */
+    const val SOBI_OPEN_TUT_WRONG = "tut_wrong"
+    /** Öğreticide 7 sn bekleyince çıkan "Anlamadığın yeri bana sor" balonu. */
+    const val SOBI_OPEN_TUT_IDLE = "tut_idle"
+    /** Öğreticide aynı adımda 2. yanlışta çıkan "Birlikte bakalım mı?" balonu. */
+    const val SOBI_OPEN_TUT_NUDGE = "tut_nudge"
+    /** Abaküs dersinde yanlış panelindeki "Sobi ile analiz et". */
+    const val SOBI_OPEN_LESSON_ABACUS = "lesson_abacus"
+    /** Körleme (flaş) dersinde yanlış panelindeki "Sobi ile analiz et". */
+    const val SOBI_OPEN_LESSON_BLIND = "lesson_blind"
+    /** Derste 2. yanlışta "Sobi ile analiz et"in yanında çıkan "Birlikte bakalım mı?" balonu. */
+    const val SOBI_OPEN_LESSON_NUDGE = "lesson_nudge"
+    /** Sobi testinde yanlış panelindeki "Sobi ile analiz et". */
+    const val SOBI_OPEN_TEST = "test"
+
+    /** Analiz / sor düğmesinin görüldüğü yer: ders (abaküs + körleme) ve öğretici. */
+    const val SOBI_REVIEW_LESSON = "lesson"
+    const val SOBI_REVIEW_TUT = "tut"
+
+    /** Dürtme balonları: öğreticide bekleme ve 2. yanlış, derste 2. yanlış. */
+    const val SOBI_NUDGE_IDLE = "idle"
+    const val SOBI_NUDGE_WRONG = "wrong"
+    const val SOBI_NUDGE_LESSON = "lesson"
+
+    /** Sobi ekranı bir girişten gerçekten açıldı: `sobi_open_<kaynak>` (kaynaklar yukarıda). */
+    fun logSobiOpen(source: String) = safe { fa -> fa.logEvent(EV_SOBI_OPEN + sanitize(source)) {} }
+
+    /** Yanlış panelinde Sobi düğmesi görünür kuruldu: `sobi_review_shown_lesson` / `sobi_review_shown_tut`. */
+    fun logSobiReviewShown(where: String) = safe { fa -> fa.logEvent(EV_SOBI_REVIEW_SHOWN + sanitize(where)) {} }
+
+    /** Dürtme balonu ekrana eklendi: `sobi_nudge_shown_idle` / `_wrong` / `_lesson`. */
+    fun logSobiNudgeShown(kind: String) = safe { fa -> fa.logEvent(EV_SOBI_NUDGE_SHOWN + sanitize(kind)) {} }
+
+    /** Sobi sekmesinin boş sohbetinde zayıf kural önerisi göründü (sekme açılışı başına en çok bir kez). */
+    fun logSobiRuleTipShown() = safe { fa -> fa.logEvent(EV_SOBI_RULE_TIP_SHOWN) {} }
+
+    /** Zayıf kural önerisine dokunuldu (ücretsiz abaküs gösterimi açıldı). */
+    fun logSobiRuleTipTap() = safe { fa -> fa.logEvent(EV_SOBI_RULE_TIP_TAP) {} }
 
     // ── Crashlytics ─────────────────────────────────────────────────────────
 

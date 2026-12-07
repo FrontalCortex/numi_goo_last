@@ -55,6 +55,7 @@
     <string name="review_step_label_number">الخطوة %1$d / %2$d · نعمل على %3$s</string>
     <string name="review_intro_found">وجدتُ خطأك! %1$s\n\nلنحلّ هذا السؤال معًا خطوة بخطوة.</string>
     <string name="review_intro_unknown">لنحلّ هذا السؤال معًا خطوة بخطوة، ونجد معًا أين حدث الخطأ.</string>
+    <string name="review_intro_show">هيا بنا نحلّ %1$s معًا على المِعداد خطوة بخطوة.</string>
     <string name="review_step_write">اكتب أولًا العدد %1$d على المِعداد، ثم المس «تحقّق».</string>
     <string name="review_step_add">أضِف %2$d إلى خانة %1$s.\n%3$s: %4$s.</string>
     <string name="review_step_sub">اطرح %2$d من خانة %1$s.\n%3$s: %4$s.</string>
@@ -182,4 +183,5 @@
     <string name="sobi_tab_cancel">إلغاء</string>
     <string name="sobi_tab_load_error">تعذّر فتح المحادثة. هل تتحقق من الإنترنت وتحاول مرة أخرى؟</string>
     <string name="sobi_tab_login">يجب أن تسجّل الدخول لتتحدث مع Sobi.</string>
+    <string name="sobi_tab_rule_tip">هناك موضوع ما زال صعبًا قليلًا: %1$s. هل ننظر إليه معًا على المِعداد؟ ›</string>
 </resources>

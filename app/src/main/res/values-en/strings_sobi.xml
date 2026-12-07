@@ -55,6 +55,7 @@
     <string name="review_step_label_number">Step %1$d / %2$d · working on %3$s</string>
     <string name="review_intro_found">I found your mistake! %1$s\n\nNow let\'s solve this problem together step by step.</string>
     <string name="review_intro_unknown">Let\'s solve this problem together step by step and find where it went wrong.</string>
+    <string name="review_intro_show">Let\'s solve %1$s together on the abacus, step by step.</string>
     <string name="review_step_write">First enter %1$d on the abacus, then tap \"Check\".</string>
     <string name="review_step_add">Add %2$d to the %1$s place.\n%3$s: %4$s.</string>
     <string name="review_step_sub">Take %2$d away from the %1$s place.\n%3$s: %4$s.</string>
@@ -182,4 +183,5 @@
     <string name="sobi_tab_cancel">Cancel</string>
     <string name="sobi_tab_load_error">Couldn\'t open the chat. Could you check your internet and try again?</string>
     <string name="sobi_tab_login">You need to sign in to talk to Sobi.</string>
+    <string name="sobi_tab_rule_tip">Something\'s still a bit tricky: %1$s. Shall we look at it together on the abacus? ›</string>
 </resources>

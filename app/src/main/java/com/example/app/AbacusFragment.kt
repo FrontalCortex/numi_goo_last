@@ -79,6 +79,10 @@ class AbacusFragment : Fragment() {
 
     private var operations: List<MathOperation> = emptyList()
     private var currentIndex = 0
+    /** Bu dersteki yanlış sayısı ve "Birlikte bakalım mı?" balonu ([maybeShowReviewNudge]; ders başına bir kez). */
+    private var lessonWrongCount = 0
+    private var reviewNudgeShown = false
+    private var reviewNudge: SobiNudge? = null
     private var answerNumber = 0
     private var controlNumber = 0
     private var correctAnswer = 0
@@ -1881,6 +1885,8 @@ class AbacusFragment : Fragment() {
      * kararı 31.10.2026). Yalnızca toplama/çıkarmada; cevap ve değer kaydı bu anki hâliyle gider.
      */
     private fun bindReviewButton() {
+        // Her yanlışta bir kez çağrılıyor (yanlış paneli açılırken): dersin yanlış sayısı burada.
+        lessonWrongCount++
         val button = incorrectPanel.findViewById<View>(R.id.incorrectSobiAnalyze) ?: return
         val op = operations.getOrNull(currentIndex)
         val first = op?.firstNumber
@@ -1905,12 +1911,40 @@ class AbacusFragment : Fragment() {
                 handler.postDelayed(runnable, 1000)
             }
         }
-        button.setOnClickListener {
-            if (childFragmentManager.findFragmentByTag(MistakeReviewDialog.TAG) != null) return@setOnClickListener
-            if (isTimerStarted) handler.removeCallbacks(runnable)
-            MistakeReviewDialog.newInstance(numbers!!, answer, log, lessonItem.title)
-                .show(childFragmentManager, MistakeReviewDialog.TAG)
+        val openReview = { source: String ->
+            if (childFragmentManager.findFragmentByTag(MistakeReviewDialog.TAG) == null) {
+                AnalyticsLogger.logSobiOpen(source)
+                reviewNudge?.hide()
+                if (isTimerStarted) handler.removeCallbacks(runnable)
+                MistakeReviewDialog.newInstance(numbers!!, answer, log, lessonItem.title)
+                    .show(childFragmentManager, MistakeReviewDialog.TAG)
+            }
         }
+        button.setOnClickListener { openReview(AnalyticsLogger.SOBI_OPEN_LESSON_ABACUS) }
+        AnalyticsLogger.logSobiReviewShown(AnalyticsLogger.SOBI_REVIEW_LESSON)
+        maybeShowReviewNudge(button) { openReview(AnalyticsLogger.SOBI_OPEN_LESSON_NUDGE) }
+    }
+
+    /**
+     * Derste 2. yanlıştan itibaren, analiz düğmesi görünürken ilk kez: düğmenin yanında öğreticideki
+     * "Birlikte bakalım mı?" balonu (ders başına en çok bir kez; 07.12.2026). Neden: düğme panelin
+     * köşesinde, takılan çocuk çoğu zaman "Tamam"a basıp geçiyor. Panel 200 ms'de kayarak geliyor;
+     * balonun yeri panel yerine oturunca hesaplanmalı. Balon panelin metninin üstüne açılıyor,
+     * "Tamam"ı örtmüyor; "Tamam", analiz ekranı ve fragment'in yok oluşu onu kapatıyor.
+     */
+    private fun maybeShowReviewNudge(button: View, onTap: () -> Unit) {
+        if (lessonWrongCount < 2 || reviewNudgeShown) return
+        val index = currentIndex
+        handler.postDelayed({
+            val root = _binding?.root as? ViewGroup ?: return@postDelayed
+            if (reviewNudgeShown || currentIndex != index || incorrectPanel.visibility != View.VISIBLE) return@postDelayed
+            if (childFragmentManager.findFragmentByTag(MistakeReviewDialog.TAG) != null) return@postDelayed
+            val nudge = reviewNudge ?: SobiNudge(root).also { reviewNudge = it }
+            if (nudge.show(button, appString(R.string.sobi_nudge_wrong), onTap)) {
+                reviewNudgeShown = true
+                AnalyticsLogger.logSobiNudgeShown(AnalyticsLogger.SOBI_NUDGE_LESSON)
+            }
+        }, 450L) // öğreticideki yanlış balonuyla aynı gecikme
     }
 
     /**
@@ -3045,6 +3079,9 @@ class AbacusFragment : Fragment() {
         stopGuideTypewriter()
         abacusSideFit?.detach()
         abacusSideFit = null
+        // Balonun kendi kapanma zamanlayıcısı var; görünüm giderken bırakılmalı.
+        reviewNudge?.hide()
+        reviewNudge = null
         super.onDestroyView()
         // Bellek sızıntısı olmaması için bırak
         mediaPlayer?.stop()
@@ -3229,12 +3266,14 @@ class AbacusFragment : Fragment() {
 
                         MotionEvent.ACTION_UP -> {
                             if (isResultPanelAnimating) return@setOnTouchListener true
+                            // "Birlikte bakalım mı?" balonu bu yanlışa ait: sonraki soruda kalmasın.
+                            reviewNudge?.hide()
                             isResultPanelAnimating = true
                             currentIndex++
                             com.example.app.homework.DepthPress.up(v)
                             resetAbacus()
                             binding.root.findViewById<View>(R.id.overlay).visibility = View.GONE
-                            
+
                             // Kontrol butonunu 0.7 saniye sonra tekrar aktif et
                             binding.root.postDelayed({
                                 if (isAdded) {

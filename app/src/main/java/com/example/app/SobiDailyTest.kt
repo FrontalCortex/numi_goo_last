@@ -53,6 +53,8 @@ object SobiDailyTest {
      */
     private const val UNLOCK_PART = 1
     private const val UNLOCK_INDEX = 6
+    private const val TEN_ADD_LESSON = "p1_i17_10_luk_toplama_kurallar"
+    private const val KEY_TEN_ADD = "reached_ten_add_"
     /** functions/sobi/wallet.js EXTRA_TEST_KEYS ile aynı (yalnızca düğme metni; bedeli sunucu belirler). */
     const val EXTRA_TEST_KEYS = 3
 
@@ -131,6 +133,28 @@ object SobiDailyTest {
         GlobalLessonData.loadLessonItemsForPart(context, UNLOCK_PART) { items ->
             finish(items.getOrNull(UNLOCK_INDEX)?.stepIsFinish == true)
         }
+    }
+
+    /**
+     * Çocuk 10'luk toplamaya geldi mi: Part 1'deki "10'luk Toplama - Kurallar" dersinin eğitimi izlenmiş ya da
+     * en az bir adımı oynanmış. Sobi sekmesindeki "10'luk toplamayı anlat" balonu buna bağlı (07.12.2026):
+     * konuya gelmemiş çocuğa Sobi o kuralı anlatmıyor, balon boşa çıkıyordu. [checkUnlocked] gibi bir kez
+     * görülünce hesap başına önbellekte.
+     */
+    fun checkReachedTenAdd(context: Context, onResult: (Boolean) -> Unit) {
+        val key = KEY_TEN_ADD + (FirebaseAuth.getInstance().currentUser?.uid ?: "guest")
+        val p = prefs(context)
+        if (p.getBoolean(key, false)) return onResult(true)
+        val finish = { items: List<LessonItem> ->
+            val reached = items.firstOrNull { it.stableId == TEN_ADD_LESSON }?.let {
+                it.tutorialIsFinish || it.stepIsFinish || it.currentStep > 1 || it.stepCompletionStatus.any { s -> s }
+            } == true
+            if (reached) p.edit().putBoolean(key, true).apply()
+            onResult(reached)
+        }
+        val current = GlobalLessonData.lessonItems
+        if (GlobalLessonData.globalPartId == UNLOCK_PART && current.isNotEmpty()) return finish(current.toList())
+        GlobalLessonData.loadLessonItemsForPart(context, UNLOCK_PART) { finish(it) }
     }
 
     /** "Senin için bir test hazırladım!" balonu günde bir kez. */

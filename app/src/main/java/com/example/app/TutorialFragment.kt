@@ -906,9 +906,11 @@ class TutorialFragment : Fragment() {
         }
         val sobiButton = incorrectPanel.findViewById<View>(R.id.incorrectSobiButton).apply {
             visibility = if (isSobiChatAvailable()) View.VISIBLE else View.GONE
-            setOnClickListener { if (!isTutorialResultButtonsCooldownActive()) openSobi() }
+            setOnClickListener { if (!isTutorialResultButtonsCooldownActive()) openSobi(AnalyticsLogger.SOBI_OPEN_TUT_WRONG) }
             com.example.app.homework.DepthPress.attach(this)
         }
+        // Yanlış başına bir gösterim: `sobi_open_tut_wrong`'un paydası (panel her yanlışta yeniden kuruluyor).
+        if (sobiButton.visibility == View.VISIBLE) AnalyticsLogger.logSobiReviewShown(AnalyticsLogger.SOBI_REVIEW_TUT)
         // Aynı adımda ikinci yanlış: Sobi kendiliğinden "Birlikte bakalım mı?" der (adım başına bir
         // kez). Panel 200 ms'de kayarak geliyor; balonun yeri panel yerine oturunca hesaplanmalı.
         val step = sobiTracker.stepIndex
@@ -916,7 +918,11 @@ class TutorialFragment : Fragment() {
             sobiWrongNudgeStep = step
             sobiButton.postDelayed({
                 if (_binding == null || incorrectPanel.visibility != View.VISIBLE || sobiTracker.stepIndex != step) return@postDelayed
-                sobiNudge()?.show(sobiButton, appString(R.string.sobi_nudge_wrong)) { openSobi() }
+                // Balon düğmenin önünde ayrı bir görünüm: dokunuşu balon alır, düğmenin olayı atılmaz.
+                val shown = sobiNudge()?.show(sobiButton, appString(R.string.sobi_nudge_wrong)) {
+                    openSobi(AnalyticsLogger.SOBI_OPEN_TUT_NUDGE)
+                } == true
+                if (shown) AnalyticsLogger.logSobiNudgeShown(AnalyticsLogger.SOBI_NUDGE_WRONG)
             }, 450L)
         }
     }
@@ -965,7 +971,10 @@ class TutorialFragment : Fragment() {
         val busy = isSobiScreenOpen() || incorrectPanel.visibility == View.VISIBLE || correctPanel.visibility == View.VISIBLE
         if (busy || button.visibility != View.VISIBLE) return
         sobiIdleNudgeShown = true
-        sobiNudge()?.show(button, appString(R.string.sobi_nudge_idle)) { openSobi() }
+        val shown = sobiNudge()?.show(button, appString(R.string.sobi_nudge_idle)) {
+            openSobi(AnalyticsLogger.SOBI_OPEN_TUT_IDLE)
+        } == true
+        if (shown) AnalyticsLogger.logSobiNudgeShown(AnalyticsLogger.SOBI_NUDGE_IDLE)
     }
 
     /**
@@ -987,8 +996,11 @@ class TutorialFragment : Fragment() {
         }, 400L)
     }
 
-    private fun openSobi() {
+    /** @param source hangi girişten ([AnalyticsLogger.SOBI_OPEN_TUT_CHIP] …): ekran açılırsa `sobi_open_<source>`. */
+    private fun openSobi(source: String) {
         if (!isSobiChatAvailable() || isSobiScreenOpen()) return
+        // Olay korumadan sonra: ekran zaten açıkken gelen ikinci dokunuş sayılmasın.
+        AnalyticsLogger.logSobiOpen(source)
         sobiNudge?.hide()
         // Yanlış cevap paneli açıksa kapat: çocuk derse dönünce adımı yeniden denesin.
         if (incorrectPanel.visibility == View.VISIBLE) dismissIncorrectResultPanel()
@@ -1043,7 +1055,7 @@ class TutorialFragment : Fragment() {
         val visible = isSobiChatAvailable() && !isSobiScreenOpen()
         val button = sobiFloatingButton ?: if (!visible) return else LayoutInflater.from(requireContext())
             .inflate(R.layout.view_sobi_chip, root, false).apply {
-                setOnClickListener { openSobi() }
+                setOnClickListener { openSobi(AnalyticsLogger.SOBI_OPEN_TUT_CHIP) }
                 com.example.app.homework.DepthPress.attach(this)
                 val d = resources.displayMetrics.density
                 root.addView(this, ConstraintLayout.LayoutParams(

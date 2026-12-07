@@ -27,6 +27,20 @@ olarak doğrulandı. İlk kazanç bu: artık `.\gradlew compileDebugKotlin` çal
 
 - Depo herkese açık: `docs/pazar` ve `docs/pazarlama` altındaki yeni iletişim listeleri bilerek commit'lenmedi.
 - GA4 özel boyut kontrolü: eksik kullanıcı boyutu yalnız `key_unlocker`; yeni Sobi olayları boyut istemiyor.
+- Push edildi, sunucu yayında (07.12).
+- Giriş yolları (09.11–06.12, testçi dahil): sekme 82 kişi, ders içi Sobi ekranı 82 kişi; ders içinin eğitim/analiz
+  ayrımı ölçülmüyor.
+- Telefona kuruldu (07.12); ders balonu kullanıcıda çalıştı. "10'luk toplamayı anlat" başlangıç balonu artık yalnız
+  10'luk toplamaya gelmiş çocukta (`SobiDailyTest.checkReachedTenAdd`).
+- **Yapıldı (07.12, commit yok):** `sobi_open_*` / `sobi_review_shown_*` / `sobi_nudge_shown_*`
+  olayları; derste 2. yanlışta "Birlikte bakalım mı?" balonu (ders başına 1); Sobi sekmesinde zorlanılan kural
+  önerisi (`SobiRuleTip.kt`, ≥10 işlem, ≥3 yanlış, <%75; ücretsiz, model yok). Derleme ve ilgili testler geçti.
+  Telefonda bakılacak: ders/körleme balonunun yeri, harita Sobi testi balonu (konum hesabı değişti), öneri kartı
+  (tablet + Arapça).
+- **Mesaj incelemesi (07.11–06.12, 48 çocuk, 161 mesaj):** %45 öneri balonu; yedek metin 7/161, çoğu t100–101
+  ilk adımlarında. Zayıf: uygulama/mağaza soruları, konu dışı sohbet, İngilizce uygulamada Türkçe yazana
+  İngilizce cevap. Öneri (karar bekliyor): t100/101 adımlarına hazır açıklama, talimata uygulama SSS'si,
+  cevap dili çocuğun yazdığı dile uysun.
 
 - **Düzeltildi:** guard'a takılan cevabın yedek metni artık uygulama dilinde (`runTurn` → `lang`).
 - **Yeni GA4 olayları** (parametresiz): `sobi_fallback_tab/_lesson` (yedek metin),

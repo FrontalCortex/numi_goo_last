@@ -887,6 +887,11 @@ class BlindingLessonFragment : Fragment() {
     /** Son yanlış cevap: controlNumber denetimden sonra sıfırlanıyor, analiz ekranı bunu kullanıyor. */
     private var lastWrongAnswer = 0
 
+    /** Bu dersteki yanlış sayısı ve "Birlikte bakalım mı?" balonu ([maybeShowReviewNudge]; ders başına bir kez). */
+    private var lessonWrongCount = 0
+    private var reviewNudgeShown = false
+    private var reviewNudge: SobiNudge? = null
+
     /**
      * Yanlış cevap panelindeki "Sobi ile analiz et": soru abaküste adım adım yeniden çözülür, Sobi
      * hatanın yerini bulur ([MistakeReviewDialog]; kullanıcı kararı 31.10.2026). Abaküsle cevaplanan
@@ -896,6 +901,8 @@ class BlindingLessonFragment : Fragment() {
      * Sandık dersinde ekran açıkken süre durur.
      */
     private fun bindReviewButton() {
+        // Her yanlışta bir kez çağrılıyor (yanlış paneli açılırken): dersin yanlış sayısı burada.
+        lessonWrongCount++
         val button = incorrectPanel.findViewById<View>(R.id.incorrectSobiAnalyze) ?: return
         @Suppress("UNCHECKED_CAST")
         val numbers = (operations.getOrNull(currentIndex) as? List<*>)?.filterIsInstance<Int>()
@@ -912,18 +919,47 @@ class BlindingLessonFragment : Fragment() {
                 handler.postDelayed(runnable, 1000)
             }
         }
-        button.setOnClickListener {
-            if (childFragmentManager.findFragmentByTag(MistakeReviewDialog.TAG) != null) return@setOnClickListener
-            if (isTimerStarted) handler.removeCallbacks(runnable)
-            // Kayıt yalnızca bu dizinin tamamı izlendiyse (her sayı bir kez işaretli).
-            val complete = lastFlashMarks.size == numbers!!.size
-            MistakeReviewDialog.newInstance(
-                numbers, answer,
-                log = if (complete) lastFlashLog else emptyList(), lessonItem.title,
-                marks = if (complete) lastFlashMarks else emptyList(),
-            )
-                .show(childFragmentManager, MistakeReviewDialog.TAG)
+        val openReview = { source: String ->
+            if (childFragmentManager.findFragmentByTag(MistakeReviewDialog.TAG) == null) {
+                AnalyticsLogger.logSobiOpen(source)
+                reviewNudge?.hide()
+                if (isTimerStarted) handler.removeCallbacks(runnable)
+                // Kayıt yalnızca bu dizinin tamamı izlendiyse (her sayı bir kez işaretli).
+                val complete = lastFlashMarks.size == numbers!!.size
+                MistakeReviewDialog.newInstance(
+                    numbers, answer,
+                    log = if (complete) lastFlashLog else emptyList(), lessonItem.title,
+                    marks = if (complete) lastFlashMarks else emptyList(),
+                )
+                    .show(childFragmentManager, MistakeReviewDialog.TAG)
+            }
         }
+        button.setOnClickListener { openReview(AnalyticsLogger.SOBI_OPEN_LESSON_BLIND) }
+        AnalyticsLogger.logSobiReviewShown(AnalyticsLogger.SOBI_REVIEW_LESSON)
+        maybeShowReviewNudge(button) { openReview(AnalyticsLogger.SOBI_OPEN_LESSON_NUDGE) }
+    }
+
+    /**
+     * Derste 2. yanlıştan itibaren, analiz düğmesi görünürken ilk kez: düğmenin yanında öğreticideki
+     * "Birlikte bakalım mı?" balonu (ders başına en çok bir kez; 07.12.2026; AbacusFragment'ta da aynı).
+     * Yalnızca düz derste: günlük soru, kupa (yarış), ustalık ve Part 9'da yanlış dersi bitiriyor ya da
+     * panelin kendi akışı var; oralarda davranış eskisi gibi. Panel 200 ms'de kayarak geliyor; balonun
+     * yeri panel yerine oturunca hesaplanmalı. "Tamam", analiz ekranı ve fragment'in yok oluşu kapatıyor.
+     */
+    private fun maybeShowReviewNudge(button: View, onTap: () -> Unit) {
+        if (lessonWrongCount < 2 || reviewNudgeShown) return
+        if (isDailyQuestionMode || isMasteryMode || isRacePanelLesson() || globalPartId == 9) return
+        val index = currentIndex
+        handler.postDelayed({
+            val root = _binding?.root as? ViewGroup ?: return@postDelayed
+            if (reviewNudgeShown || currentIndex != index || incorrectPanel.visibility != View.VISIBLE) return@postDelayed
+            if (childFragmentManager.findFragmentByTag(MistakeReviewDialog.TAG) != null) return@postDelayed
+            val nudge = reviewNudge ?: SobiNudge(root).also { reviewNudge = it }
+            if (nudge.show(button, appString(R.string.sobi_nudge_wrong), onTap)) {
+                reviewNudgeShown = true
+                AnalyticsLogger.logSobiNudgeShown(AnalyticsLogger.SOBI_NUDGE_LESSON)
+            }
+        }, 450L) // öğreticideki yanlış balonuyla aynı gecikme
     }
 
     /**
@@ -1689,6 +1725,8 @@ class BlindingLessonFragment : Fragment() {
                         }
 
                         MotionEvent.ACTION_UP -> {
+                            // "Birlikte bakalım mı?" balonu bu yanlışa ait: panel kapanırken o da kapansın.
+                            reviewNudge?.hide()
                             if (globalPartId == 9) {
                                 com.example.app.homework.DepthPress.up(v)
                                 binding.root.findViewById<View>(R.id.overlay).visibility = View.GONE
@@ -2435,6 +2473,9 @@ class BlindingLessonFragment : Fragment() {
         releaseLaunchTouchBlocker()
         abacusSettings?.detach()
         abacusSettings = null
+        // Balonun kendi kapanma zamanlayıcısı var; görünüm giderken bırakılmalı.
+        reviewNudge?.hide()
+        reviewNudge = null
         super.onDestroyView()
         stopSequencePlayback()
         // Bu fragment'in kendi handler'ına planlanmış tüm gecikmeli işleri iptal et;
