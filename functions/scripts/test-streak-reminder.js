@@ -12,9 +12,12 @@ const {
   localDayId,
   normalizeReminderHour,
   reminderHourUtc,
-  streakReminderDecision,
+  pickVariant,
+  TEXT_VARIANT_COUNT,
+  streakReminderDecision: rawFirstDecision,
   streakReminderText,
-  secondChanceDecision,
+  secondChanceText,
+  secondChanceDecision: rawSecondDecision,
 } = require('../streakReminder');
 
 let pass = 0;
@@ -32,7 +35,9 @@ for (const [name, offset, expected] of [
   ['UTC', 0, 19],
   ['Kaliforniya -7', -420, 2],
   ['Japonya +9', 540, 10],
-  ['Hindistan +5:30', 330, 13],
+  ['Hindistan +5:30 (yarım saat → bir sonraki saat)', 330, 14],
+  ['Nepal +5:45', 345, 14],
+  ['Newfoundland -3:30', -210, 23],
   ['Yeni Zelanda +13', 780, 6],
 ]) {
   check(name, reminderHourUtc(offset), expected);
@@ -44,7 +49,9 @@ for (const [name, offset, localHour, expected] of [
   ['Türkiye, 20:00', 180, 20, 17],
   ['Türkiye, 01:00 (gün geri sarıyor)', 180, 1, 22],
   ['UTC, 18:00', 0, 18, 18],
-  ['Hindistan +5:30, 16:00', 330, 16, 10],
+  ['Hindistan +5:30, 16:00', 330, 16, 11],
+  ['Hindistan +5:30, 20:00 (ikinci şans)', 330, 20, 15],
+  ['Hindistan +5:30, 00:00 (gün geri sarıyor)', 330, 0, 19],
 ]) {
   check(name, reminderHourUtc(offset, localHour), expected);
 }
@@ -70,6 +77,20 @@ console.log('\n=== KİME GÖNDERİLİR ===');
 const OFFSET = 180; // Türkiye
 const NOW = Date.parse('2026-09-23T16:00:00Z'); // yerel 19:00
 const TODAY = localDayId(NOW, OFFSET);
+
+// Varyant seçimi uid'ye ve güne bağlı; eski testler ilk varyantı (v1, eski metin) bekliyor.
+// Birinci (salt 0) ve ikinci (salt 2) hatırlatma için v1 veren uid sabitleniyor.
+const pinUid = (salt) => {
+  for (let i = 0; i < 1000; i++) {
+    const uid = 'u' + i;
+    if (pickVariant(uid, TODAY, salt) === 0) return uid;
+  }
+  throw new Error('uid bulunamadı');
+};
+const PINNED_FIRST = pinUid(0);
+const PINNED_SECOND = pinUid(2);
+const streakReminderDecision = (state, now) => rawFirstDecision({ uid: PINNED_FIRST, ...state }, now);
+const secondChanceDecision = (state, now) => rawSecondDecision({ uid: PINNED_SECOND, ...state }, now);
 const daysAgo = (n) => NOW - n * 86400000;
 
 const CASES = [
@@ -208,6 +229,92 @@ check('Endonezce ikinci şans birinciden farklı', second.textId.title === strea
 check('Arapça ikinci şans', second.textAr.title, 'قد تنقطع سلسلتك من 5 أيام اليوم');
 check('Arapça ikinci şans dakikası', second.textAr.body.includes('5 دقائق'), true);
 check('Arapça ikinci şans birinciden farklı', second.textAr.title === streakReminderText(5, 5, 0, 'ar').title, false);
+
+console.log('\n=== YARIM SAAT OFFSET: ASLA ERKEN GİTMESİN ===');
+{
+  // Her offset (15 dk adımla) ve her yerel saat için: tarama UTC saat başında çalışıyor;
+  // kullanıcının o andaki yerel saati seçilen saatten önce olmamalı, en fazla 59 dk sonra olmalı.
+  let early = 0;
+  let late = 0;
+  for (let offset = -12 * 60; offset <= 14 * 60; offset += 15) {
+    for (let localHour = 0; localHour <= 23; localHour++) {
+      const hourUtc = reminderHourUtc(offset, localHour);
+      const localMin = (((hourUtc * 60 + offset) % 1440) + 1440) % 1440;
+      const diff = (localMin - localHour * 60 + 1440) % 1440; // 0..1439, seçilen andan sonraki dakika
+      if (diff >= 60) late++; // erken giderse diff ~1380+ çıkar, geç giderse 60..
+    }
+  }
+  check('hiçbir offset/saat seçilen saatten önce ya da 59 dk fazla geç gitmiyor', late, 0);
+}
+
+console.log('\n=== METİN VARYANTLARI ===');
+{
+  const langs = ['tr', 'en', 'id', 'ar'];
+  for (const lang of langs) {
+    const set = new Set();
+    for (let v = 0; v < TEXT_VARIANT_COUNT; v++) {
+      const t = streakReminderText(7, 5, 0, lang, v);
+      set.add(t.title + '|' + t.body);
+      check(`${lang} v${v + 1}: etiket`, t.variant, 'v' + (v + 1));
+      check(`${lang} v${v + 1}: dolu`, Boolean(t.title && t.body) && !t.body.includes('null'), true);
+    }
+    check(`${lang}: 5 farklı seri varyantı`, set.size, 5);
+    for (const [name, cur, fr] of [['dondurmalı', 7, 1], ['serisiz', 0, 0]]) {
+      const s2 = new Set();
+      for (let v = 0; v < TEXT_VARIANT_COUNT; v++) {
+        const t = streakReminderText(cur, 5, fr, lang, v);
+        check(`${lang} ${name} v${v + 1}: gövde dolu`, Boolean(t.body) && !t.body.includes('null'), true);
+        s2.add(t.title + '|' + t.body);
+      }
+      check(`${lang} ${name}: en az 3 farklı metin`, s2.size >= 3, true);
+    }
+    const sset = new Set();
+    for (let v = 0; v < TEXT_VARIANT_COUNT; v++) {
+      const t = secondChanceText(7, 5, lang, v);
+      check(`${lang} ikinci şans v${v + 1}: etiket ve dolu`, t.variant === 'v' + (v + 1) && Boolean(t.title && t.body) && !t.body.includes('null'), true);
+      sset.add(t.title + '|' + t.body);
+      let clash = false;
+      for (let f = 0; f < TEXT_VARIANT_COUNT; f++) if (streakReminderText(7, 5, 0, lang, f).title === t.title) clash = true;
+      check(`${lang} ikinci şans v${v + 1} başlığı birinci hatırlatmayla çakışmıyor`, clash, false);
+    }
+    check(`${lang}: 5 farklı ikinci şans varyantı`, sset.size, 5);
+  }
+  // Seri sayısı ve dakika metinde geçiyor (tr, ilk 5 varyant).
+  for (let v = 0; v < TEXT_VARIANT_COUNT; v++) {
+    const t = streakReminderText(7, 5, 0, 'tr', v);
+    check(`tr v${v + 1}: seri ve dakika geçiyor`, /[78]/.test(t.title + t.body) && /5/.test(t.title + t.body), true);
+  }
+
+  // Art arda günlerde aynı varyant gelmemeli.
+  let repeats = 0;
+  for (const uid of ['a', 'abc', 'çocuk-1', 'Zk3fJq9PlmN0', 'x'.repeat(28)]) {
+    let prev = null;
+    for (let d = 0; d < 60; d++) {
+      const day = localDayId(Date.parse('2026-10-01T12:00:00Z') + d * 86400000, 0);
+      for (const salt of [0, 2]) {
+        const v = pickVariant(uid, day, salt);
+        if (salt === 0) { if (v === prev) repeats++; prev = v; }
+      }
+    }
+  }
+  check('art arda iki gün aynı varyant gelmiyor', repeats, 0);
+
+  const seen = new Set();
+  for (let i = 0; i < 200; i++) seen.add(pickVariant('user' + i, TODAY, 0));
+  check('kullanıcılar 5 varyanta da dağılıyor', seen.size, TEXT_VARIANT_COUNT);
+
+  const d1 = rawFirstDecision(
+    { uid: 'abc', utcOffsetMinutes: OFFSET, lastDay: '2026-09-22', current: 5, goalMinutes: 5, lastSeenMs: daysAgo(1) },
+    NOW
+  );
+  check('birinci hatırlatma kararı varyant etiketi taşıyor', /^v[1-5]$/.test(d1.variant), true);
+  check('dört dilde aynı varyant', d1.text.variant === d1.textEn.variant && d1.textEn.variant === d1.textId.variant && d1.textId.variant === d1.textAr.variant, true);
+  const d2 = rawSecondDecision(
+    { uid: 'abc', utcOffsetMinutes: OFFSET, lastDay: '2026-09-22', reminderSentDay: TODAY, current: 5, goalMinutes: 5, freezes: 0, lastSeenMs: daysAgo(1) },
+    NOW
+  );
+  check('ikinci şans kararı varyant etiketi taşıyor', /^v[1-5]$/.test(d2.variant), true);
+}
 
 console.log(`\n${pass} geçti, ${fail} kaldı`);
 process.exit(fail > 0 ? 1 : 0);

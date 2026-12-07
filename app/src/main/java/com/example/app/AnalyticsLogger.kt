@@ -462,6 +462,10 @@ object AnalyticsLogger {
     const val STREAK_SOURCE_SETTINGS = "settings"
     /** Seri kırıldıktan sonra ders dönüşünde yeni bir tur başlatıldı. */
     const val STREAK_SOURCE_NEW_RUN = "new_run"
+    /** 2. gün seri kutlamasından sonra sorulan bağlamlı bildirim izni sorusu. */
+    const val STREAK_SOURCE_DAY2 = "streak_day2"
+    /** Ana ekranın yedek (bağlamsız) bildirim izni istemi; onboarding'de sorulmamış hesaplarda. */
+    const val STREAK_SOURCE_FALLBACK = "fallback"
 
     // ── Reklamlar ──────────────────────────────────────────────────────────
     /** Ders/sandık arası geçiş reklamı; ardından bazen Pro paneli açılıyor. */
@@ -1817,9 +1821,11 @@ object AnalyticsLogger {
      * @param topic Bildirimin konu etiketi (örn. `streak_reminder`, `season_ending`).
      *   Serbest metin değil, sabit bir etiket kümesi; kişisel veri taşımıyor.
      */
-    fun notificationOpened(topic: String) = safe { fa ->
+    fun notificationOpened(topic: String, variant: String? = null) = safe { fa ->
         fa.logEvent(EV_NOTIFICATION_OPENED) {
             param(P_NOTIFY_TOPIC, sanitize(topic))
+            // Seri hatırlatması metin varyantı (v1..v5); yeni parametre adı açılmadı (kota dolu).
+            if (!variant.isNullOrBlank()) param(P_SOURCE, sanitize(variant))
         }
     }
 
@@ -1841,9 +1847,14 @@ object AnalyticsLogger {
      * @param topic Sunucunun verdiği konu etiketi; [notificationOpened] ile aynı küme,
      *   böylece iki olay aynı boyutta eşleşiyor.
      */
-    fun notificationShown(topic: String) = safe { fa ->
+    fun notificationShown(topic: String, variant: String? = null, outcome: String? = null) = safe { fa ->
         fa.logEvent(EV_NOTIFICATION_SHOWN) {
             param(P_NOTIFY_TOPIC, sanitize(topic))
+            // Seri hatırlatması metin varyantı (v1..v5): hangi metin daha çok açılıyor.
+            if (!variant.isNullOrBlank()) param(P_SOURCE, sanitize(variant))
+            // "blocked": bildirimler sistem ayarından kapalı, bildirim aslında GÖRÜNMEDİ.
+            // Gösterim sayısını şişirmesin diye ayrı etiketleniyor (raporda süzülür).
+            if (!outcome.isNullOrBlank()) param(P_OUTCOME, sanitize(outcome))
         }
     }
 
@@ -2009,6 +2020,8 @@ object AnalyticsLogger {
     /** [logStreakReminderSet]'in seçim ve izin değerleri. */
     const val REMINDER_CHOICE_YES = "yes"
     const val REMINDER_CHOICE_LATER = "later"
+    /** Kullanıcı hatırlatma seçmedi; yalnızca sistem izin penceresinin sonucu ölçülüyor (yedek istem). */
+    const val REMINDER_CHOICE_SYSTEM = "system"
     const val NOTIF_PERMISSION_GRANTED = "granted"
     const val NOTIF_PERMISSION_DENIED = "denied"
     /** Android 13 öncesi ya da izin zaten var: sorulmadı. */
@@ -2050,8 +2063,18 @@ object AnalyticsLogger {
      *
      * @param streakDays Yeni seri değeri. 1 = bugün başladı.
      */
-    fun logStreakDayDone(streakDays: Int, goalMinutes: Int) = safe { fa ->
+    fun logStreakDayDone(
+        streakDays: Int,
+        goalMinutes: Int,
+        trigger: String = StreakReminderTracker.TRIGGER_NONE,
+        outcome: String = StreakReminderTracker.OUTCOME_SELF,
+    ) = safe { fa ->
         fa.logEvent(EV_STREAK_DAY_DONE) {
+            // Hatırlatmanın gerçek etkisi: o gün hangi hatırlatma gösterildi ve çocuk ona
+            // dokunarak mı geldi, kendi mi (bkz. StreakReminderTracker). Hatırlatma
+            // saatinden önce tamamlanan gün "none"dır.
+            param(P_TRIGGER, sanitize(trigger))
+            param(P_OUTCOME, sanitize(outcome))
             param(P_STREAK_DAYS, streakDays.toLong())
             param(P_GOAL_MINUTES, goalMinutes.toLong())
             // Aynı değer metin olarak: boyut olunca seri uzunluğunun DAĞILIMI okunabilsin.

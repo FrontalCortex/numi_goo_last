@@ -1026,7 +1026,8 @@ object StreakRepository {
                 "Repo.refresh",
                 "GUN_TUTTURULDU current=$current lastDay=$lastDay (yazildi)",
             )
-            AnalyticsLogger.logStreakDayDone(current, goal)
+            val (reminderTrigger, reminderOutcome) = StreakReminderTracker.todayAttribution(context)
+            AnalyticsLogger.logStreakDayDone(current, goal, reminderTrigger, reminderOutcome)
             queueCelebration(context, current, today)
             logChallengeDoneOnce(context, current, challenge)
             // Ödüller sunucudaki sayaca bakıyor; gün oraya da bildirilmeli. Kuyruğa

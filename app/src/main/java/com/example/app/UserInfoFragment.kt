@@ -74,6 +74,8 @@ class UserInfoFragment : Fragment() {
     private val notificationPermission = registerForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
     ) { granted ->
+        // Kalıcı red takibi: 2. gün sorusu bu sayıya bakıyor (bkz. MainActivity).
+        context?.applicationContext?.let { MainActivity.recordNotificationPermissionResult(it, granted) }
         logReminder(
             AnalyticsLogger.REMINDER_CHOICE_YES,
             if (granted) AnalyticsLogger.NOTIF_PERMISSION_GRANTED else AnalyticsLogger.NOTIF_PERMISSION_DENIED,

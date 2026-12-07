@@ -901,4 +901,12 @@
     <string name="ui_ilk_dondurman_ucretsiz">İlk dondurman ücretsiz</string>
     <string name="ui_ucretsiz_al">Ücretsiz al</string>
     <string name="ui_x_onerilen">%1$s (önerilen)</string>
+    <!-- Sohbet bildirimi: biriken mesaj sayısı (MyFirebaseMessagingService) -->
+    <plurals name="notification_new_messages">
+        <item quantity="one">%d yeni mesaj</item>
+        <item quantity="other">%d yeni mesaj</item>
+    </plurals>
+    <!-- 2. gün seri kutlamasından sonra bildirim izni sorusu (MainActivity) -->
+    <string name="streak_day2_notif_title">Sobi yarın da hatırlatsın mı?</string>
+    <string name="streak_day2_notif_message">Bildirimleri açarsan serini yarın da unutmazsın.</string>
 </resources>

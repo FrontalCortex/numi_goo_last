@@ -276,6 +276,9 @@ class MainActivity : AppCompatActivity() {
          */
         const val EXTRA_NOTIFICATION_TOPIC = "notification_topic"
 
+        /** Seri hatırlatmasının metin varyantı (v1..v5); notification_opened'a `source` olarak gider. */
+        const val EXTRA_NOTIFICATION_VARIANT = "notification_variant"
+
         /** Havuz bildiriminden gelindi: öğretmene doğrudan Havuz sekmesi açılır. */
         const val EXTRA_OPEN_TEACHER_POOL = "open_teacher_pool"
 
@@ -316,6 +319,10 @@ class MainActivity : AppCompatActivity() {
         /** users/{uid}: kullanıcının gördüğü son davet ödülü bildiriminin atMs değeri. */
         private const val FIELD_REFERRAL_SEEN = "referralRewardSeenAtMs"
         private const val KEY_NOTIF_PERMISSION_PROMPTED = "notif_permission_prompted"
+        /** Sistem izin penceresinin kaç kez reddedildiği (2 = kalıcı red). */
+        private const val KEY_NOTIF_PERMISSION_DENIALS = "notif_permission_denials"
+        /** 2. gün bildirim izni sorusu bir kez gösterildi; bir daha gösterilmez. */
+        private const val KEY_DAY2_NOTIF_ASK_SHOWN = "day2_notif_ask_shown"
 
         /**
          * Bildirim izni kayıttaki hatırlatma sorusunda bağlamıyla soruldu (ya da çocuk "Şimdi
@@ -325,6 +332,20 @@ class MainActivity : AppCompatActivity() {
             context.getSharedPreferences(PREFS_APP, MODE_PRIVATE).edit()
                 .putBoolean(KEY_NOTIF_PERMISSION_PROMPTED, true)
                 .apply()
+        }
+
+        /**
+         * Sistem bildirim izni penceresinin sonucunu kaydeder (reddedilen sayısı).
+         *
+         * Android 13+'da pencere iki kez reddedilince bir daha gösterilmiyor ve sonuç hemen
+         * "reddedildi" dönüyor; bunu doğrudan sorgulayamadığımız için sayıyoruz. 2. gün
+         * sorusu bu sayıya bakıp kalıcı reddedilmiş hesaba hiç sormuyor.
+         */
+        fun recordNotificationPermissionResult(context: android.content.Context, granted: Boolean) {
+            val prefs = context.getSharedPreferences(PREFS_APP, MODE_PRIVATE)
+            val editor = prefs.edit().putBoolean(KEY_NOTIF_PERMISSION_PROMPTED, true)
+            if (!granted) editor.putInt(KEY_NOTIF_PERMISSION_DENIALS, prefs.getInt(KEY_NOTIF_PERMISSION_DENIALS, 0) + 1)
+            editor.apply()
         }
         const val PRACTICE_TOUCH_BLOCKER_TAG = "practice_touch_blocker"
         /** Durum çubuğunu boyayan şeridin etiketi; bkz. [setStatusBarTint]. */
@@ -432,11 +453,31 @@ class MainActivity : AppCompatActivity() {
 
     private val requestNotificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { _ ->
+    ) { granted ->
         notificationPermissionRequestInFlight = false
-        getSharedPreferences(PREFS_APP, MODE_PRIVATE).edit()
-            .putBoolean(KEY_NOTIF_PERMISSION_PROMPTED, true)
-            .apply()
+        recordNotificationPermissionResult(this, granted)
+        // Yedek istemin sonucu eskiden yok sayılıyordu; bağlamsız sormanın ne kadar işe
+        // yaradığını görmek için aynı olayla (source=fallback) ölçülüyor.
+        AnalyticsLogger.logStreakReminderSet(
+            StreakRepository.reminderHour(this),
+            AnalyticsLogger.STREAK_SOURCE_FALLBACK,
+            AnalyticsLogger.REMINDER_CHOICE_SYSTEM,
+            if (granted) AnalyticsLogger.NOTIF_PERMISSION_GRANTED else AnalyticsLogger.NOTIF_PERMISSION_DENIED,
+        )
+    }
+
+    /** 2. gün sorusunda "Evet" denince açılan sistem izin penceresinin sonucu. */
+    private val day2NotificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        recordNotificationPermissionResult(this, granted)
+        AnalyticsLogger.logStreakReminderSet(
+            StreakRepository.reminderHour(this),
+            AnalyticsLogger.STREAK_SOURCE_DAY2,
+            AnalyticsLogger.REMINDER_CHOICE_YES,
+            if (granted) AnalyticsLogger.NOTIF_PERMISSION_GRANTED else AnalyticsLogger.NOTIF_PERMISSION_DENIED,
+        )
+        if (granted) MyFirebaseMessagingService.saveCurrentTokenToFirestore()
     }
 
     private val recordAudioPermissionLauncher = registerForActivityResult(
@@ -806,6 +847,7 @@ class MainActivity : AppCompatActivity() {
         binding.fragmentContainerID.post {
             Log.d("MainActivity", "post -> handleOpenQuestionIdFromIntent() called")
             handleOpenQuestionIdFromIntent()
+            handleDebugIntent()
         }
         // Sistem çubuğu renklerini message_topbar ile eşitle
         window.statusBarColor = ContextCompat.getColor(this, R.color.background_color)
@@ -4157,6 +4199,7 @@ class MainActivity : AppCompatActivity() {
         setIntent(intent)
         Log.d("MainActivity", "onNewIntent extras = ${intent.extras}")
         handleOpenQuestionIdFromIntent()
+        handleDebugIntent()
     }
 
     /**
@@ -4176,7 +4219,11 @@ class MainActivity : AppCompatActivity() {
         if (topic.isEmpty()) return
         intent?.removeExtra(EXTRA_NOTIFICATION_TOPIC)
 
-        AnalyticsLogger.notificationOpened(topic)
+        val variant = intent?.extras?.getString(EXTRA_NOTIFICATION_VARIANT)
+        intent?.removeExtra(EXTRA_NOTIFICATION_VARIANT)
+        AnalyticsLogger.notificationOpened(topic, variant)
+        // Seri hatırlatmasına dokunuldu: o günün hedefi tamamlanınca "tapped" sayılacak.
+        StreakReminderTracker.recordTapped(this, topic)
         FirebaseFunctions.getInstance().getHttpsCallable("recordNotificationOpen")
             .call(mapOf("topic" to topic))
             .addOnFailureListener { e ->
@@ -5857,6 +5904,91 @@ class MainActivity : AppCompatActivity() {
 
         view.removeCallbacks(streakCelebrationHideRunnable)
         view.postDelayed(streakCelebrationHideRunnable, STREAK_CELEBRATION_MS)
+
+        // 2. gün: çocuk serinin değerini az önce gördü, "yarın da hatırlat" sormak için en
+        // bağlamlı an. Şerit kapandıktan sonra soruluyor ki üst üste binmesin.
+        if (streak == 2) {
+            view.postDelayed({ maybeAskDay2NotificationPermission() }, STREAK_CELEBRATION_MS + 500L)
+        }
+    }
+
+    /**
+     * 2. gün seri kutlamasının ardından BİR KEZ "Sobi yarın da hatırlatsın mı?" sorusu.
+     *
+     * Kimlere: bildirim izni olmayan (onboarding'de "Şimdi değil" diyen ya da reddeden)
+     * Android 13+ kullanıcılarına. Sistem penceresi kalıcı reddedildiyse ya da soru daha
+     * önce gösterildiyse sorulmaz; ekran o an uygun değilse (ders vb.) sessizce atlanır ve
+     * hak harcanmaz.
+     */
+    private fun maybeAskDay2NotificationPermission() {
+        if (isFinishing || isDestroyed || !::binding.isInitialized) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED) return
+        val prefs = getSharedPreferences(PREFS_APP, MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_DAY2_NOTIF_ASK_SHOWN, false)) return
+        if (prefs.getInt(KEY_NOTIF_PERMISSION_DENIALS, 0) >= 2) return
+        if (auth.currentUser == null || notificationPermissionRequestInFlight) return
+        if (streakCelebrationShowing || streakCelebrationBlockReason() != null) return
+
+        prefs.edit().putBoolean(KEY_DAY2_NOTIF_ASK_SHOWN, true).apply()
+        showDay2NotificationPanel(debugPreview = false)
+    }
+
+    /**
+     * "Sobi yarın da hatırlatsın mı?" paneli: seri ekranı pencereleriyle aynı koyu zemin,
+     * çalar saatli Sobi, mavi "Evet, hatırlat" düğmesi ve bağlantı görünümlü "Şimdi değil".
+     *
+     * Dışarı dokunmak / geri tuşu eskiden olduğu gibi ölçüm göndermiyor (yalnızca "Şimdi değil"
+     * düğmesi "later" yazıyor). [debugPreview]: yalnızca debug önizlemesi; ölçüm ve izin
+     * isteği yok.
+     */
+    private fun showDay2NotificationPanel(debugPreview: Boolean) {
+        val view = layoutInflater.inflate(R.layout.dialog_day2_notif, null)
+        val dialog = androidx.appcompat.app.AlertDialog.Builder(this).setView(view).create()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.setCancelable(true)
+
+        view.findViewById<TextView>(R.id.day2NotifTitle).text = appString(R.string.streak_day2_notif_title)
+        view.findViewById<TextView>(R.id.day2NotifMessage).text = appString(R.string.streak_day2_notif_message)
+        view.findViewById<BunnyMascotView>(R.id.day2NotifMascot).play(BunnyMascotView.Emote.ALARM)
+        view.findViewById<com.google.android.material.button.MaterialButton>(R.id.day2NotifYes).apply {
+            text = appString(R.string.ui_evet_hatirlat)
+            setOnClickListener {
+                dialog.dismiss()
+                if (!debugPreview) {
+                    day2NotificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+        }
+        view.findViewById<TextView>(R.id.day2NotifLater).apply {
+            text = appString(R.string.fragment_user_info_btn_later)
+            setOnClickListener {
+                dialog.dismiss()
+                if (!debugPreview) {
+                    AnalyticsLogger.logStreakReminderSet(
+                        StreakRepository.reminderHour(this@MainActivity),
+                        AnalyticsLogger.STREAK_SOURCE_DAY2,
+                        AnalyticsLogger.REMINDER_CHOICE_LATER,
+                        AnalyticsLogger.NOTIF_PERMISSION_NOT_ASKED,
+                    )
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    /**
+     * Yalnızca debug: `adb shell am start -n com.numigo.app/com.example.app.MainActivity
+     * -f 0x20000000 --ez debug_show_day2_notif_panel true` ile paneli koşulları atlayıp
+     * ölçüm göndermeden açar. BuildConfig.DEBUG derleme sabiti olduğundan release'te çalışmaz
+     * (MainActivity'nin dışa açılması da yalnızca src/debug manifestinde).
+     */
+    private fun handleDebugIntent() {
+        if (!BuildConfig.DEBUG) return
+        if (intent?.getBooleanExtra("debug_show_day2_notif_panel", false) != true) return
+        intent.removeExtra("debug_show_day2_notif_panel")
+        showDay2NotificationPanel(debugPreview = true)
     }
 
     private fun hideStreakCelebration() {

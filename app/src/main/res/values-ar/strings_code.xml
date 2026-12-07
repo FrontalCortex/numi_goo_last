@@ -953,4 +953,16 @@
     <string name="ui_ilk_dondurman_ucretsiz">أول تجميد لك مجاني</string>
     <string name="ui_ucretsiz_al">احصل عليه مجانًا</string>
     <string name="ui_x_onerilen">%1$s (مُوصى به)</string>
+    <!-- Sohbet bildirimi: biriken mesaj sayısı (MyFirebaseMessagingService) -->
+    <plurals name="notification_new_messages">
+        <item quantity="zero">%d رسالة جديدة</item>
+        <item quantity="one">رسالة جديدة</item>
+        <item quantity="two">رسالتان جديدتان</item>
+        <item quantity="few">%d رسائل جديدة</item>
+        <item quantity="many">%d رسالة جديدة</item>
+        <item quantity="other">%d رسالة جديدة</item>
+    </plurals>
+    <!-- 2. gün seri kutlamasından sonra bildirim izni sorusu (MainActivity) -->
+    <string name="streak_day2_notif_title">هل تريد أن يذكّرك Sobi غدًا أيضًا؟</string>
+    <string name="streak_day2_notif_message">فعّل الإشعارات حتى لا تنسى سلسلتك غدًا.</string>
 </resources>

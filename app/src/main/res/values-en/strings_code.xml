@@ -821,4 +821,12 @@
     <string name="ui_ilk_dondurman_ucretsiz">Your first freeze is free</string>
     <string name="ui_ucretsiz_al">Get it free</string>
     <string name="ui_x_onerilen">%1$s (recommended)</string>
+    <!-- Sohbet bildirimi: biriken mesaj sayısı (MyFirebaseMessagingService) -->
+    <plurals name="notification_new_messages">
+        <item quantity="one">%d new message</item>
+        <item quantity="other">%d new messages</item>
+    </plurals>
+    <!-- 2. gün seri kutlamasından sonra bildirim izni sorusu (MainActivity) -->
+    <string name="streak_day2_notif_title">Should Sobi remind you tomorrow too?</string>
+    <string name="streak_day2_notif_message">Turn on notifications so you don\'t forget your streak tomorrow.</string>
 </resources>

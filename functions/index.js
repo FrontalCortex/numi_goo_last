@@ -17,6 +17,8 @@ const {
   SECOND_CHANCE_LOCAL_HOUR,
   normalizeReminderHour,
   reminderHourUtc,
+  liveStreak,
+  localDayId,
   streakReminderDecision,
   secondChanceDecision,
 } = require('./streakReminder');
@@ -2998,27 +3000,40 @@ exports.reconcileUnansweredQuestions = functions
     return null;
   });
 
-// ─── BEKLEYEN KUPA YOLU SANDIĞI ─────────────────────────────────────────────
+// ─── BEKLEYEN ÖDÜL (SANDIK) BİLDİRİMİ ───────────────────────────────────────
 //
 // NEDEN
-//   Kupa puanı bir eşiği geçtiğinde sandık hak ediliyor ama AÇILMASI kullanıcının elinde
-//   (`claimCupPathChest`). Eşiği geçip sandığını hiç açmamış kullanıcının elinde duran bir
-//   ödül var ve bunu bilmiyor. Toplanmamış ödül hatırlatması, kataloğun en zararsız bildirim
-//   türü: yeni bir iş istemiyor, zaten kazanılmış bir şeyi hatırlatıyor.
+//   Kazanılıp AÇILMAMIŞ ödül, kataloğun en zararsız bildirim türü: yeni bir iş istemiyor,
+//   zaten hak edilmiş bir şeyi hatırlatıyor. Sunucunun görebildiği bekleyen ödüller iki tane:
+//     • Kupa yolu sandığı: kupa puanı eşiği geçti ama `claimCupPathChest` çağrılmadı.
+//     • Seri ödülü: serisi kilometre taşına (2, 3, 7, 14, 30, 60 …) ulaştı ama
+//       `claimStreakReward` çağrılmadı; ayrıca tutulmuş ama alınmamış meydan okuma ödülü.
+//   (Görev/mission ödülleri ve envanterdeki sandıklar yalnızca cihazda, SharedPreferences'ta
+//   tutuluyor; sunucu bilmediği için bildirilemiyor.)
 //
-// NEDEN GÜNDE BİR, SAATTE BİR DEĞİL
-//   Bu tarama kullanıcı başına İKİ alt koleksiyon okuması gerektiriyor (kupa puanı +
-//   sandık defteri). Saatlik çalışsa aynı okumalar günde 24 kez yapılırdı; bildirimin
-//   değeri bu maliyeti karşılamıyor. Günde bir kez, UTC 14:00'te çalışıyor.
+// NASIL SEÇİLİYOR (SAATLİK, YEREL 17:00)
+//   Önceki sürüm günde bir kez UTC 14:00'te çalışıyordu; Endonezya'da bu yerel 21:00 yani
+//   sessiz saat ve bildirim düşüyordu. Şimdi saatte bir çalışıp yalnızca YEREL SAATİ 17 olanları
+//   işliyor. Kullanıcıları indeksli tek bir eşitlikle bulmak için yeni alan eklemek yerine
+//   mevcut `secondReminderHourUtc` (= yerel 20:00'ın UTC saati, hep indeksli) kullanılıyor:
+//   yerel 17:00, yerel 20:00'ın tam 3 saat öncesi, yani tarama saati + 3. Yarım saatlik
+//   offset'lerde ikisi de aynı yönde yukarı yuvarlandığı için fark yine 3 saat.
 //
-//   Yerel saat filtresi YOK ve gerekmiyor: tür `reward`, yani sessiz saate denk gelen
-//   kullanıcıda bildirim kendiliğinden düşüyor (bkz. notifications.js → quiet: 'drop').
+//   Sorgu seri dokümanlarına gidiyor ve seri ödüllerinin tüm girdisi (current, claimed, …)
+//   orada; kupa yolu için ek iki okuma gerekiyor. Okuma maliyeti: bir kullanıcı günde bir
+//   kez taranır; bir haftadır uygulamayı açmamışlar (lastSeenAt) kupa okumasından önce elenir.
 
-/** Tek taramada en fazla kaç kullanıcı. */
-const CHEST_NOTICE_SCAN_LIMIT = 2000;
+/** Tek taramada (saatte) en fazla kaç kullanıcı. */
+const CHEST_NOTICE_SCAN_LIMIT = 1000;
 
 /** Aynı anda kaç kullanıcı incelensin. */
 const CHEST_NOTICE_CONCURRENCY = 20;
+
+/** Bildirimin gideceği yerel saat. 21:00 sessiz saatinin 4 saat öncesi, akşam yemeğinden önce. */
+const CHEST_NOTICE_LOCAL_HOUR = 17;
+
+/** Bir haftadır uygulamayı açmayan kullanıcıya gönderilmez (seri hatırlatmasıyla aynı sınır). */
+const CHEST_NOTICE_MAX_IDLE_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
  * Kupa puanları ve sandık defterine bakıp açılmamış sandık sayısını bulur.
@@ -3072,11 +3087,85 @@ function chestNoticeText(count, lang = 'tr') {
   };
 }
 
-/** Tarama gövdesi; zamanlayıcıyı beklemeden test edilebilsin diye ayrı. */
-async function runPendingChestNotices() {
-  // Kupa puanı olan kullanıcılar: puanı hiç olmayanda açılacak sandık da olamaz.
+/**
+ * Alınmayı bekleyen seri ödülü sayısı (kilometre taşları + meydan okuma). Saf.
+ *
+ * Kurallar `claimStreakReward` ile aynı: taş, serisi ona ulaşmış ve `claimed` içinde yoksa
+ * alınabilir; 2. gün boncuklu sandığı haftada bir açıldığı için bekleme sürerken sayılmaz
+ * (istemci de o satırı göstermiyor). Meydan okuma: seçilmiş, tamamlanmış, alınmamış.
+ *
+ * @param liveCurrent Bugünkü GERÇEK seri (kırılmış seride 0; bkz. liveStreak).
+ */
+function pendingStreakRewardCount(liveCurrent, claimed, challengeDays, challengeClaimed, beadChestAtMs, nowMs) {
+  const current = Math.max(0, Math.trunc(Number(liveCurrent) || 0));
+  if (current <= 0) return 0;
+  const claimedSet = new Set(Array.isArray(claimed) ? claimed : []);
+  const milestones = Object.keys(STREAK_FIXED_REWARDS).map(Number);
+  for (let m = 30; m <= Math.min(current, STREAK_MAX_MILESTONE); m += 30) milestones.push(m);
+  let pending = 0;
+  for (const m of new Set(milestones)) {
+    if (m > current || claimedSet.has(m)) continue;
+    if (m === STREAK_BEAD_CHEST_MILESTONE && !streakBeadChestReady(beadChestAtMs, nowMs)) continue;
+    pending++;
+  }
+  const days = Math.trunc(Number(challengeDays) || 0);
+  if (STREAK_CHALLENGE_REWARDS[days] && current >= days && !(Number(challengeClaimed) > 0)) pending++;
+  return pending;
+}
+
+/**
+ * Bekleyen ödül bildiriminin metni. Yalnızca kupa sandığı varsa eski sandık metni; yalnızca
+ * seri ödülü ya da ikisi birden varsa genel "ödül" metni.
+ */
+function rewardNoticeText(cupChests, streakRewards, lang = 'tr') {
+  if (streakRewards <= 0) return chestNoticeText(cupChests, lang);
+  const total = cupChests + streakRewards;
+  const both = cupChests > 0;
+  if (lang === 'en') {
+    return {
+      title: total === 1 ? 'A reward is waiting for you' : `${total} rewards are waiting for you`,
+      body: both
+        ? 'Your Trophy Road chest and streak reward are ready to collect.'
+        : 'You earned a streak reward but have not collected it yet.',
+    };
+  }
+  if (lang === 'id') {
+    return {
+      title: total === 1 ? 'Ada hadiah yang menunggumu' : `Ada ${total} hadiah yang menunggumu`,
+      body: both
+        ? 'Peti Jalur Piala dan hadiah streak-mu siap diambil.'
+        : 'Kamu mendapat hadiah streak, tapi belum mengambilnya.',
+    };
+  }
+  if (lang === 'ar') {
+    return {
+      title: arCount(total, {
+        one: 'هناك مكافأة تنتظرك', two: 'هناك مكافأتان تنتظرانك', few: 'هناك %d مكافآت تنتظرك',
+        many: 'هناك %d مكافأة تنتظرك', other: 'هناك %d مكافأة تنتظرك',
+      }),
+      body: both
+        ? 'صندوق طريق الكأس ومكافأة السلسلة جاهزان للاستلام.'
+        : 'ربحت مكافأة السلسلة لكنك لم تستلمها بعد.',
+    };
+  }
+  return {
+    title: total === 1 ? 'Seni bekleyen bir ödül var' : `Seni bekleyen ${total} ödül var`,
+    body: both
+      ? 'Kupa yolu sandığın ve seri ödülün alınmayı bekliyor.'
+      : 'Seri ödülünü kazandın ama henüz almadın.',
+  };
+}
+
+/**
+ * Tarama gövdesi; zamanlayıcıyı beklemeden test edilebilsin diye ayrı.
+ *
+ * @param hourUtc Taramanın UTC saati; yerel saati [CHEST_NOTICE_LOCAL_HOUR] olanlar işlenir.
+ */
+async function runPendingChestNotices(hourUtc = new Date().getUTCHours(), nowMs = Date.now()) {
+  // secondReminderHourUtc == yerel 20:00; yerel 17:00 bunun 3 saat öncesi.
   const snap = await db
-    .collectionGroup('cupWayProgress')
+    .collectionGroup('streak')
+    .where('secondReminderHourUtc', '==', (hourUtc + 3) % 24)
     .limit(CHEST_NOTICE_SCAN_LIMIT)
     .get();
 
@@ -3090,34 +3179,72 @@ async function runPendingChestNotices() {
         const uid = doc.ref.parent.parent && doc.ref.parent.parent.id;
         if (!uid) return;
         try {
-          const ledgerSnap = await db
-            .collection('users')
-            .doc(uid)
-            .collection('cupPathRewards')
-            .doc('progress')
-            .get();
-
-          const pending = pendingChestCount(
-            doc.data() || {},
-            ledgerSnap.exists ? ledgerSnap.data() || {} : {}
-          );
-          if (pending <= 0) {
+          const d = doc.data() || {};
+          const offset = Number(d.utcOffsetMinutes);
+          // Yerel saat 17 değilse (yarım saat sapması vb.) ya da offset yoksa işlem yok.
+          if (!Number.isFinite(offset) || localHourOf(nowMs, offset) !== CHEST_NOTICE_LOCAL_HOUR) {
+            counts.skipped++;
+            return;
+          }
+          const today = localDayId(nowMs, offset);
+          if (d.chestNoticeSentDay === today) {
+            counts.skipped++;
+            return;
+          }
+          const lastSeen = d.lastSeenAt && typeof d.lastSeenAt.toMillis === 'function' ? d.lastSeenAt.toMillis() : 0;
+          if (lastSeen && nowMs - lastSeen > CHEST_NOTICE_MAX_IDLE_MS) {
             counts.skipped++;
             return;
           }
 
-          const text = chestNoticeText(pending);
+          // Seri ödülleri: doküman zaten elimizde, ek okuma yok.
+          const live = liveStreak(
+            {
+              current: d.current,
+              freezes: d.freezes,
+              freezeDay: typeof d.freezeDay === 'string' ? d.freezeDay : '',
+              lastDay: typeof d.lastDay === 'string' ? d.lastDay : '',
+            },
+            today
+          );
+          const streakPending = pendingStreakRewardCount(
+            live.current,
+            Array.isArray(d.claimed) ? d.claimed.map(Number) : [],
+            d.challengeDays,
+            d.challengeClaimed,
+            d.beadChestAtMs,
+            nowMs
+          );
+
+          // Kupa yolu sandığı: iki ek okuma.
+          const userRef = db.collection('users').doc(uid);
+          const [cupSnap, ledgerSnap] = await Promise.all([
+            userRef.collection('cupWayProgress').doc('progress').get(),
+            userRef.collection('cupPathRewards').doc('progress').get(),
+          ]);
+          const cupPending = pendingChestCount(
+            cupSnap.exists ? cupSnap.data() || {} : {},
+            ledgerSnap.exists ? ledgerSnap.data() || {} : {}
+          );
+          if (cupPending + streakPending <= 0) {
+            counts.skipped++;
+            return;
+          }
+
+          const text = rewardNoticeText(cupPending, streakPending);
           const result = await sendUserNotification(uid, {
             type: 'reward',
             topic: 'chest_waiting',
             title: text.title,
             body: text.body,
-            en: chestNoticeText(pending, 'en'),
-            id: chestNoticeText(pending, 'id'),
-            ar: chestNoticeText(pending, 'ar'),
+            en: rewardNoticeText(cupPending, streakPending, 'en'),
+            id: rewardNoticeText(cupPending, streakPending, 'id'),
+            ar: rewardNoticeText(cupPending, streakPending, 'ar'),
           });
-          if (result.sent) counts.sent++;
-          else counts.skipped++;
+          if (result.sent) {
+            counts.sent++;
+            await doc.ref.set({ chestNoticeSentDay: today }, { merge: true });
+          } else counts.skipped++;
         } catch (e) {
           counts.failed++;
           console.error('runPendingChestNotices: hata', { uid, error: e.message });
@@ -3126,22 +3253,23 @@ async function runPendingChestNotices() {
     );
   }
 
-  console.log('runPendingChestNotices tamamlandı', counts);
+  console.log('runPendingChestNotices tamamlandı', { hourUtc, ...counts });
   return counts;
 }
 
 exports.sendPendingChestNotices = functions
   .runWith({ timeoutSeconds: 540, memory: '256MB' })
-  .pubsub.schedule('0 14 * * *')
+  .pubsub.schedule('every 1 hours')
   .timeZone('Etc/UTC')
   .onRun(async () => {
     await runPendingChestNotices();
     return null;
   });
 
-// Testler için.
 exports._pendingChestCount = pendingChestCount;
 exports._chestNoticeText = chestNoticeText;
+exports._rewardNoticeText = rewardNoticeText;
+exports._pendingStreakRewardCount = pendingStreakRewardCount;
 exports._runPendingChestNotices = runPendingChestNotices;
 
 // ─── ENERJİ DOLDU BİLDİRİMİ ─────────────────────────────────────────────────
@@ -3243,7 +3371,6 @@ async function runEnergyFullNotices(nowMs) {
             body: decision.text.body,
             en: decision.textEn,
             id: decision.textId,
-        ar: decision.textAr,
             ar: decision.textAr,
             userData,
           });
@@ -3423,7 +3550,6 @@ async function runSeasonEndingNotices(nowMs) {
             body: decision.text.body,
             en: decision.textEn,
             id: decision.textId,
-        ar: decision.textAr,
             ar: decision.textAr,
             userData: doc.data(),
           });
@@ -6257,6 +6383,19 @@ function isDeadTokenError(error) {
 /** Öğretmene gidebilen bildirim konuları: öğrenci mesajı, havuza düşen soru, ödevi bitiren öğrenci. */
 const TEACHER_NOTIFICATION_TOPICS = new Set(['chat', 'teacher_pool', 'homework_done']);
 
+/** FCM yüksek öncelikle gönderilen konular (insan bekleyen/hesap durumu); seri ve ödül hariç. */
+const HIGH_PRIORITY_TOPICS = new Set([
+  'chat',
+  'teacher_pool',
+  'homework',
+  'homework_done',
+  'class_invite',
+  'question_claimed',
+  'question_resolved',
+  'credit_refunded',
+  'bug_report',
+]);
+
 async function sendUserNotification(uid, { type, topic, title, body, en = null, id = null, ar = null, data = {}, userData = null }) {
   if (!uid) return { sent: false, reason: 'no_uid' };
   const nowMs = Date.now();
@@ -6327,7 +6466,11 @@ async function sendUserNotification(uid, { type, topic, title, body, en = null, 
   await Promise.all(
     tokens.map(async (token) => {
       try {
-        await admin.messaging().send({ data: payload, token });
+        // Sohbet, öğretmen havuzu, ödev ve hesap/soru durumu bildirimleri bir insanı
+        // bekletiyor: Doze'da gecikmesin diye yüksek öncelik. Seri/ödül normal kalıyor.
+        const message = { data: payload, token };
+        if (HIGH_PRIORITY_TOPICS.has(String(decision.topic))) message.android = { priority: 'high' };
+        await admin.messaging().send(message);
         delivered++;
       } catch (e) {
         if (isDeadTokenError(e)) await pruneDeadToken(uid, token);
@@ -7566,6 +7709,18 @@ exports.submitStreakDay = functions.https.onCall(async (data, context) => {
     );
     Object.assign(patch, freezePatch(state, next));
 
+    // Gerçek etki ölçümü: hatırlatma gönderilen gün hedef SONRADAN tamamlandıysa işaretle
+    // (hatırlatma yalnızca hedefi tutturmamışa gidiyor, yani gün listede varsa dönüşüm var).
+    // Tek yönlü alan: yalnızca sunucu yazıyor; analiz için gün başına ayrı dönüşüm sorgusu.
+    const rawState = snap.exists ? snap.data() || {} : {};
+    const sentDays = [rawState.reminderSentDay, rawState.secondReminderSentDay].filter(
+      (v) => typeof v === 'string' && STREAK_DAY_RE.test(v)
+    );
+    const convertedDay = sentDays.filter((v) => days.includes(v)).sort().pop();
+    if (convertedDay && convertedDay !== rawState.reminderConvertedDay) {
+      patch.reminderConvertedDay = convertedDay;
+    }
+
     transaction.set(ref, patch, { merge: true });
 
     // En uzun seri profil kartında görünüyor ve o kart başkasının profilinde de
@@ -7968,6 +8123,7 @@ async function runStreakReminderPass(pass, hourUtc, nowMs, deadline) {
             reminderSentDay: typeof d.reminderSentDay === 'string' ? d.reminderSentDay : '',
             secondReminderSentDay:
               typeof d.secondReminderSentDay === 'string' ? d.secondReminderSentDay : '',
+            uid,
             lastSeenMs: lastSeen,
             current: Math.max(0, Math.trunc(Number(d.current) || 0)),
             goalMinutes: Math.trunc(Number(d.goalMinutes) || 0),
@@ -7998,9 +8154,9 @@ async function runStreakReminderPass(pass, hourUtc, nowMs, deadline) {
             body: decision.text.body,
             en: decision.textEn,
             id: decision.textId,
-        ar: decision.textAr,
             ar: decision.textAr,
-            data: { type: 'streak_reminder' },
+            // `variant` (v1..v5): istemci notification_shown/opened'a source olarak yazıyor.
+            data: { type: 'streak_reminder', variant: decision.variant },
             userData: userSnap.data(),
           });
           if (!result.sent) {

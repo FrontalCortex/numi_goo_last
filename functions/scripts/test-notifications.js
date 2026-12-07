@@ -641,6 +641,50 @@ check(
 );
 check('tekil metin', chestNoticeText(1).title, 'Seni bekleyen bir sandık var');
 check('çoğul metin', chestNoticeText(3).title, 'Seni bekleyen 3 sandık var');
+console.log('\n=== BEKLEYEN SERİ ÖDÜLÜ + GENEL ÖDÜL METNİ ===');
+const pendingStreakRewardCount = evalFromIndex(
+  'pendingStreakRewardCount',
+  ['streakBeadChestReady'],
+  ['STREAK_FIXED_REWARDS', 'STREAK_MAX_MILESTONE', 'STREAK_CHALLENGE_REWARDS', 'STREAK_BEAD_CHEST_MILESTONE', 'STREAK_BEAD_CHEST_COOLDOWN_MS']
+);
+const rewardNoticeText = evalFromIndex('rewardNoticeText', ['chestNoticeText']);
+const NOW_MS = NOON;
+const pend = (cur, claimed = [], chDays = 0, chClaimed = 0, beadAt = 0) =>
+  pendingStreakRewardCount(cur, claimed, chDays, chClaimed, beadAt, NOW_MS);
+check('seri 0 → ödül yok', pend(0), 0);
+check('seri 1 → ödül yok', pend(1), 0);
+check('seri 2, alınmamış → boncuklu sandık bekliyor', pend(2), 1);
+check('seri 2, alınmış → yok', pend(2, [2]), 0);
+check('seri 2 ama sandık 7 günlük beklemede → sayılmaz', pend(2, [], 0, 0, NOW_MS - DAY), 0);
+check('seri 2, bekleme bitmiş → sayılır', pend(2, [], 0, 0, NOW_MS - 8 * DAY), 1);
+check('seri 3, 2 ve 3 alınmamış → 2', pend(3), 2);
+check('seri 3, ikisi de alınmış → 0', pend(3, [2, 3]), 0);
+check('seri 7 → 2,3,7', pend(7), 3);
+check('seri 30, hepsi alınmış değil → 2,3,7,14,30', pend(30), 5);
+check('seri 31, 30\'a kadar alınmış → 0', pend(31, [2, 3, 7, 14, 30]), 0);
+check('seri 65 → 60 da bekliyor', pend(65, [2, 3, 7, 14, 30]), 1);
+check('meydan okuma tamamlandı, alınmamış → 1', pend(3, [2, 3], 3, 0), 1);
+check('meydan okuma henüz tamamlanmadı', pend(2, [2], 5, 0), 0);
+check('meydan okuma alınmış', pend(3, [2, 3], 3, 3), 0);
+check('geçersiz meydan okuma günü sayılmaz', pend(3, [2, 3], 4, 0), 0);
+check('claimed dizi değilse patlamaz', pend(3, null), 2);
+
+check('yalnız kupa sandığı → eski metin', rewardNoticeText(2, 0).title, 'Seni bekleyen 2 sandık var');
+check('yalnız seri ödülü tekil', rewardNoticeText(0, 1).title, 'Seni bekleyen bir ödül var');
+check('yalnız seri ödülü gövde', rewardNoticeText(0, 1).body, 'Seri ödülünü kazandın ama henüz almadın.');
+check('ikisi birden toplam', rewardNoticeText(1, 2).title, 'Seni bekleyen 3 ödül var');
+check('ikisi birden gövde', rewardNoticeText(1, 2).body.includes('Kupa yolu'), true);
+for (const lang of ['en', 'id', 'ar']) {
+  for (const [c, s] of [[0, 1], [0, 3], [1, 1], [2, 0]]) {
+    const t = rewardNoticeText(c, s, lang);
+    check(`${lang} metin (${c},${s}) dolu`, Boolean(t.title && t.body), true);
+  }
+}
+check('İngilizce seri ödülü', rewardNoticeText(0, 2, 'en').title, '2 rewards are waiting for you');
+check('Endonezce seri ödülü', rewardNoticeText(0, 1, 'id').title, 'Ada hadiah yang menunggumu');
+check('Arapça seri ödülü ikil', rewardNoticeText(0, 2, 'ar').title, 'هناك مكافأتان تنتظرانك');
+check('Arapça seri ödülü gövde Latin harfsiz', /[A-Za-z٠-٩çğıöşüÇĞİÖŞÜ]/.test(rewardNoticeText(0, 1, 'ar').title + rewardNoticeText(0, 1, 'ar').body), false);
+
 
 console.log('\n=== İNGİLİZCE METİNLER (kullanıcının lang: en) ===');
 const TR_LETTERS = /[çğıöşüÇĞİÖŞÜ]/;

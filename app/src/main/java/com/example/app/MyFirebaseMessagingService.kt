@@ -8,6 +8,7 @@ import android.content.Context
 import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -96,6 +97,7 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
         showSimpleNotification(
             type, topic, channelId, title, body, data["questionId"], recipientUid,
             homeworkId = data["homeworkId"], classId = data["classId"],
+            variant = data["variant"],
         )
     }
 
@@ -218,7 +220,7 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
 
         // Birden fazla okunmamış mesaj varsa, başlıkta sayıyı da göster.
         val displayTitle = if (lines.size > 1) {
-            "$finalTitle (${lines.size} yeni mesaj)"
+            "$finalTitle (" + resources.getQuantityString(R.plurals.notification_new_messages, lines.size, lines.size) + ")"
         } else {
             finalTitle
         }
@@ -251,7 +253,22 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         nm.notify(notificationId, notification)
         // Açılma oranının paydası; sunucunun gönderdiği değil kullanıcının GÖRDÜĞÜ sayı.
-        AnalyticsLogger.notificationShown(topic)
+        logShown(topic, null)
+    }
+
+    /**
+     * Gösterim ölçümü. Bildirimler sistem ayarından kapalıysa `notify()` sessizce hiçbir şey
+     * göstermiyor; o gösterim `outcome = blocked` ile ayrı etiketleniyor ki açılma oranının
+     * paydasını şişirmesin. Seri hatırlatmasında gerçekten gösterildiyse günlük kayda da
+     * işleniyor (bkz. [StreakReminderTracker]).
+     *
+     * @param variant Seri hatırlatması metin varyantı (v1..v5); yalnızca seri konularında.
+     */
+    private fun logShown(topic: String, variant: String?) {
+        val enabled = NotificationManagerCompat.from(this).areNotificationsEnabled()
+        val streakVariant = if (StreakReminderTracker.isStreakTopic(topic)) variant else null
+        AnalyticsLogger.notificationShown(topic, streakVariant, if (enabled) null else "blocked")
+        if (enabled) StreakReminderTracker.recordShown(this, topic)
     }
 
     /**
@@ -272,6 +289,7 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
         recipientUid: String?,
         homeworkId: String? = null,
         classId: String? = null,
+        variant: String? = null,
     ) {
         createChannelIfNeeded(channelId)
 
@@ -287,6 +305,9 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
             "account:$questionId".hashCode() and 0x7FFFFFFF
         } else if (topic == TOPIC_CLASS_INVITE) {
             CLASS_INVITE_NOTIFICATION_ID
+        } else if (topic == TOPIC_SEASON_ENDING) {
+            // Kendi kimliği: enerji/sandık ödül bildirimleri (90_002) sezon uyarısını silmesin.
+            SEASON_ENDING_NOTIFICATION_ID
         } else if (type == TYPE_HOMEWORK_DONE && !homeworkId.isNullOrEmpty()) {
             // Ödev başına tek bildirim: her bitirişte metin ("8/12 öğrenci bitirdi") güncelleniyor,
             // sınıf bitirdikçe öğretmenin bildirim çekmecesi dolmuyor.
@@ -298,6 +319,10 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(MainActivity.EXTRA_NOTIFICATION_TOPIC, topic)
+            // Seri hatırlatması metin varyantı: dokunulunca notification_opened'a taşınıyor.
+            if (StreakReminderTracker.isStreakTopic(topic) && !variant.isNullOrBlank()) {
+                putExtra(MainActivity.EXTRA_NOTIFICATION_VARIANT, variant)
+            }
             // Havuz bildirimi doğrudan Havuz sekmesini açıyor; öteki türlerde uygulamanın
             // normal açılışı doğru yer.
             if (type == TYPE_POOL) putExtra(MainActivity.EXTRA_OPEN_TEACHER_POOL, true)
@@ -339,7 +364,7 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
 
         (getSystemService(NOTIFICATION_SERVICE) as NotificationManager)
             .notify(notificationId, notification)
-        AnalyticsLogger.notificationShown(topic)
+        logShown(topic, variant)
     }
 
     /**
@@ -506,6 +531,10 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
         private const val TYPE_HOMEWORK_DONE = "homework_done"
         /** Sınıf daveti (inviteStudentToClass). Türü `account`; ayrıldığı yer konu etiketi. */
         private const val TOPIC_CLASS_INVITE = "class_invite"
+
+        /** Sunucudaki konu etiketi (functions/index.js → runSeasonEndingNotices). */
+        private const val TOPIC_SEASON_ENDING = "season_ending"
+        private const val SEASON_ENDING_NOTIFICATION_ID = 90_007
         /**
          * Davetin kendi kimliği: `account` türünün ortak kimliğini (90_003) kullansaydı deneme
          * süresi uyarısı gibi bir hesap bildiriminin yerine geçip onu silerdi.

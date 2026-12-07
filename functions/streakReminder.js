@@ -52,7 +52,34 @@ function localDayId(nowMs, utcOffsetMinutes) {
 function reminderHourUtc(utcOffsetMinutes, localHour = STREAK_REMINDER_LOCAL_HOUR) {
   const localMinutes = localHour * 60;
   const utcMinutes = (((localMinutes - utcOffsetMinutes) % 1440) + 1440) % 1440;
-  return Math.floor(utcMinutes / 60);
+  // Tarama saat başında çalışıyor. Offset'in dakika kısmı varsa (Hindistan +5:30, Nepal +5:45)
+  // seçilen saatin tam karşılığı bir saat dilimine denk gelmiyor; aşağı yuvarlamak
+  // bildirimi seçilen saatten ÖNCE (yerel 18:30) gönderirdi. Yukarı yuvarlıyoruz: en erken
+  // seçilen saatte, en geç 59 dk sonra gider. Tam saat offset'lerde sonuç değişmiyor.
+  return Math.ceil(utcMinutes / 60) % 24;
+}
+
+/** Metin varyantı sayısı (v1..v5). */
+const TEXT_VARIANT_COUNT = 5;
+
+/** Basit, deterministik dizgi özeti (uid'ye göre sabit kayma için). */
+function stringHash(text) {
+  let h = 0;
+  for (let i = 0; i < text.length; i++) h = (Math.imul(h, 31) + text.charCodeAt(i)) >>> 0;
+  return h;
+}
+
+/**
+ * O gün ve o kullanıcı için varyant sırası (0..TEXT_VARIANT_COUNT-1).
+ *
+ * uid'ye göre sabit bir başlangıç + gün numarası: aynı kullanıcıya art arda iki gün aynı
+ * varyant gitmiyor (ardışık günlerde sıra 1 artıyor), kullanıcılar da birbirinden bağımsız
+ * dağılıyor. `salt` birinci ve ikinci hatırlatmanın aynı gün aynı sırayı almasın diye.
+ */
+function pickVariant(uid, today, salt = 0) {
+  const dayNo = dayNumber(today);
+  if (dayNo === null) return 0;
+  return (stringHash(String(uid || '')) + dayNo + salt) % TEXT_VARIANT_COUNT;
 }
 
 /** `yyyy-MM-dd` → epoch gün sayısı; geçersizse null. */
@@ -97,56 +124,128 @@ function liveStreak(state, today) {
  * Bildirim metni.
  *
  * Ton davet, korku değil: "SERİN BİTMEK ÜZERE!" değil "bugün beş dakikan var mı". Kullanıcı
- * kitlesi 7–10 yaş; kaygı bu yaşta motivasyondan çok bırakma üretiyor.
+ * kitlesi çocuk; kaygı bu yaşta motivasyondan çok bırakma üretiyor. Maskot Sobi konuşuyormuş
+ * gibi sıcak ve kısa yazılıyor.
+ *
+ * Dönüşümlü varyantlar: aynı metin her akşam gelince çocuk bildirimi okumayı bırakıyor.
+ * `variantIndex` (0..4, bkz. [pickVariant]) hangisinin seçileceğini söylüyor; verilmezse ilk
+ * varyant (eski metin). Seri sürüyor ve dondurma yokken 5 varyant var; dondurmalı ve serisiz
+ * durumlarda 3 — sıra listenin uzunluğuna göre sarılıyor. Dönen `variant` ("v1".."v5")
+ * ölçüm içindir.
  */
-function streakReminderText(current, goalMinutes, freezes = 0, lang = 'tr') {
+function streakReminderText(current, goalMinutes, freezes = 0, lang = 'tr', variantIndex = 0) {
   const dk = goalMinutes > 0 ? goalMinutes : 5;
-  if (lang === 'en') {
-    if (current > 0 && freezes > 0) {
-      return { title: 'Your streak is waiting 🔥', body: `Practice ${dk} minutes today and save your streak freeze for later.` };
-    }
-    if (current > 0) {
-      return { title: 'Your streak is waiting 🔥', body: `Practice ${dk} minutes today to keep your ${current}-day streak going.` };
-    }
-    return { title: 'How about starting today?', body: `Start a new streak with a small ${dk}-minute goal.` };
-  }
-  if (lang === 'id') {
-    if (current > 0 && freezes > 0) {
-      return { title: 'Streak-mu menunggumu 🔥', body: `Berlatihlah ${dk} menit hari ini dan simpan pembeku streak-mu untuk nanti.` };
-    }
-    if (current > 0) {
-      return { title: 'Streak-mu menunggumu 🔥', body: `Berlatihlah ${dk} menit hari ini agar streak ${current} harimu terus berlanjut.` };
-    }
-    return { title: 'Bagaimana kalau mulai hari ini?', body: `Mulai streak baru dengan target kecil ${dk} menit.` };
-  }
-  if (lang === 'ar') {
-    // Emir kipi cinsiyetli: ad cümlesi ("تدريب X اليوم ...") ve birinci çoğul ("لنبدأ").
-    if (current > 0 && freezes > 0) {
-      return { title: 'سلسلتك بانتظارك 🔥', body: `تدريب ${arCount(dk, AR_MINUTES)} اليوم يُبقي تجميد السلسلة محفوظًا لوقت لاحق.` };
-    }
-    if (current > 0) {
-      return { title: 'سلسلتك بانتظارك 🔥', body: `تدريب ${arCount(dk, AR_MINUTES)} اليوم يُبقي سلسلتك من ${arCount(current, AR_DAYS)} مستمرة.` };
-    }
-    return { title: 'ما رأيك أن نبدأ اليوم؟', body: `لنبدأ سلسلة جديدة بهدف صغير: ${arCount(dk, AR_MINUTES_NOM)}.` };
-  }
-  if (current > 0) {
-    // Dondurması olan kullanıcının serisi bugün kırılmıyor, ama dondurma 4000 altın ve
+  const kind = current > 0 ? (freezes > 0 ? 'freeze' : 'streak') : 'fresh';
+  const list = (REMINDER_VARIANTS[lang] || REMINDER_VARIANTS.tr)[kind];
+  const idx = ((Math.trunc(variantIndex) || 0) % list.length + list.length) % list.length;
+  const text = list[idx](dk, current);
+  return { title: text[0], body: text[1], variant: `v${idx + 1}` };
+}
+
+/**
+ * Seri hatırlatması varyantları: dil → durum → [(dk, seri) => [başlık, gövde]].
+ *
+ *   streak — seri sürüyor, dondurma yok (5)
+ *   freeze — seri sürüyor, dondurma var (3)
+ *   fresh  — seri yok, yeni başlatma (3)
+ *
+ * Arapçada emir kipi cinsiyetli; ad cümlesi ("تدريب X اليوم ...") ve birinci çoğul
+ * ("لنبدأ") kullanılıyor.
+ */
+const REMINDER_VARIANTS = {
+  tr: {
+    streak: [
+      (dk, n) => ['Serin seni bekliyor 🔥', `Bugün ${dk} dakika çalış, ${n} günlük serin devam etsin.`],
+      (dk, n) => ['Sobi seni bekliyor!', `${n} günlük serini birlikte sürdürelim. Sadece ${dk} dakika!`],
+      (dk, n) => ['Merhaba, ben Sobi!', `Bugün ${dk} dakikalık bir antrenman yapalım mı? ${n + 1}. gün seni bekliyor.`],
+      (dk, n) => [`${n} gün oldu, devam! 🔥`, `Sobi ile ${dk} dakika çalışıp serini büyütelim.`],
+      (dk, n) => ['Küçük bir mola mı? 😊', `Sobi ${dk} dakikalık bir antrenman hazırladı. ${n} günlük serin bozulmasın!`],
+    ],
+    // Dondurması olan kullanıcının serisi bugün kırılmıyor, ama dondurma 1000 altın ve
     // yarın harcanacak. Bilgi aynı, ton davet: "harcanacak" demek yerine "sakla".
-    if (freezes > 0) {
-      return {
-        title: 'Serin seni bekliyor 🔥',
-        body: `Bugün ${dk} dakika çalış, dondurmanı yarına sakla.`,
-      };
-    }
-    return {
-      title: 'Serin seni bekliyor 🔥',
-      body: `Bugün ${dk} dakika çalış, ${current} günlük serin devam etsin.`,
-    };
+    freeze: [
+      () => ['Serin seni bekliyor 🔥', null],
+      (dk) => ['Sobi hazır!', `Bugün ${dk} dakika çalışalım, dondurman yarın için kalsın.`],
+      (dk) => ['Dondurmanı saklayalım mı?', `${dk} dakikalık bir antrenman yeter, Sobi seni bekliyor!`],
+    ],
+    fresh: [
+      () => ['Bugün başlamaya ne dersin?', null],
+      (dk) => ['Sobi yeni bir seri başlatmak istiyor!', `Sadece ${dk} dakika, hadi başlayalım.`],
+      (dk) => ['Hadi bir deneyelim mi? ✨', `${dk} dakikalık bir antrenmanla yeni serini başlat.`],
+    ],
+  },
+  en: {
+    streak: [
+      (dk, n) => ['Your streak is waiting 🔥', `Practice ${dk} minutes today to keep your ${n}-day streak going.`],
+      (dk, n) => ['Sobi is waiting for you!', `Let's keep your ${n}-day streak going together. Just ${dk} minutes!`],
+      (dk, n) => ["Hi, it's Sobi!", `Shall we practice for ${dk} minutes today? Day ${n + 1} is waiting for you.`],
+      (dk, n) => [`${n} days and counting! 🔥`, `Let's practice ${dk} minutes with Sobi and grow your streak.`],
+      (dk, n) => ['A little break? 😊', `Sobi has a ${dk}-minute workout ready. Keep your ${n}-day streak safe!`],
+    ],
+    freeze: [
+      () => ['Your streak is waiting 🔥', null],
+      (dk) => ['Sobi is ready!', `Let's practice ${dk} minutes today and keep your streak freeze for tomorrow.`],
+      (dk) => ['Save your streak freeze?', `A ${dk}-minute workout is all it takes. Sobi is waiting!`],
+    ],
+    fresh: [
+      () => ['How about starting today?', null],
+      (dk) => ['Sobi wants to start a new streak!', `Just ${dk} minutes, let's go.`],
+      (dk) => ['Shall we give it a try? ✨', `Start a new streak with a ${dk}-minute workout.`],
+    ],
+  },
+  id: {
+    streak: [
+      (dk, n) => ['Streak-mu menunggumu 🔥', `Berlatihlah ${dk} menit hari ini agar streak ${n} harimu terus berlanjut.`],
+      (dk, n) => ['Sobi menunggumu!', `Yuk lanjutkan streak ${n} harimu bersama. Cuma ${dk} menit!`],
+      (dk, n) => ['Halo, aku Sobi!', `Latihan ${dk} menit hari ini, yuk? Hari ke-${n + 1} menunggumu.`],
+      (dk, n) => [`Sudah ${n} hari, lanjut! 🔥`, `Yuk berlatih ${dk} menit bersama Sobi dan perpanjang streak-mu.`],
+      (dk, n) => ['Istirahat sebentar? 😊', `Sobi menyiapkan latihan ${dk} menit. Jangan sampai streak ${n} harimu putus!`],
+    ],
+    freeze: [
+      () => ['Streak-mu menunggumu 🔥', null],
+      (dk) => ['Sobi sudah siap!', `Yuk berlatih ${dk} menit hari ini, biar pembeku streak-mu tersimpan untuk besok.`],
+      (dk) => ['Simpan pembeku streak-mu?', `Latihan ${dk} menit saja sudah cukup. Sobi menunggumu!`],
+    ],
+    fresh: [
+      () => ['Bagaimana kalau mulai hari ini?', null],
+      (dk) => ['Sobi ingin memulai streak baru!', `Cuma ${dk} menit, yuk mulai.`],
+      (dk) => ['Coba, yuk? ✨', `Mulai streak baru dengan latihan ${dk} menit.`],
+    ],
+  },
+  ar: {
+    streak: [
+      (dk, n) => ['سلسلتك بانتظارك 🔥', `تدريب ${arCount(dk, AR_MINUTES)} اليوم يُبقي سلسلتك من ${arCount(n, AR_DAYS)} مستمرة.`],
+      (dk, n) => ['سوبي بانتظارك!', `لنُكمل سلسلتنا من ${arCount(n, AR_DAYS)} معًا. ${arCount(dk, AR_MINUTES_NOM)} فقط!`],
+      (dk, n) => ['مرحبًا، أنا سوبي!', `هل نتدرّب ${arCount(dk, AR_MINUTES)} اليوم؟ اليوم ${n + 1} بانتظارك.`],
+      (dk, n) => [`مرّت ${arCount(n, AR_DAYS)}، لنُكمل! 🔥`, `لنتدرّب ${arCount(dk, AR_MINUTES)} مع سوبي ونُطيل سلسلتنا.`],
+      (dk, n) => ['استراحة صغيرة؟ 😊', `جهّز سوبي تدريبًا مدته ${arCount(dk, AR_MINUTES)}. لا نترك سلسلة ${arCount(n, AR_DAYS)} تنقطع!`],
+    ],
+    freeze: [
+      () => ['سلسلتك بانتظارك 🔥', null],
+      (dk) => ['سوبي جاهز!', `لنتدرّب ${arCount(dk, AR_MINUTES)} اليوم ونحفظ تجميد السلسلة لغدٍ.`],
+      (dk) => ['هل نحفظ تجميد السلسلة؟', `يكفي تدريب ${arCount(dk, AR_MINUTES)}. سوبي بانتظارك!`],
+    ],
+    fresh: [
+      () => ['ما رأيك أن نبدأ اليوم؟', null],
+      (dk) => ['سوبي يريد بدء سلسلة جديدة!', `${arCount(dk, AR_MINUTES_NOM)} فقط، لنبدأ.`],
+      (dk) => ['هل نجرّب؟ ✨', `لنبدأ سلسلة جديدة بتدريب مدته ${arCount(dk, AR_MINUTES)}.`],
+    ],
+  },
+};
+
+// İlk varyantlar eski sabit metindi; gövdesi dk'ya göre olduğundan burada tamamlanıyor.
+const FIRST_BODIES = {
+  tr: { freeze: (dk) => `Bugün ${dk} dakika çalış, dondurmanı yarına sakla.`, fresh: (dk) => `${dk} dakikalık küçük bir hedefle yeni serini başlat.` },
+  en: { freeze: (dk) => `Practice ${dk} minutes today and save your streak freeze for later.`, fresh: (dk) => `Start a new streak with a small ${dk}-minute goal.` },
+  id: { freeze: (dk) => `Berlatihlah ${dk} menit hari ini dan simpan pembeku streak-mu untuk nanti.`, fresh: (dk) => `Mulai streak baru dengan target kecil ${dk} menit.` },
+  ar: { freeze: (dk) => `تدريب ${arCount(dk, AR_MINUTES)} اليوم يُبقي تجميد السلسلة محفوظًا لوقت لاحق.`, fresh: (dk) => `لنبدأ سلسلة جديدة بهدف صغير: ${arCount(dk, AR_MINUTES_NOM)}.` },
+};
+for (const lang of Object.keys(FIRST_BODIES)) {
+  for (const kind of ['freeze', 'fresh']) {
+    const first = REMINDER_VARIANTS[lang][kind][0];
+    const title = first(0, 0)[0];
+    REMINDER_VARIANTS[lang][kind][0] = (dk) => [title, FIRST_BODIES[lang][kind](dk)];
   }
-  return {
-    title: 'Bugün başlamaya ne dersin?',
-    body: `${dk} dakikalık küçük bir hedefle yeni serini başlat.`,
-  };
 }
 
 // ─── KIRILMA ÖNCESİ İKİNCİ ŞANS ─────────────────────────────────────────────
@@ -173,23 +272,59 @@ const SECOND_CHANCE_MIN_STREAK = 3;
  *
  * Birinci hatırlatmadan farklı olmak zorunda: aynı metni ikinci kez göndermek kullanıcıya
  * bir şey söylemiyor, yalnızca tekrar ediyor. Burada kaybın ne olduğu ve çıkışın ne kadar
- * kolay olduğu birlikte söyleniyor.
+ * kolay olduğu birlikte söyleniyor. Birincide olduğu gibi 5 dönüşümlü varyant var
+ * (`variantIndex`, bkz. [pickVariant]); dönen `variant` ölçüm içindir.
  */
-function secondChanceText(current, goalMinutes, lang = 'tr') {
+function secondChanceText(current, goalMinutes, lang = 'tr', variantIndex = 0) {
   const dk = goalMinutes > 0 ? goalMinutes : 5;
-  if (lang === 'en') {
-    return { title: `Your ${current}-day streak could break today`, body: `Got ${dk} minutes? That's enough to finish the day.` };
-  }
-  if (lang === 'id') {
-    return { title: `Streak ${current} harimu bisa putus hari ini`, body: `Punya ${dk} menit? Itu cukup untuk menyelesaikan hari ini.` };
-  }
-  if (lang === 'ar') {
-    return { title: `قد تنقطع سلسلتك من ${arCount(current, AR_DAYS)} اليوم`, body: `يكفي تدريب ${arCount(dk, AR_MINUTES)} لإتمام اليوم. هل لديك وقت؟` };
-  }
-  return {
-    title: `${current} günlük serin bugün kırılabilir`,
-    body: `${dk} dakikan var mı? Günü kapatmak için yeter.`,
+  const list = SECOND_CHANCE_VARIANTS[lang] || SECOND_CHANCE_VARIANTS.tr;
+  const idx = ((Math.trunc(variantIndex) || 0) % list.length + list.length) % list.length;
+  const text = list[idx](dk, current);
+  return { title: text[0], body: text[1], variant: `v${idx + 1}` };
+}
+
+const SECOND_CHANCE_VARIANTS = {
+  tr: [
+    (dk, n) => [`${n} günlük serin bugün kırılabilir`, `${dk} dakikan var mı? Günü kapatmak için yeter.`],
+    (dk, n) => ['Sobi senden yardım istiyor!', `${n} günlük serin için ${dk} dakika yeter. Hadi!`],
+    (dk, n) => ['Gün bitmeden küçük bir antrenman?', `${dk} dakikada ${n} günlük serini koruyabilirsin.`],
+    () => ['Bugünü birlikte tamamlayalım', null],
+    (dk, n) => ['Son bir hamle! 💪', `${dk} dakika çalış, ${n} günlük serin kırılmasın.`],
+  ],
+  en: [
+    (dk, n) => [`Your ${n}-day streak could break today`, `Got ${dk} minutes? That's enough to finish the day.`],
+    (dk, n) => ['Sobi needs your help!', `${dk} minutes is all it takes to save your ${n}-day streak. Let's go!`],
+    (dk, n) => ['A quick workout before the day ends?', `In ${dk} minutes you can keep your ${n}-day streak safe.`],
+    () => ["Let's finish today together", null],
+    (dk, n) => ['One last move! 💪', `Practice ${dk} minutes so your ${n}-day streak doesn't break.`],
+  ],
+  id: [
+    (dk, n) => [`Streak ${n} harimu bisa putus hari ini`, `Punya ${dk} menit? Itu cukup untuk menyelesaikan hari ini.`],
+    (dk, n) => ['Sobi butuh bantuanmu!', `${dk} menit saja cukup untuk menyelamatkan streak ${n} harimu. Yuk!`],
+    (dk, n) => ['Latihan singkat sebelum hari berakhir?', `Dalam ${dk} menit, streak ${n} harimu tetap aman.`],
+    () => ['Yuk selesaikan hari ini bersama', null],
+    (dk, n) => ['Satu langkah terakhir! 💪', `Berlatihlah ${dk} menit supaya streak ${n} harimu tidak putus.`],
+  ],
+  ar: [
+    (dk, n) => [`قد تنقطع سلسلتك من ${arCount(n, AR_DAYS)} اليوم`, `يكفي تدريب ${arCount(dk, AR_MINUTES)} لإتمام اليوم. هل لديك وقت؟`],
+    (dk, n) => ['سوبي يحتاج مساعدتك!', `${arCount(dk, AR_MINUTES_NOM)} تكفي لإنقاذ سلسلتك من ${arCount(n, AR_DAYS)}. هيا!`],
+    (dk, n) => ['تدريب سريع قبل انتهاء اليوم؟', `في ${arCount(dk, AR_MINUTES)} تبقى سلسلتك من ${arCount(n, AR_DAYS)} بأمان.`],
+    () => ['لنُكمل اليوم معًا', null],
+    (dk, n) => ['خطوة أخيرة! 💪', `تدريب ${arCount(dk, AR_MINUTES)} يمنع انقطاع سلسلتك من ${arCount(n, AR_DAYS)}.`],
+  ],
+};
+// Dördüncü varyantın gövdesi seriyi ve süreyi birlikte kullanıyor.
+{
+  const bodies = {
+    tr: (dk, n) => `Sobi ${dk} dakika bekliyor, ${n} günlük serin için.`,
+    en: (dk, n) => `Sobi is waiting for ${dk} minutes, for your ${n}-day streak.`,
+    id: (dk, n) => `Sobi menunggu ${dk} menit, demi streak ${n} harimu.`,
+    ar: (dk, n) => `سوبي ينتظر ${arCount(dk, AR_MINUTES)} من أجل سلسلتك من ${arCount(n, AR_DAYS)}.`,
   };
+  for (const lang of Object.keys(bodies)) {
+    const title = SECOND_CHANCE_VARIANTS[lang][3](0, 0)[0];
+    SECOND_CHANCE_VARIANTS[lang][3] = (dk, n) => [title, bodies[lang](dk, n)];
+  }
 }
 
 /**
@@ -227,13 +362,17 @@ function secondChanceDecision(state, nowMs) {
     if (idleDays > STREAK_REMINDER_MAX_IDLE_DAYS) return { send: false, reason: 'idle' };
   }
 
+  // Dil ne olursa olsun aynı sıra seçiliyor; ölçümdeki varyant kimliği tek.
+  const v = pickVariant(state.uid, today, 2);
+  const text = secondChanceText(live.current, state.goalMinutes, 'tr', v);
   return {
     send: true,
     today,
-    text: secondChanceText(live.current, state.goalMinutes),
-    textEn: secondChanceText(live.current, state.goalMinutes, 'en'),
-    textId: secondChanceText(live.current, state.goalMinutes, 'id'),
-    textAr: secondChanceText(live.current, state.goalMinutes, 'ar'),
+    variant: text.variant,
+    text,
+    textEn: secondChanceText(live.current, state.goalMinutes, 'en', v),
+    textId: secondChanceText(live.current, state.goalMinutes, 'id', v),
+    textAr: secondChanceText(live.current, state.goalMinutes, 'ar', v),
   };
 }
 
@@ -264,13 +403,16 @@ function streakReminderDecision(state, nowMs) {
   // Saklanan `current` kırılmış seride bayat kalıyor; metin ekranda görünen seriyle
   // aynı sayıyı söylemeli (bkz. liveStreak).
   const live = liveStreak(state, today);
+  const v = pickVariant(state.uid, today, 0);
+  const text = streakReminderText(live.current, state.goalMinutes, live.freezes, 'tr', v);
   return {
     send: true,
     today,
-    text: streakReminderText(live.current, state.goalMinutes, live.freezes),
-    textEn: streakReminderText(live.current, state.goalMinutes, live.freezes, 'en'),
-    textId: streakReminderText(live.current, state.goalMinutes, live.freezes, 'id'),
-    textAr: streakReminderText(live.current, state.goalMinutes, live.freezes, 'ar'),
+    variant: text.variant,
+    text,
+    textEn: streakReminderText(live.current, state.goalMinutes, live.freezes, 'en', v),
+    textId: streakReminderText(live.current, state.goalMinutes, live.freezes, 'id', v),
+    textAr: streakReminderText(live.current, state.goalMinutes, live.freezes, 'ar', v),
   };
 }
 
@@ -283,6 +425,8 @@ module.exports = {
   localDayId,
   liveStreak,
   reminderHourUtc,
+  pickVariant,
+  TEXT_VARIANT_COUNT,
   streakReminderText,
   streakReminderDecision,
   secondChanceText,
