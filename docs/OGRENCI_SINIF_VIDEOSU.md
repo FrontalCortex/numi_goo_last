@@ -161,6 +161,14 @@ Mevcut kayıtlardan: `kurs5_ogrenci_cozuyor_1.mp4` (bildirim, liste, abaküslü 
 - Ö1 ve Ö2'de Ted sınıftan çıkıp geri giriyor; çekimden sonra sınıfta kalmalı (studentCount değişmez).
 - Montaj: `ogrenci_sinif_metin.js` (kurs_metin.js düzeni), `VIDEO=ogrsinif`; ses öneki `ogrsinif_sound`.
 
+## Endonezce ve İngilizce montaj (20.11.2026)
+
+`Videos\Sorobit_tanitim\ogrsinif_id\Sorobit_panduan_murid_ID.mp4` (1:30) ve `ogrsinif_en\Sorobit_student_guide_EN.mp4`
+(1:19). Betikler `montaj\betikler\ogrsinif_id_metin.js` / `ogrsinif_en_metin.js`. Sınıf ekranında Ödevlerim (PR-ku /
+My homework) kartı satırı eklendi; sınıftan ayrılma yok. Seslendirme ElevenLabs Sarah, Eleven v4, 21'er satır, **ücretsiz
+plan anahtarıyla** (ticari kullanımdan önce lisans gerekiyor). Kişisel veri: id_sinifim 5–8 sn ve en_sinifim ilk ~2 sn
+(bildirimler) kullanılmadı; öğrenci bildirimi çekmecesi bulanık.
+
 ## Endonezce ve İngilizce çekim (20.11.2026)
 
 Bu video (`ogrsinif_metin.js`, "Sınıfa katılma ve ödev çözme") için ek kayıtlar, Ted ile. Dosyalar
@@ -179,3 +187,16 @@ Sınıftan ayrılma (ayrıl düğmesi ve penceresi) kullanıcı kararıyla video
 | s5 adım bitti, sonraki adım | `id_adimlar_1` ("Langkah selesai! 8/10 benar · Langkah berikutnya") | `en_adimlar2_1` ("Step complete! 9/10 correct · Next step / Finish") |
 | s5 adım ortasında çıkış | `id_adimlar_1` ("Keluar dari PR?" → Batal) | `en_adimlar2_1` ("Leave the homework? … restart the step from the beginning" → Cancel) |
 | s5 tamamlanma | `id_ogrenci_cozuyor_1` | `en_ogrenci_cozuyor_1` |
+
+
+## v3: sessiz bekleyişler kısaltıldı (26.11.2026)
+
+Kullanıcı: konuşma bittikten sonra ekran 1–2 sn sessiz kalıyordu. Sebep: yazının kayıt parçaları seslendirmeden
+uzundu. `betikler/sessiz_kes.js` (META `sessizKes: true`, ara dosyalar `ara_v3`): yazı sese sığmıyorsa kayıttaki
+**durgun aralıklar** (yükleniyor, dokunmadan önce bekleme; `freezedetect`, fps=30 sonrası zaman) kısaltılır, her
+birinden 0,3 sn, yazının son durgun aralığından (dokunuşun sonucu) en az 1 sn kalır; yetmezse parçalar en fazla
+1,25 kat hızlanır (parça hızı ≤ 2). Donmuş kare eklenmez; `bl` bulanıklıkları ve KES aralıkları aynen; sesler ve
+yazılar değişmedi. Dikte bölümleri (`kesme: 0`) sayı aralarından kesilmez: "Başla"dan önceki bekleme atlanıp tek tip
+hızla (1,15–1,2) kısaltıldı. Ölçüm: `node sessizlik_olc.js <ad>`. Eski motorla çıkan videolar değişmez.
+- Endonezce öğrenci rehberi: 5 yer / ~15 sn → 0. `ogrsinif_id\Sorobit_panduan_murid_ID_v3.mp4` 1:17 (1:30).
+- İngilizce öğrenci rehberi: 6 yer / ~13 sn → 0. `ogrsinif_en\Sorobit_student_guide_EN_v3.mp4` 1:09 (1:19).

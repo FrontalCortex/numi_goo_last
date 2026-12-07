@@ -23,6 +23,215 @@ olarak doğrulandı. İlk kazanç bu: artık `.\gradlew compileDebugKotlin` çal
   `adb shell dumpsys package com.numigo.app | Select-String lastUpdateTime`. Bir tur, eski
   sürüm test edilip "düzeltme işe yaramadı" sanıldığı için kaybedildi.
 
+## Sobi cevap akışı ve GA4 incelemesi (07.12.2026 — dil düzeltmesi + ölçüm yapıldı, commit yok, deploy yok)
+
+- **Düzeltildi:** guard'a takılan cevabın yedek metni artık uygulama dilinde (`runTurn` → `lang`).
+- **Yeni GA4 olayları** (parametresiz): `sobi_fallback_tab/_lesson` (yedek metin),
+  `sobi_error_tab/_lesson` (cevap alınamadı; hak bitişi ve kısıtlı hesap sayılmaz).
+  `test:sobi` 73/73, `compileDebugKotlin` geçti; telefonda denenmedi. Olaylar yeni sürümle gelir.
+- Açık: "açtım/hazırladım" denetimi (`chat.js`) yalnızca Türkçe.
+- Risk (yaşandığı doğrulanmadı): sunucu 120 sn, istemcide callable süresi ayarsız (~70 sn) →
+  ücret kesilip cevap görünmeyebilir.
+- GA4'te cevap, yedek metin, hata ve süre ölçülmüyor; beğeni yalnızca Firestore'da.
+- GA4 (09.11–06.12, test hariç): aktif 309; sekmeyi açan 78; mesaj gönderen 40 (149 mesaj);
+  hak biten 1; otomatik Pro tanıtımı 93 gösterim / 30 kişi, 86 "hayır", 4 satın alma başlatma,
+  0 satın alma; kredi satın alan 0.
+
+## Görevler, seri, boncuk (07.12.2026 — d4d20aa2, 313eb683 + eğitim/boncuk ölçümü commit'i; push edildi, sunucu yayında)
+
+- Görevler kişiye göre (MissionSelector.kt): günde kolay + orta + ilerleme; maraton görevleri yalnız maraton geçene.
+- Seri: 2. gün boncuklu sandık (7 günde 1), kurulumda 5/10 dk (20 ayarlarda), söz varsayılan 3 gün, ilk ücretsiz dondurma kartı.
+- Sandıklardan boncuk: nadirliğe göre fiyat kademesi (2000→sıradan … 5000→efsanevi), anahtarlı boncuk çıkmaz; yeni
+  hesabın 3. sandığında mors (ANIMAL8; ONBOARDING_BEAD_SINCE_MS = 07.12.2026 00:00 UTC'den sonra açılan hesaplar).
+- GA4: mission_shown/completed, has_marathon_passed (kullanıcı boyutu, kaydedilmeli), streak_reward_claimed,
+  bead_won / bead_won_closed / bead_equipped. streak_len kaldırıldı (streak_days zaten "Seri uzunluğu" boyutu).
+- Eğitim 100: 10, 20, 30, 50, 70 (40/60/80/90 kaldırıldı).
+
+## Bildirimler (07.12.2026 — 0e7262a5 + 1eb1c542; push edildi, sunucu yayında)
+
+- Analiz (17.11–07.12): seri hatırlatması 666 gösterim / %2,3 açılma; sezon %3; enerji %12,5 (24 gösterim); sandık 0.
+  Kimse bildirim kapatmamış. İzin: sorulanların %68'i verdi.
+- Yapılan: seri hatırlatmasında 5 dönüşümlü metin (data.variant → GA4 source v1..v5); gerçek etki: streak_day_done
+  trigger(reminder/second_chance/none) + outcome(tapped/self), sunucuda streak/state.reminderConvertedDay;
+  2. gün izin sorusu paneli (bir kez); season_ending ayrı bildirim kimliği; yarım saatlik dilim düzeltmesi;
+  insan bekleyen bildirimlere FCM high; sandık bildirimi seri ödüllerini de kapsıyor, yerel 17:00, saatlik.
+- Enerji: anında + ertesi gün yerel 15:00 telafisi (source instant/next_day; users.energyNoticeForMs sunucu-yazar).
+- Ustalık: "{rakip} seni geçti" (topic mastery_overtaken). İstemci onStop'ta users/{uid}/notifyHints/mastery yazar,
+  sunucu sendMasteryOvertakenNotices saatlik, 15-21, haftada 2. Metinlerde ASLA "bot" geçmez (kullanıcı kararı).
+  Yeni sürüm yayınlanınca çalışır. Debug: adb ... --ez debug_open_mastery true --es debug_mastery_unit p1_addition_direct
+- Yapılmadı: uyarlanabilir hatırlatma saati (sunucu tamamlanma saatini tutmuyor; önce doneHours biriktirmek gerek).
+- Bakılacak (~14.12): GA4 streak_day_done trigger/outcome, varyant açılma oranları, energy next_day.
+- Sıradaki: Sobi'nin nasıl çalıştığının analizi.
+
+## Ekonomi: hediye Pro uyarısı, satın alma ölçümü, seri dondurma (06.12.2026 — commit yok, telefona KURULMADI)
+
+- Hediye Pro bitiş uyarısı: `GiftProExpiryNotice.kt`; bitişe 3 gün kala günde 1, bitince 1 kez. GA4
+  `gift_pro_expiry_notice_shown` (outcome d3/d2/d1/d0/ended); kullanıcı özelliği `plan_effective`
+  (GA4'te kullanıcı kapsamlı boyut olarak kaydedilmeli). Telefonda görmek: `users/{uid}.giftProUntil`.
+- Satın alma: ücretsiz deneme artık `trial_started` (değer 0), `purchase` yalnız ücretli; `purchase_failed` eklendi.
+- Seri dondurma 4000 → 1000 altın, ilk dondurma ücretsiz (`functions/index.js` buyStreakFreeze,
+  `firestore.rules` streakFreezeFreeUsedAt). Push'ta functions + rules deploy olur → önce önizle ve sor.
+- Sırada önerilen: satın alma öncesi veli kapısı, mağaza/can akışı ölçüm olayları.
+
+## Geçiş reklamı kapısı süreye bağlandı (06.12.2026 — commit yok, telefona kuruldu, test bekliyor)
+
+Kapı artık "1. bölümün 2. sandığı (i10) bitti **veya** toplam aktif ders süresi ≥ 30 dk"
+(`MainActivity.isPastInterstitialLessonGate`, `ActiveLessonTime.kt`). Anahtarla atlayıp i10'u
+bitirmeyen çocuk eskiden hiç reklam görmüyordu. Sayaç ders fragment'ları resumed iken sayıyor
+(FragmentLifecycleCallbacks; ders dosyalarına kanca yok), dokunuşsuz boşluk 60 sn'de kırpılıyor;
+cihazda + `users/{uid}/adGate/lessonTime`. X=30: GA4'te ≤14 yaşın i10'a kadar adım süresi
+medyanı 30,4 dk (tümü 23,5; n küçük). Ayrıntı oturum notlarında `reklam_kapisi_ders_suresi.md`.
+
+## Davet ödülü paneli tekrar tekrar çıkıyordu (03.12.2026 — commit 00083d05, push edildi; cihazda sınanmadı)
+
+"1 hafta Pro kazandın" panelinin "görüldü" kaydı yalnızca cihazdaydı (`AppPrefs` `referral_reward_seen_<uid>`);
+silip kurunca / başka cihazdan girince yeniden çıkıyordu. `MainActivity.maybeShowReferralReward` artık
+`users/{uid}.referralRewardSeenAtMs` alanını da okuyup yazıyor (kural değişikliği gerekmiyor) ve `days` (7 gün)
+geçmiş bildirimi hiç göstermiyor. Yayındaki kullanıcılar için yeni sürüm gerekiyor.
+
+## Ders hunisi analizi ve ölçüm düzeltmeleri (03.12.2026 — derlendi, commit yok, onay bekleyenler var)
+
+Rapor: `docs/DERS_HUNISI_ANALIZI.md` (GA4 17 Kas–3 Ara, kopma noktası → kanıt → öneri).
+- En önemli bulgu: maratonlar (i04/i10/i15) **hıza bağlı geçiyor**: `AbacusFragment.calculateChestScore` puanı
+  başarı% × 5 × süre çarpanı, ≥500 gerekiyor; %100 değilse süre sınırı var (i10: 12/13 doğru için ≤ ~146 sn).
+  `worstCupTime` kullanıcının Firestore ilerlemesinde saklanıp şablonu eziyor; düzeltme formülde yapılmalı.
+- Başarısız denemede öğretici baştan oynuyor (`tutorialIsFinish` yalnızca başarıda true), "Tekrar dene" yok, enerji gidiyor.
+- En zayıf ders i14 (%54; öğreticisiz 4–5 hane + 5'lik kural %80 zorlama).
+- Uygulanan: (1) zzd ekran adı düzeltmesi (`NumiGooApplication.screenNameOf` paket dışı fragment'ı atlıyor,
+  `ForceUpdateManager` düz Task dinleyicisi); (2) yeni `tutorial_end` olayı (`outcome` = `done` / `skip_s{n}` /
+  `quit_s{n}` / `bg_s{n}`, yalnızca var olan parametreler). Bir sonraki sürümden sonra bitirme oranına bakılacak.
+- **Maraton barajı 500 → 375** (kullanıcı kararı; 375 = süreye yetişemeyen için tam %75): tek sabit
+  `ChestTypeProgressHelper.PASS_SCORE` (geçme koşulu Abacus + Blinding, 1. yıldız işareti/animasyonu, harita sandık
+  görseli, başarısızlık metni 4 dil). Kullanıcı cihazda doğruladı; commit 3d5d908d, push edildi.
+- **"Eğitimi atla" kilidi** (kullanıcı kararı; `TutorialFragment`): yalnızca bir adımı `TutorialStep.unlocksSkip` işaretli öğreticide düğme başta gizli, o adım doğru geçilince açılır; şu an yalnızca t100 (`t100_32_birler_2yi`). Diğer öğreticiler eskisi gibi (baştan görünür; t1 ilk açılışta, hesap yokken, gizli). t100'ün davet adımı (`tutorial1_3` metin + ses) silindi, t100'de `skip_s/quit_s/bg_s` numaraları 2. adımdan sonra 1 geri kaydı. Telefonda doğrulandı; commit e258dadb, push edildi.
+- Not (03.12): başarısızlıkta öğretici tekrarı ertelendi; kalan çocuk "Eğitimi atla" ile geçebiliyor, ileri derslerdeki azalmanın nedeni başka olabilir. tutorial_end/lesson_answer verisi gelince bakılacak (raporda 4c).
+- Karar (04.12): hedef kitle çocuklar; i02 sonrası kaybın yarısı 18+ (dönüş %52,5, çocuk ~%73), yetişkin kaybı reklam sorunu (raporda 4d–4e). i03 tek adıma indirildi (commit yok).
+- Onay bekleyen 8 madde raporun 5. bölümünde (maraton koşulu, başarısızlıkta öğretici tekrarı, Tekrar dene, i02
+  toleransı, i03/i09/i14 zorluğu, enerji iadesi, t3/t5 bölme, kilitli panel kısayolu).
+- Not: Kotlin artımlı önbelleği bozulunca TutorialFragment'ta sahte "Unresolved reference" çıktı;
+  `app/build/kotlin/compileDebugKotlin/cacheable/caches-jvm` silinince geçti.
+- GA4'te "Adsız keşif" adıyla bir keşif kaydedilmiş olabilir (ajan oluşturdu); silinebilir.
+- **i03 tek adıma indi** (kullanıcı kararı; 8 soru, 6/8 aynı). Eski 2 adımlı ilerleme okumada çevriliyor (`GlobalLessonData.normalizeReducedSteps`): 1. adımı bitirmiş = ders bitmiş, i04 açık. Derlendi, telefona kuruldu, commit yok; telefonda denenecek.
+- **Yeni ders "5'lik Toplama Pekiştirme"** (`p1_i13b_5_lik_pekistirme`, soru id 1200/1201, 2×8) i13–i14 arasında; i14 sütun kural yoğunluğu %50 (eski üretici sütun başına ~%60'tı; `MapFragment.I14_RULE_RATE`), id 18 ayrı, 5+5 yalnızca orada 2 tane. Eski ilerleme: `LessonInsertions` (i14'ü bitiren = yeni ders bitmiş; i13'ü bitiren = açık, i14 açık kalır). Bölüm 1 kural paneli konum eşikleri 1 kaydı; GA4 `position` i14 ve sonrası +1. Derleme + 10 birim testi geçti, commit yok, telefona kuruldu (04.12 19:04), cihazda henüz denenmedi. Pekiştirme commit 29103e27. Eski hata düzeltildi (f4777c56, telefonda denendi): `startStepNumber` buluta yazılmıyordu, yeniden açılışta sonraki adım 1. adımın sorularını soruyordu; artık 1. adım id + (currentStep − 1).
+- Yeni `lesson_answer` olayı: ders + maraton sorularında her "Kontrol" (`lesson_id`, `step`, `question_no`, `is_correct`, yanlışta `wrong_answer` = "beklenen>verilen" / "…>bos"; Abacus + Blinding). Telefonda doğrulandı; commit e258dadb.
+
+## Endonezya e-posta erişimi (03.12.2026 — liste hazır, gönderim başlamadı)
+
+Kullanıcı kararı: kurslara WhatsApp yerine e-postayla yazılacak (yabancı numara güven vermiyor), iletişim olarak
+Türkiye Instagram hesabı verilecek. Eski "1300 kurs" listesi aslında telefon listesi; e-posta yoktu.
+- Birleşik liste: `docs/pazarlama/endonezya_eposta_listesi.csv`: 325 benzersiz adres. 299'u Sempoa SIP şubeleri;
+  hepsi `https://sempoasip.com/api/guest/centers/all` adresinden geliyor (herkese açık JSON, 437 şube, 356'sında e-posta;
+  bozuk 2 adres atıldı). Kalanlar: CMA 16 (cmaindo.com/our-centres), Jarimatika merkez info@jarimatika.com + Bogor 2,
+  UMC/ASMA/IMA merkezleri, bağımsız 4 (3'ü Edufio/Edubia/Edumisi; aynı ağ, şüpheli). Ham çıktılar `eposta_tarama/`.
+- `whatsapp_yazildi` sütunu Sempoa SIP için ada göre YAKLAŞIK eşleşme (10 satır); kesin değil. `mail_durum` boş, gönderdikçe doldurulacak.
+- Sonuçsuz kalanlar: Sempoa Kreatif, SBH, ALOHA, UMC/ASMA/IMA şubeleri sitelerinde e-posta yayımlamıyor; bağımsız ve
+  Jarimatika kursları web aramasında çıkmıyor (yalnızca Google Haritalar ve Instagram'da, elle bakmak gerekiyor).
+- Gönderim kuralları (önerilen): uygulamanın doğrulama maillerini gönderen adres KULLANILMAYACAK, ayrı adres; günde
+  20–30 ile başla, haftalar içinde 80–100'e çık; tek tek gönder, BCC yok, sona "istemiyorsanız yanıtlayın" satırı.
+- Açık: mail metnindeki "Türkiye'de onlarca kurs" iddiası için gerçek aktif kurs sayısı kullanıcıdan bekleniyor.
+
+## Zincire gelir payı: ödeme yöntemi (30.11.2026 — araştırma bitti, kararlar bekliyor)
+
+Ayrıntı: `docs/pazarlama/zincir_odeme_yontemi.md`. Öneri: doğrudan model (Play → Sorobit → zincir), "net" =
+Google, vergiler (20/B'de %15 banka kesintisi dahil) ve iadeler sonrası; %80 vergiden önce verilirse Sorobit'e
+yalnız %5 kalıyor. Ödeme Wise TL→IDR, 3 ayda bir, 100 USD eşik (Wise'ın ticari kullanım onayı teyit edilecek).
+**Karar (kullanıcı, 30.11.2026): %80 vergiden sonra hesaplanır** (100 TL → zincir 68, Sorobit 17).
+Bekleyen: mali müşavir soruları (bölüm 8), Wise'a soru, kullanıcının 20/B belgesi/şirket durumu. Hesap/ödeme/başvuru yapılmadı.
+
+## Instagram DM ile kurs/eğitmen erişimi (30.11.2026 başladı)
+- Listeler + onaylı metinler: docs/pazarlama/hindistan_ilk20_ig.md (@sorobitapp), endonezya_ig_dm_ilk20.md (@sorobitapp.id),
+  turkiye_ig_dm_ilk20.md (@sorobitapp.tr). Kayıt: docs/pazarlama/ig_dm_gonderim_log.md. Kural: hesap başına günde ≤10,
+  ≥60 sn ara, aynı zincirden günde 1 şube, ilk mesajda bağlantı yok; ikinci mesaj (bağlantı + "ilk 20 kurs ücretsiz Pro")
+  yalnızca cevap gelince ve kullanıcı onayıyla. Instagram uyarısında dur.
+- 30.11: ID 10, IN 10, TR 10 gönderildi (TR'de kullanıcı hesabı elle değiştirdi; Chrome'da hesap değiştirme şifre
+  istiyor, ajan şifre girmez). İletilemedi: @aysel.ozken (mesaj isteklerine kapalı). Teslim şüphesi: @jtcsempoaarosuka,
+  @aaa1abacus. TR istekler kutusunda 4 cevapsız "bilgi alabilir miyim" (muhtemelen veli) var.
+- 02.12 (kullanıcı kararı: ID kurslarına da @sorobitapp.tr'den, Endonezce mesaja "Kami tim Sorobit dari Turki 🇹🇷…"
+  cümlesi eklenerek): ID 5 (A-6,11,16,19,20) + TR 5 (B-11–15) gönderildi. Ertelenen ID: 10,12,14,18 (SIP), 17 (Edumisi).
+  Sıcak TR adaylar (kullanıcı kendisi cevaplıyor): @nihal_yurt16 (kuruyor), @ahsendinceregitim (öğretmen hesabı onay
+  bekleyecek), @mental.aritmetik (değerlendiriyor). ID ve IN listeleri tükeniyor → yeni liste gerekir.
+  02.12 ek: IN 5 (H-4,13,14,17,18) @sorobitapp.tr'den, "We're the Sorobit team from Turkey 🇹🇷…" cümlesiyle. H-16 profil
+  yok. IN'de kalan: 5, 15 (SIP), 19, 20.
+- Anlaşan kurs için 3 adım: öğretmeni onayla (teacherApproved) + kurs_ogretmeni_ata.js + --ucretsiz-pro.
+
+## Hindistan Meta kampanyası videoları (28.11.2026 — videolar hazır, kampanya kurulmadı)
+
+İki kampanya kararı (kullanıcı): (1) kurs sahibi/eğitmen, mesaj hedefi, A2e_EN + C5_EN; (2) veli/soroban ilgisi,
+uygulama yükleme hedefi, Reklam 7, 15, 18 EN. 10/14/16 elendi. Hepsinin `_4x5` (bulanık kenarlı 1080x1350) sürümü var.
+- `Sorobit_tanitim\reklam\Sorobit_reklam_A2e_EN.mp4` (43,3 sn), `C5_EN` (29,3 sn): betikler `montaj\betikler\reklam_en_*`,
+  sesler `reklam\ses_en\` (a1–a12, c2–c6, `metinler.txt`), Jessica, ElevenLabs WEB arayüzünden (Starter hesabı, Chrome).
+  Kart "First 20 teachers who sign up / Free access".
+- `reklam7\Sorobit_reklam7_rekor_EN_play.mp4` (52,5 sn; kapanış "Tap Install and start free today!" Liam, `ses_en\i_play.mp3`),
+  `reklam15\Sorobit_reklam15_EN_play.mp4` (33,6 sn; eski "10 Kasım" takip kapanışı yerine Play), `reklam18\Sorobit_reklam18_EN.mp4`
+  (12,8 sn; `render:r18en`, `Reklam18.jsx` artık `yap(dil)`; TR karesi kontrol edildi).
+- ElevenLabs: ortamdaki `ELEVENLABS_API_KEY` ÜCRETSİZ hesaba ait (~0–200 karakter kaldı); Starter hesabı yalnızca Chrome'da
+  açık, ~4.378 karakter kaldı (28.11). Sesler dinlenmedi / Scribe ile doğrulanmadı.
+- Açık noktalar: 7 ve 18 kancaları üçüncü taraf çekimi (ücretli reklamda telif riski); 7/15 oyun kaydında Türkçe arayüz
+  ("Aferin", "Devam et"); İngilizce uygulamada Veli Paneli ders kartında "20dk" Türkçe kısaltması sızıyor (uygulama hatası).
+- Meta (28.11.2026 akşam, Chrome'da kuruldu, YAYINLANMADI): "IN | Abacus teachers | WhatsApp | Kasim 2026" taslağı
+  tamam (2 set × 52 TL, bitiş 6.12, Android, A2e_EN + C5_EN). "IN | Parents abacus | App install | Kasim 2026" yarım:
+  Sorobit Meta uygulama kataloğunda çıkmadığı için Trafik hedefi; Set 1 hazır, reklamda Play URL'si ve videolar girilemedi
+  ("Yönlendirme Hedefi" bileşeni yüklenmedi); Set 2 ve reklam 15/18 yok. 7 ve 15 için ≤10 MB kopyalar `_EN_play_meta.mp4`.
+- Play Console Hindistan (INR) fiyatı alınamadı: Chrome'da farklı Google hesabı, yerleşik panel gizliyken Play boş.
+- Karar (29.11.2026, kullanıcı): Hindistan Kampanya 1 taslakta bekler; Endonezya'daki numara listesi seti iyi sonuç verirse
+  Hindistan'a da numara listesi eklenecek (Meta kuralı/DPDP riski kullanıcıya söylendi). Kampanya 2 (veli) Hindistan yerine
+  ENDONEZYA için kurulacak, Endonezya'daki ilk kampanya onaylandıktan sonra.
+- Endonezce Play kapanışlı videolar (29.11.2026, hazır, kareleri kontrol edildi, sesler dinlenmedi):
+  `reklam7\Sorobit_reklam7_rekor_ID_play.mp4` (56,7 sn, Liam), `reklam15\Sorobit_reklam15_ID_play.mp4` (42,1 sn, Honeypie),
+  `reklam18\Sorobit_reklam18_ID.mp4` (13,8 sn, Honeypie; `render:r18id`); her birinin `_4x5` ve ≤10 MB `_meta` kopyası var.
+  Kapanış "Ketuk Instal dan mulai gratis hari ini!" / "Gratis di Google Play". 7 ve 15 ID için render script'i yok
+  (`Reklam7RekorID`, `Reklam15ID` elle render). ElevenLabs Starter kalan ~4.141 karakter.
+  + `reklam16\Sorobit_reklam16_yeni_ID_play.mp4` (33,4 sn, Liam; "link di profilku" kapanışı yerine Play; `Reklam16Yeni.jsx`
+  `DILLER.id.h.kapanis`), `_play_4x5`, `_play_meta` (9 MB). Endonezya veli kampanyası 4 video: 7, 15, 16, 18.
+  Hazır reklam dosyaları dile göre `Sorobit_tanitim\reklam_meta\{ID,EN,TR}\` (kopya; asılları reklamN klasörlerinde).
+  TR Play kapanışlı (29.11.2026): 7 (Bunty), 15 ve 18 (Jessica), 16_yeni (Liam) `_TR_play` + `_4x5` + `_meta`;
+  16_yeni_EN_play (Liam, kredi yok). `Reklam7RekorPlay` + `src\r7tr_play_giris.jsx`; Reklam15/16Yeni/18 TR kapanışı artık Play
+  (16'da eski profil-link kartı yalnızca AR'da). Ses hamları `reklamN\ses_tr_play\`.
+  15_ID'de "soroban" → "sempoa" (ekran + p1/p2 sesi Honeypie, `ses_id\p{1,2}_sempoa.mp3`; eski wav'lar `*_soroban_eski`),
+  `_play/_4x5/_meta` yeniden üretildi ve reklam_meta\ID'ye yazıldı. ElevenLabs Starter kalan ~3.753 (29.11).
+- Endonezya veli kampanyası (29.11.2026, TASLAK, yarım): "ID | Orang tua sempoa | Play trafik | Kasim 2026", Set 1 "Minat"
+  hazır (52 TL, bitiş 7.12, Endonezya, 25–45, Android, AN kapalı; ilgi: Parenting, Matematik, Erken çocukluk eğitimi,
+  İlköğretim; ~28–33 milyon). Meta'da "sempoa/abacus/aritmatika" ilgi alanı YOK. Meta "6–8 yaş çocuklu ebeveynler"
+  demografisini öneriyor (eklenmedi). Reklam düzenleyici Chrome'da donduruyor → 4 reklam ve Set 2 yapılmadı.
+  → TAMAMLANDI (29.11.2026, yayınlanmadı): Set 1 "Minat" + Set 2 "Advantage+", her birinde r7/r15/r16/r18 (9:16 `_meta` +
+  4x5), demografi 6–8 ve 9–12 yaş çocuklu ebeveynler, optimizasyon Bağlantı tıklamaları, URL
+  `https://numigo-new.web.app/i?k=meta_veli_id` (Meta trafik hedefinde play.google.com URL'sini KABUL ETMİYOR, #1487810).
+  → YAYINLANDI (29.11.2026 ~19:40, kullanıcı onayıyla, yalnızca bu kampanya: 1 kampanya + 2 set + 8 reklam). Setler
+  "Reklamlar Aktif Değil" (Meta incelemesi). Önizlemede Set 1 r7'deki Meta'nın eklediği "İlgili medya" silindi.
+  Yayın: listeden yalnızca kampanya satırı seçilip satırdaki "Yayınla" — sol üstteki "Gözden Geçir ve Yayınla" TÜM taslakları yayınlar.
+  Kitle daraltıldı (29.11.2026 akşam, kullanıcı kararı; ID "Minat" düzenlemesi yayınlandı, IN "Ilgi alanlari" taslakta):
+  ilk kutu YALNIZCA 6–8 + 9–12 yaş çocuklu ebeveyn demografisi, "Daralt" ile ilgi alanları (Parenting, Matematik,
+  İlköğretim, [ID: Erken çocukluk eğitimi, eğitici oyuncak], Eğitim, Çocuk gelişimi, Eğitim teknolojisi, Montessori,
+  Öğrenme, Yapbozlar ve bilmeceler). Kitle ID ~0,70–0,83 milyon (önce 28–33 milyon), IN ~1,5–1,7 milyon (önce 66–78 milyon).
+  Meta'da yok: Kumon, homework, tutoring, brain teasers, Vedic Mathematics. Advantage+ setleri değişmedi.
+  Karar: Hindistan kampanyaları Endonezya'nın 3–4 günlük sonucuna göre (kazanan videolar) yayınlanacak.
+- Hindistan veli kampanyası "IN | Parents abacus | Play trafik | Kasim 2026" (29.11.2026, TASLAK tamam, yayınlanmadı):
+  aynı yapı, EN videolar, URL `/i?k=meta_veli_en`, 2 set × 52 TL, bitiş 7.12. Play Console'da `utm_source=meta_veli_id|en`
+  ile reklamdan gelen indirmeler ayrı görünür. Yayını kullanıcı açar.
+  → YAYINLANDI (30.11.2026 ~20:30, kullanıcı onayıyla; diyalog 1/2 kampanya, 2/4 set, 8/12 reklam). Endonezya dökümü
+  (28–30.11): Advantage+ 25–44 yaş tıklaması ~0,32 TL, ilgi seti ~0,70 TL; videolarda 16 ve 7 önde, 15/18 neredeyse
+  hiç gösterilmedi → kullanıcı Advantage+ ağırlıklı iki seti seçti. Hindistan'da set bütçesi en az 51 TL (26 TL
+  reddedildi) → iki set 52/52, bütçe paylaşımı %20 açık. Setlere ayrı kaynak: Advantage+ `meta_veli_adv_en`, ilgi
+  `meta_veli_ilgi_en` (8 reklam tek tek doğrulandı). Başlangıç 30.11, bitiş 7.12. Not: kampanya filtreliyken set
+  listesi Teachers kampanyasının setlerini de gösterebiliyor — kopya sanma, breadcrumb'a bak. Kalan 7 taslak Teachers'ın.
+
+## ÜRETİM: sürüm 27 Google incelemesine gönderildi (27.11.2026 ~20:00)
+Play vitals çökme düzeltmeleri (24a7029) + versionCode 27 (de83027), ikisi de push edildi. AAB `app/release/sorobit-27.aab`
+(imzalı Numigo, 70,8 MB; test anahtarları kapalı, YAYIN_ONCESI_KONTROL geçti). Üretim %100, hedeflenen tüm ülkeler,
+yönetilen yayınlama KAPALI → onaylanınca kendiliğinden yayına girer. Desteklenen cihaz sayısı 26 ile aynı (12.561 telefon).
+Sürüm notları tr/en/id/ar ("kararlılık güncellemesi: kayıt, ders ve haritadaki kapanmalar"). AAB'yi kullanıcı yükledi
+(yerleşik tarayıcı dosya seçemiyor). Düzeltilenler: kayıt akışında arka plandan dönüşte commit çökmesi (onResume'a
+erteleme), AbacusFragment süreç geri yüklemesinde `!!` NPE, MapFragment Firestore geri çağrısında binding NPE,
+NewChestFragment/AbacusCustomizationFragment ayrılmış fragment, MainActivity enableEdgeToEdge sırası (tablet döndürme).
+Telefonda "Etkinlikleri saklama" ile deneme kullanıcıda; yayından sonra Play vitals'ta bu kümelerin 27'de bitmesine bak.
+
+## ÜRETİM: sürüm 26 Google incelemesine gönderildi (21.11.2026 ~01:10)
+AAB `app/release/sorobit-26.aab` (HEAD 38e646a, imzalı Numigo, 70,8 MB; test anahtarları kapalı). Üretim, %100,
+hedeflenen tüm ülkeler, yönetilen yayınlama KAPALI → onaylanınca kendiliğinden yayına girer. Sürüm notları tr/en/id/ar
+(kurs sınıfları, Ödevlerim, öğretmen sınıf silme). Hızlı kontrol uyarısı `android.hardware.screen.portrait` (dikey ekran
+zorunlu) "bu değişikliklerin yayınlanması daha önemli" diye yoksayıldı; desteklenen cihaz sayısı 25 ile aynı (12.528 telefon).
+Kullanıcı öğretmen hesabıyla sınıf silmeyi telefonda denedi: başarılı.
+
 ## Öğretmen sınıfını siler (21.11.2026 — sürüm 26'ya giriyor; telefona kuruldu 00:34; 6a96e36 push edildi, deleteClass + 12 sınıf fonksiyonu CANLIDA; telefonda deneme silmesi kullanıcıda)
 Kullanıcı kararı: **gerçek silme** (arşiv değil). Sınıf ayrıntısı → Sınıf ayarları paneli → en altta kırmızı "Sınıfı sil"
 → geri alınamaz olduğunu söyleyen onay → `deleteClass` callable (functions/index.js `deleteClassData`; yetki
@@ -1306,6 +1515,33 @@ kadar az. Bu ücretli reklamlar; organik Reels'te kitleyi içerik belirliyor (bk
   doğrulandı; Arapça c'de marka "سوروبيت" "سرو بت" duyulduğu için Latin "Sorobit" yazıldı. Bunty sürümü yedek:
   `proje\public_yedek_bunty\` (sesler, zaman, kod) ve `reklam16\Sorobit_reklam16_yeni_bunty_takip.mp4`.
   Açık konu: s4/s5 "tamamen ücretsiz" diyor, uygulamada Pro abonelik var (kullanıcıya soruldu, cevap yok).
+
+## Reklam 63: kurucunun vizyonu, yeni çekim + "Google Play'de" (27.11.2026 — Liam sesiyle render edildi, yalnızca TR; kullanıcı bakmadı)
+
+Reklam 10'un mesajı (sorobanı Türkiye'de yaygınlaştırmak, matematiği sevdirmek), Instagram kopya saymasın diye her katmanı
+yeni. `src/r63/Reklam63.jsx` + `src/r63_giris.jsx`. Şimdiki çıktı (kullanıcı kararı "geçici sesle kalsın"):
+`reklam63\Sorobit_reklam63_gecici_ses.mp4`. `npm run render:r63` → `reklam63\Sorobit_reklam63.mp4` (ElevenLabs sesiyle).
+- **Metin** (`araclar/r63_sesler.mjs`, ortak `r58_ses_ortak.mjs`): k1 "Matematik korkusu doğuştan gelmez." · k2 "Japonya'da
+  çocuklar on sayıyı göz açıp kapayıncaya kadar akıldan topluyor." · k3 "Sırları soroban. Küçük yaşta başlıyorlar ve
+  sayıları kafalarında boncuk gibi görüyorlar." · k4 "Bizim çocuklarımızda eksik olan yetenek değil, yöntem." · k5 "Ben de
+  bu yöntemi her eve taşımak için Sorobit'i geliştirdim." · k6 "Her ders bir oyun: rozet kazanıyor, sandık açıyor, liderlik
+  tablosunda yükseliyor." · k7 "Hayalim basit: matematik bu ülkede korkulan değil, sevilen ders olsun." · y "Sorobit artık
+  Google Play'de." · i "Profildeki linkten ücretsiz deneyin, takip etmeyi de unutmayın."
+- **Ses:** ElevenLabs'te 328 karakter kalmıştı (metin 555 karakter; sıfırlanma 20.12.2026), kısmi üretim yapılmadı → şimdilik geçici
+  Windows Tolga. Hasan Yasin kütüphane sesi ücretsiz planda API'den kullanılamıyor; `--uret` erkek Liam ile üretir.
+  **27.11.2026 akşam:** kullanıcı onayıyla yeni anahtarla Liam (Eleven v4) sesi bir kez üretildi (555 karakter, 9/9
+  satır), `render:r63` → `Sorobit_reklam63.mp4`; geçici sesli dosya duruyor. Yeni anahtarın `user_read` izni yok (kalan
+  kredi okunamıyor, araç "NaN" yazıp devam ediyor); anahtar dosyaya yazılmadı, komut satırında verildi:
+  `r58_ses_ortak.mjs` artık önce `process.env.ELEVENLABS_API_KEY`'i, yoksa kullanıcı ortam değişkenini okuyor.
+- **Reklam 10'dan farklar:** kanca Japonya salonu yerine krem zeminde kelime kelime çarpan "MATEMATİK KORKUSU DOĞUŞTAN
+  GELMEZ" + yuvarlak içinde aynalı eller; sıra kanca → Japonya → soroban/çocuk/abaküs → "yetenek değil, yöntem" (kırmızı
+  zemin, ay-yıldız, YÖNTEM damgası) → geliştirdim → oyun → hayal → Play. Klipler tam ekran değil, beyaz kenarlı eğik kartta
+  ve telefon çerçevesinde; farklı kesitler (japon 100. kareden üst kısım, shuzan aynalı yakın, r9_magaza2/rozet/sandık/
+  liderlik/kupayolu, eğitim 1,3x). Türk sınıfı fotoğrafı ve `babaji_meme` YOK. Yazı Inter + kontur yerine Baloo, altta
+  kelime kelime turuncu kutulu alt yazı; geçişler kayma yerine renkli halkalı daire. Müzik/efekt yeni sentez
+  (`araclar/r63_efektler.mjs` → `public/r63_*.wav`: 88 bpm Re majör elektrikli piyano, vuh/cin/tok/damga/kabarcik).
+  Kapanış ortak `PlayKapanis` (Play kartı, "Ücretsiz deneyin, takip edin", "👆 Profildeki linkten ücretsiz dene"); test,
+  INFO, "linki ben göndereyim" yok. Süre ~48 → ~38 sn.
 
 ## Reklam 10: kurucunun vizyonu (29.10.2026 — kullanıcının 12 kaydıyla render edildi, ses ElevenLabs "Hasan Yasin", ~48 sn)
 
@@ -4830,6 +5066,26 @@ bunlar kullanılıyor ve korunmalı:
   (`node functions/scripts/test-chest-rarity-table.js` gibi; tablo kopyalanmıyor, kaynaktan okunuyor)
 - `tools/rules-test/` — Firestore kuralları, emülatörle 22 test
 
+## Reklam 62: Reklam 15 benzeri TR tanıtım (27.11.2026 — Jessica sesiyle, düzeltmeli render; kullanıcı bakacak)
+
+"Bu çocuk bu işlemi kafasından mı yapıyor?" (Reklam 15'in kancası: üstte r10_japon perdesi, altta r11_cocuk) → soroban
+(abaküste 47 + 38 = 85) → kurs saatleri, yollar (ZOR) → Sorobit (soroban evinize) → Sobi + "Ücretsiz başla" → veli paneli
+→ "Günde 10 dakika, oyun oynar gibi" (konfeti/rozet/sandık) → ortak Google Play kapanışı (`PlayKapanis`). Müzik yok,
+efektler var. Yalnızca TR, 32,9 sn.
+- Kod: `reklam3\proje\src\r62\Reklam62.jsx`, giriş `src\r62_giris.jsx` (index.jsx'e dokunulmadı), zamanlar `src\r62\zaman.json`.
+- Ses aracı: `araclar\r62_sesler.mjs` (tr_sesler.mjs r15 yolunun kopyası: Jessica, HIZ 1,15, -14 LUFS). `--uret` yalnızca
+  hamı olmayan satırları üretir; kredi okunamazsa (user_read izni olmayan anahtar) uyarıp devam eder. Ham yoksa geçici
+  Windows TTS (Tolga). Jessica sesleri 27.11'de üretildi (hamlar `reklam62\ses`); yeniden üretmeye gerek yok.
+- Çıktılar: `reklam62\Sorobit_reklam62.mp4` (Jessica, güncel), `Sorobit_reklam62_gecici_ses.mp4` (ilk, Tolga sesli).
+  Yeniden render: proje klasöründen `npm run render:r62`. Sesleri yeniden üretmek gerekirse (kredi harcar):
+  `$env:ELEVENLABS_API_KEY='<anahtar>'; node araclar/r62_sesler.mjs --uret <ad,ad>` → `npm run render:r62`.
+- 27.11 düzeltmeleri (kullanıcı): (1) telefon kayıtları render'da 2–3 karede bir sıçrıyordu (kaynak düzgün 30 fps ama
+  B-kareli h264; OffthreadVideo kareleri kaçırıyordu) → kliplerin her karesi anahtar kare kopyaları
+  `public\r62_*.mp4` (`ffmpeg -vf fps=30 -c:v libx264 -crf 16 -g 1 -bf 0`), hep 1x oynar; kare farkı ölçümüyle çıktı
+  kaynakla birebir. Başka reklamda takılma olursa aynı çevrim işe yarar. (2) Senaryo saniyelerinden gelen alt sınırlar
+  cümle sonlarında 1–2 sn sessizlik bırakıyordu → sahne = ses + 8 kare (cümle arası ~0,27 sn). (3) Kanca Reklam 15'inkiyle
+  aynı; "47 + 38 = ?" etiketi ve "HESAP MAKİNESİ YOK" damgası kaldırıldı.
+
 ## Reklam 19–33: Sobi serileri (18.11.2026, paralel oturumlar)
 
 Viral video incelemelerinden (bkz. `docs/ICERIK_FIKIRLERI.md`: Duolingo, @gizlizekaegitim, Remix adayları) 16 video
@@ -4857,3 +5113,24 @@ Kurallar: `Videos\Sorobit_tanitim\REKLAM_19_28_ORTAK_KURALLAR.md`, `REKLAM_SOBI_
   (`7b9mYhmnp0y2qSH1FnBL`) ücretsiz planda API'den 402 → **Liam** (`TX3LPaxmHKxFdv7VOQHJ`). Gerçek Liam sesli: 44, 47, 50,
   55, 58; diğer 15'i geçici Tolga, `node araclar/rNN_sesler.mjs --uret` + render ile yenilenir. Anahtar 20.11'de değişti
   (ücretsiz, kredi bitti; yenileme 20.12.2026). Hiçbiri yayınlanmadı, insan gözüyle izlenmedi.
+
+### Ünite sonu ustalık döngüsü (04.12.2026 — fikir aşaması)
+- Kullanıcı istiyor: ünite sonuna, o ünitenin kuralını içeren, kupa yolu gibi seviyeli uyarlanabilir bölüm; arka arkaya sayılar formatı (x+y değil), sayı adedi az artar, basamak ve gösterme hızı artar. Öneri: ana yolu kesmesin (zorunlu baraj değil), ilk sürüm kuralsız toplama ünitesi (i05–i10) sonuna, 3 sayı sabit. GA4 ünite tamamlama/geri dönüş + diğer takılma noktaları analizi alt oturumda (`ga4_unite_ve_takilma.md`, not klasörü).
+
+### Ekonomi analizi (05.12.2026 — salt okuma, not klasöründe ekonomi_analizi.md)
+- Hediye Pro 100/100 doldu (2 Ara); hediyesiz kohortta 13'ün 11'i kurulum günü can duvarına çarptı (i03, i04, i06 civarı). Hediyeler ~17 Ara–1 Oca bitecek.
+- Altının %73'ü harcanmıyor; seri dondurma 158 teklif / 0 satış. ≤14 satın alma 0; 3 satın almanın 3'ü can duvarından sonra. GA4 `purchase` deneme başlangıcını tam ücret yazıyor.
+- Güvenlik: `openChest` istemciden `startRarity=LEGENDARY` kabul ediyor (functions/index.js:6270-6291) — ayrı iş, karar bekliyor.
+
+### Reklam 53 Bunty sürümü (05.12.2026 — kredi bekliyor)
+- Chrome ElevenLabs'ta 19 kredi, gereken ~651. Betik hazır: `Videos/Sorobit_tanitim/reklam53/tts/r53_bunty.mjs` (adımlar reklam53/SENARYO.md sonunda).
+
+### Ustalık döngüsü + ünite ligi (05–06.12.2026 — derlendi, telefonda, COMMIT YOK)
+- Tüm ünite maratonlarına (Bölüm 1–6, i04 hariç; 26 ünite) "Ustalık" madalyonu: arka arkaya sayılar / çarpma, yalnız ünitenin kuralı + kuralsız, gizli uyarlanan zorluk (30 seviye, 14 üstü uzmanlar için; hızlı tırmanma +2/+3), seri (kupa 10→30), kayıpsız sınırsız toplam kupa.
+- Lig ünite başına, yalnız botlar, 6 lig (Bronz…Elmas); süre yok, lidere çıkınca anında terfi, düşme/sıfırlama yok; tur sonu sıralama tırmanış + terfi animasyonu; profilde en yüksek lig kupası + toplam kupa. Sunucu: `users/{uid}/masteryProgress/*` (rules/functions değişmedi). Görseller ChatGPT, `league_*.png`.
+- Değnek (kural tablosu) maratonda varsa ustalıkta da var; "sıradaki sayıya geç" tanıtımı görülmemişse ustalıkta bir kez.
+- GA4: `mastery_*` olayları + Crashlytics anahtarları. Ayrıntı ve zorluk tabloları: `docs/UNITE_SONU_DONGUSU_TASARIM.md`.
+- Sobi "Abaküste göster" klavyeyi kapatıyor (SobiChatFragment, MistakeReviewDialog).
+- Ana sayfa yavaşlığı ölçüldü: ustalık sebep değil (soğuk açılış ~1,27 sn aynı; açılış ekranı + güncelleme kontrolü ~4,5 sn); madalyon çizimi arka plana alındı.
+- Test hesabı basar100 ustalık verisi `tools/ustalik/ustalik_sifirla.js` ile sıfırlanabiliyor (kuru çalışma, `--yaz`).
+- Açık: telefonda tam deneme → commit + push. Ekonomi önerileri (hediye Pro ~17 Ara'da bitiyor) bekliyor.

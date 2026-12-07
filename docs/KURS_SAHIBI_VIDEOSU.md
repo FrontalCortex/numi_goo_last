@@ -21,6 +21,17 @@ yeni önek `sahip_v2_sound` (0–31 aynı, eski 38–41 → 32–35); eski dosya
 betiğin eski hâli `sahip_metin.js.yedek_20261119`. Bütün sahneler baştan üretildi: önbellekteki `s6.mp4` sesten
 kısa kalmıştı ve VELİ'den sonrası görüntüsüz çıkıyordu.
 
+## Endonezce ve İngilizce montaj (20.11.2026)
+
+`Videos\Sorobit_tanitim\sahip_id\Sorobit_kenapa_ID.mp4` (2:36) ve `sahip_en\Sorobit_why_EN.mp4` (2:13). Betikler
+`montaj\betikler\sahip_id_metin.js` / `sahip_en_metin.js` (kesim noktaları ve gerekçeleri içinde), yapı grafiği
+`node sahip_yapi.js id|en`. Seslendirme ElevenLabs Sarah, Eleven v4, `language_code` id/en (`ses_uret.js sahip_id|sahip_en`;
+dil, açılış ve kapanış metni betiğin META'sında). 29'ar satır, ~3.900 karakter, **ücretsiz plan anahtarıyla** üretildi:
+ticari kullanımdan önce lisans (Starter) gerekiyor. Telaffuz otomatik doğrulanamadı (anahtarın speech_to_text izni yok).
+Türkçe v2'ye göre çıkan satırlar: "her soru kurala uygun üretilir", "onar soruluk adımlar", "bu hafta / geçen hafta",
+"konu adım adım anlatılır". Motor düzeltmesi (`ogrenci_metin.js`): ses uzun sürünce eklenen donuk kare artık parçanın
+bulanıklığını (bl) taşıyor; hız etiketi metni `META.hiz` (Dipercepat / Sped up).
+
 ## Endonezce çekim (19–20.11.2026)
 
 Ham kayıtlar `Videos\Sorobit_tanitim\id_*.mp4`. Arayüz Bahasa Indonesia, telefon Xiaomi, versionCode 26 debug.
@@ -260,3 +271,171 @@ kısa (3–5 soru) bir ödev ver; Esma ile aç ve 2–3 soru çöz. Cevabın yaz
   çıkarmada başlangıç sayısı sayılmıyor, sonuç negatife düşmüyor.
 - Montaj, öğretmen videosu gibi `kurs_metin.js` düzeninde yeni bir dosyayla (`sahip_metin.js`)
   yapılacak; 1, 3 ve 8. bölümlerin grafikleri HTML'den üretilecek.
+
+
+## v3: sessiz bekleyişler kısaltıldı (26.11.2026)
+
+Kullanıcı: konuşma bittikten sonra ekran 1–2 sn sessiz kalıyordu. Sebep: yazının kayıt parçaları seslendirmeden
+uzundu. `betikler/sessiz_kes.js` (META `sessizKes: true`, ara dosyalar `ara_v3`): yazı sese sığmıyorsa kayıttaki
+**durgun aralıklar** (yükleniyor, dokunmadan önce bekleme; `freezedetect`, fps=30 sonrası zaman) kısaltılır, her
+birinden 0,3 sn, yazının son durgun aralığından (dokunuşun sonucu) en az 1 sn kalır; yetmezse parçalar en fazla
+1,25 kat hızlanır (parça hızı ≤ 2). Donmuş kare eklenmez; `bl` bulanıklıkları ve KES aralıkları aynen; sesler ve
+yazılar değişmedi. Dikte bölümleri (`kesme: 0`) sayı aralarından kesilmez: "Başla"dan önceki bekleme atlanıp tek tip
+hızla (1,15–1,2) kısaltıldı. Ölçüm: `node sessizlik_olc.js <ad>`. Eski motorla çıkan videolar değişmez.
+- Türkçe tanıtım: 19 yerde ~53 sn sessizlik → 1 yer (~1 sn, gönderildi ekranı). `Sorobit_neden_v3.mp4` 2:27 (v2 3:10).
+  Elle: dikte 34,7–39,9 ("Doğru!" sese sığmadı), Veli Dersler 14,5–19,5 + 23,5–26,5, Evde eğitim 15,3–19, test 31,3–33, kupa 37–41.
+- Endonezce tanıtım: 15 yer / ~40 sn → 0. `Sorobit_kenapa_ID_v3.mp4` 2:04 (2:36). Dikte 45,1–50,9 ("Benar!" görünür).
+- İngilizce tanıtım: 13 yer / ~30 sn → 0. `Sorobit_why_EN_v3.mp4` 1:50 (2:13). Dikte 31–36,3 ("Correct!" görünür).
+
+## Reklam kısa sürümleri (TR, 27.11.2026)
+
+Meta reklamları için üç dikey video, v3'ün satırlarından ve mevcut seslerinden (`sahip\ses\sahip_v2_soundN.mp3`; yeni
+seslendirme yok). Çıktılar `Videos\Sorobit_tanitim\reklam\Sorobit_reklam_{A,B,C}_TR.mp4`, ara dosyalar `reklam\ara_tr\{a,b,c}`,
+kontrol kareleri `reklam\kontrol`. Betikler `montaj\betikler\reklam_tr_{a,b,c}_metin.js` (+ `reklam_tr_ortak.js`) ve
+`reklam_montaj.js` (`ogrenci_montaj.js`'in kopyası; eski videolar etkilenmez). Kesimler v3 ile aynı, `sessizKes` açık,
+1,4 kat genel hız ve Smile müziği aynı. Yazı → ses eşlemesi parçadaki `n` alanıyla.
+Üretim (Git Bash): `VIDEO=reklam_tr_a node ogrenci_grafik.js && VIDEO=reklam_tr_a node reklam_montaj.js`
+(`OLC=1` yalnızca sessizlik raporu, `RAPOR=1` kesim ayrıntısı).
+
+| Sürüm | Süre | Satırlar (N) |
+|---|---|---|
+| A "Altı gün" | 25,5 sn | 0 (açılış grafiği) → 18 → 21 → 27 → 29 |
+| B "Kâğıt kontrolü" | 23,7 sn | 21 (ilk karede, büyük yazı) → 23 → 24 → 27 → 28 |
+| C "Veliye görünürlük" | 21,6 sn | 29 (ilk karede, büyük yazı) → 30 → 25 → 26 → 31 |
+
+- Son ~4 sn teklif kartı (seslendirmesiz, müzik altta): "İlk 20 kursa / Şubat sonuna kadar ücretsiz / Sonrasında kalıcı
+  %50 indirim / Sorobit · Google Play". Fiyat ve telefon yok.
+- C'de 25 ("bu hafta / geçen hafta") süre 20 sn'nin altına düşmesin diye eklendi; 25, 26 ve 31 veli kaydının
+  (guncel2_veli, Ted) Ödev başarısı ekranından; yerleşim öğretmendekiyle (guncel1) aynı, odaklar da aynı.
+- Konuşmalar arası en uzun boşluk 0,57 sn (çıktı saniyesi); son sesten teklif kartına 0,1–0,5 sn.
+
+### A2 "Sade" (seslendirmesiz, 27.11.2026)
+
+İlk kez gören kurs sahibi ne olduğunu anlamıyordu; A2'de seslendirme ve bölüm çipi yok, yalnızca büyük yazı + Smile müziği.
+Betik `reklam_tr_a2_metin.js` (`reklam_montaj.js`; çip artık isteğe bağlı, eski reklamlar değişmez). Çıktı
+`reklam\Sorobit_reklam_A2_TR.mp4` (~20,3 sn), ara dosyalar `reklam\ara_tr\a2`, kontrol kareleri `reklam\kontrol\A2_s1…s6.png`.
+Üretim: `VIDEO=reklam_tr_a2 node ogrenci_grafik.js && VIDEO=reklam_tr_a2 node reklam_montaj.js`.
+
+| Sahne | Yazı | Kayıt (ham sn) |
+|---|---|---|
+| 1 | Soroban kursları için **ödev ve takip** uygulaması (+ küçük SOROBIT etiketi) | kurs6_kim_bitirdi 29,2–34,1 |
+| 2 | Öğrencinize **kural kural** ödev verin | sahip1_form 55,3–59,8 (Konu kartı odakta) |
+| 3 | Gelişimini **grafikte** görün | guncel1_ogt_basari 25,8–30,2 (Başarı grafiği odakta) |
+| 4 | En çok **hangi kuralda** hata yaptığını görün, ona göre ödev verin | guncel1 31,4–37,7 (Toplama, sonra Çıkarma kartı odakta) |
+| 5 | Çocuğun gelişimini **veliye** grafikle gösterin | guncel2_veli 9,6–11,4 + 13,3–14 + 14,5–16,5 (Veli Paneli satırı, Son 7 gün kartı) |
+| 6 | Teklif kartı (A/B/C ile aynı) | — |
+
+- Ses: yalnızca müzik (META.muzikDb -6 dB; A/B/C'de -22) ve uygulamanın kendi dokunma sesleri; ortalama ses A_TR ile aynı (~-21 dB).
+
+### A2b (seslendirmesiz, 27.11.2026)
+
+A2 ile aynı; yalnızca 2. sahne ("kural kural ödev verin") ödev formunu gösteren altı kısa alt sahneye genişledi.
+Betik `reklam_tr_a2b_metin.js` (s1, s3–s5 ve teklif kartı `reklam_tr_a2_metin.js`'ten alınır; motor değişmedi). Çıktı
+`reklam\Sorobit_reklam_A2b_TR.mp4` (~33,7 sn), ara dosyalar `reklam\ara_tr\a2b`, kontrol kareleri `reklam\kontrol\A2b_*.png`.
+Üretim: `VIDEO=reklam_tr_a2b node ogrenci_grafik.js && VIDEO=reklam_tr_a2b node reklam_montaj.js`.
+
+| Alt sahne | Yazı | Kayıt (ham sn) |
+|---|---|---|
+| 2a | Öğrencinize **kural kural** ödev verin | kurs4 37–39,7 (Ödevler → Yeni ödev; odak yok) |
+| 2b | Kuralı seçin: **5'lik, 10'luk, Boncuk** | sahip1_form 55,3–58,6 + 64–65,8 (Konu kartı) |
+| 2c | **Abaküslü** ya da **Abaküssüz** | sahip1_form 77–80, Abaküssüz anında 1 sn donmuş kare (düğmeler) |
+| 2d | **Basamak** ve **sayı adedini** belirleyin | kurs4 52–57 ×1,15 (basamak 1→2, sayı adedi 3→4) |
+| 2e | Sayıların **gösterilme hızını** ayarlayın | sahip1_form 109,6–114,9 ×1,2 (1,5→0,5→3,5→3) |
+| 2f | **Hangi sayıların** geleceğini bile seçin (+ küçük "Örn. 5'likte yalnızca 1, 2, 3") | guncel3 16–19,3 ×1,5 + 19,3–21,6 (5'lik kartı; 4 kapanıyor) |
+
+### A2c (Bunty, seslendirmeli, 27.11.2026)
+
+A2b'nin seslendirmeli sürümü: ElevenLabs "Bunty - Funny Best Friend" (Eleven v4, kullanıcının web hesabından), 11 cümle
+(`reklam\ses_tr_a2c\a2c_1–11.mp3`; 1–10 = yazılar sırayla, 11 = teklif kartı). İşlem `reklam_tr_a2c_ses.sh` → `islenmis\a2c_N.wav`:
+baş/son sessizlik kırpma, iç duraklama ≤0,14 sn, 1,15 kat, kazanç + alimiter (level=disabled) ile -14 LUFS.
+Betik `reklam_tr_a2c_metin.js`; motor `reklam_montaj.js`'e yalnızca A2c'nin kullandığı anahtarlar eklendi (`sesSonda`: ses son
+birleştirmede eklenir, 1,4 kat genel hızdan etkilenmez; `kapanisSes`, `sesUzanti`, `muzikSonFade`, `limiterSeviye`; yedek
+`reklam_montaj.js.yedek_20261127_a2c`). Sahne süresi = ses + ~0,5 sn; görüntü A2b ile aynı (s2a 35,9–40, s2f ilk parça normal hız).
+Teklif kartı A2c'ye özel: "Başvuran ilk 20 kursa / Ücretsiz erişim / Sorobit · Google Play" (indirim ve tarih yok), süre = ses + 0,8 sn.
+Müzik -22 dB, son 1 sn kısılır. Çıktı `reklam\Sorobit_reklam_A2c_TR.mp4` (~37 sn), ara `reklam\ara_tr\a2c`, kontrol `reklam\kontrol\A2c_*.png`.
+Üretim: `VIDEO=reklam_tr_a2c node ogrenci_grafik.js && VIDEO=reklam_tr_a2c node reklam_montaj.js`.
+
+### C2 (veli, Bunty, seslendirmeli, 27.11.2026)
+
+Veli görünürlüğü açısı; A2c ile aynı altyapı, görsel dil ve ses işlemi. 7 hazır Bunty sesi (`reklam\ses_tr_c2\c2_1–7.mp3`; 1–6 yazılar,
+7 teklif kartı), işlem `reklam_tr_c2_ses.sh` (A2c'nin aynısı) → `islenmis\c2_N.wav`. Betik `reklam_tr_c2_metin.js`; 2. sahnedeki adım
+etiketleri ("1 · Kuralı seç", "2 · Gönder") `reklam_tr_c2_etiket.js` ile çizilen saydam PNG'ler, motorun mevcut `ek` katmanıyla
+(motor değişmedi). Teklif kartı A2c'ninki. Çıktı `reklam\Sorobit_reklam_C2_TR.mp4` (~26,9 sn), ara `reklam\ara_tr\c2`, kontrol `reklam\kontrol\C2_*.png`.
+Üretim: `VIDEO=reklam_tr_c2 node ogrenci_grafik.js && node reklam_tr_c2_etiket.js && VIDEO=reklam_tr_c2 node reklam_montaj.js`.
+
+| Sahne | Yazı | Kayıt (ham sn) |
+|---|---|---|
+| 1 | Soroban kursları için **ödev ve takip** uygulaması | A2c s1 (kurs6 29,2–34,1) |
+| 2 | Kuralı seçin, uygulamadaki **öğrencilerinize gönderin** | kurs4 40,5–41,6 (5'lik seçilir, "1 · Kuralı seç") + 42,2–44,4 ×2,5 kayış + 94,8–95,95 ("Ödevi gönder", "2 · Gönder") + 109,45–111,2 ("Ödev 14 öğrenciye gönderildi.") |
+| 3 | Öğrenci evde çözer, sonucu **hem siz hem veli** görür | kurs5 170,5–173,9 + "Doğru!" 0,7 sn donmuş + guncel2_veli 10,4–11,95 (Veli Paneli satırı) |
+| 4 | Veli, çocuğunun **hangi kuralda** ne kadar başarılı olduğunu telefonundan görür | guncel2 23,6–24,7 (Ödev başarısı kartı) + 33–38,3 (Toplama, sonra Çıkarma kartı) |
+| 5 | Bu haftayı geçen haftayla karşılaştırır, gelişimi **grafikte** izler | guncel2 25,1–28 (Bu hafta %90) + 28–29,9 ×0,6 (grafik) |
+| 6 | Veli görüşmelerinde **somut veriyle** konuşursunuz | guncel2 29,9–31,3 (Boncuk grafiği) + 31,3–33 ×0,6 (Kural ustalığına kayış) |
+
+- Konuşmalar arası en uzun boşluk 0,63 sn (2. sahne sonu, gönderildi bildirimi ~1 sn); diğerleri 0,45 sn. Ses -14,3 LUFS, tepe -3,8 dBFS.
+
+### A2d / C3 (eğitmen, 27.11.2026)
+
+A2c ve C2'nin "eğitmen" sürümleri; yalnızca açılış ve kapanış farklı. 1. sahne yazısı "Soroban eğitmenleri için **ödev ve takip**
+uygulaması" (vurgu A2c'deki gibi yalnızca "ödev ve takip"), teklif kartı üst satırı "Başvuran ilk 20 eğitmene" (tek satıra sığsın diye
+92 yerine 80 px; kart ve alt satır aynı). İki yeni Bunty sesi (`reklam\ses_tr_egitmen\acilis_egitmen.mp3`, `kapanis_egitmen.mp3`),
+işlem `reklam_tr_egitmen_ses.sh` (A2c işleminin aynısı) → `islenmis\*.wav` (3,00 / 4,01 sn, -14,3 / -14,2 LUFS); betik motorun ad
+düzeni için `ses_tr_egitmen\a2d\a2d_1–11.wav` ve `c3\c3_1–7.wav` kopyalarını da kurar (aradaki sesler A2c / C2'nin işlenmişleri).
+Betikler `reklam_tr_a2d_metin.js` (A2c'yi require eder) ve `reklam_tr_c3_metin.js` (C2'yi require eder; etiket PNG'leri C2'ninki);
+A2c/C2 betik ve çıktıları değişmedi. Çıktılar `reklam\Sorobit_reklam_A2d_TR.mp4` (37,24 sn, -14,4 LUFS) ve `Sorobit_reklam_C3_TR.mp4`
+(27,10 sn, -14,3 LUFS); açılış sesi 0,14–3,14 sn, kart A2d'de 32,25 sn'den, C3'te 22,10 sn'den itibaren (öncekilerden ~0,2 sn geç).
+Ara `reklam\ara_tr\a2d`, `c3`; kontrol `reklam\kontrol\A2d_*.png`, `C3_*.png`.
+Üretim: `VIDEO=reklam_tr_a2d node ogrenci_grafik.js && VIDEO=reklam_tr_a2d node reklam_montaj.js` (c3 aynı).
+
+### A2e (eğitmen + "öğrenci evde çözer", 28.11.2026)
+
+A2d'nin aynısı + ödev bölümünün sonunda (2f'den sonra, "grafikte görün"den önce) yeni sahne 2g: "Öğrenci ödevi **evde** çözer,
+uygulama her cevabı **anında kontrol** eder". Görüntü kurs5 34,6–40,85 (Başla'ya dokunuş 34,75 → 73 · 14 · 11 · ? tek tek, öğrenci
+abaküste çözer → Kontrol 40,2 → "Doğru!" 40,35; normal hız, kesme yok) + "Doğru!" karesinde donmuş kare; "Doğru!" penceresi odakta.
+Yeni Bunty sesi `reklam\ses_tr_egitmen\ogrenci_evde.mp3` → `islenmis\ogrenci_evde.wav` (A2c işlemi; `reklam_tr_a2e_ses.sh`, 4,10 sn,
+-14,1 LUFS). Yazı sırası kaydığı için sesler `ses_tr_egitmen\a2e\a2e_1–12.wav` (8 = yeni ses, 9–11 = A2c 8–10, 12 = kapanış).
+Betik `reklam_tr_a2e_metin.js` (A2d'yi require eder; A2d betik ve çıktıları değişmedi). Çıktı `reklam\Sorobit_reklam_A2e_TR.mp4`
+(41,79 sn, -14,4 LUFS, tepe -3,7 dBFS; yeni ses 22,95–27,04 sn, "Doğru!" ~26,9 sn, kart 36,79 sn'den; konuşmalar arası en uzun
+boşluk 0,52 sn), ara `reklam\ara_tr\a2e`, kontrol `reklam\kontrol\A2e_*.png`.
+Üretim: `sh reklam_tr_a2e_ses.sh` (yalnızca ses değişince), `VIDEO=reklam_tr_a2e node ogrenci_grafik.js && VIDEO=reklam_tr_a2e node reklam_montaj.js`.
+
+### C4 (C3 + öğrenci seçimi, 28.11.2026)
+
+C3'ün aynısı; yalnızca 2. sahne değişti. Yazı/ses: "Vereceğiniz ödevin **kurallarını** seçin ve **seçtiğiniz öğrencilere** gönderin"
+(Bunty, `reklam\ses_tr_egitmen\c_kural_gonder.mp3` → `islenmis\c_kural_gonder.wav`, A2c işlemi, 3,84 sn, -14,1 LUFS; `reklam_tr_c4_ses.sh`,
+motor ad düzeni için `ses_tr_egitmen\c4\c4_1–7.wav`, 2 = yeni ses, diğerleri C3). Betikler `reklam_tr_c4_metin.js` (C3'ü require eder)
+ve `reklam_tr_c4_etiket.js` ("1 · Kuralları seç", "2 · Öğrencileri seç", "3 · Gönder"; C2 etiket düzeni). 2. sahne: kurs4 40,5–41,6
+(Konu, etiket 1) + 42,2–44,4 ×2,5 kayış + sahip1_form (Y8) 134,75–135,25 (Öğrenci seç'e dokunuş) / 135,85–136,5 ×1,5 (liste kayar) /
+136,9–137,4 (Aras Koç) / 137,7–138,2 (Atlas Yılmaz), etiket 2 + kurs4 94,8–95,95 ("Ödevi gönder", etiket 3) + 109,88–110,95 (Ödevler
+listesi). Kayıtlar farklı oturumlardan: sahip1_form 3 basamak · 50 soru, kurs4 2 basamak · 20 soru (odak Kime/listede); kurs4'ün gönder
+karesinde Kime "Tüm sınıf" seçili → odak dışı bulanık; "Ödev 14 öğrenciye gönderildi." tostu bulanık. Çıktı
+`reklam\Sorobit_reklam_C4_TR.mp4` (28,17 sn; 2. ses 3,59–7,43 sn, kart 23,15 sn'den), ara `reklam\ara_tr\c4`, kontrol
+`reklam\kontrol\C4_s2_*.png`. Üretim: `VIDEO=reklam_tr_c4 node ogrenci_grafik.js && node reklam_tr_c4_etiket.js && VIDEO=reklam_tr_c4 node reklam_montaj.js`.
+
+### C5 (C4 sadeleştirilmiş 2. sahne, 28.11.2026)
+
+Kullanıcı: "2. sahne çok hızlı değişiyor; yalnızca kural seçme ekranı, sığıyorsa gönderme ekranı." C4'ün aynısı (yazı, sesler
+`ses_tr_egitmen\c4`, diğer sahneler, açılış/kart); yalnızca 2. sahnenin görüntüsü 2 parça, tek kesim: sahip1_form 62,4–66,3 ×0,8
+(Konu kartı boş → Kuralsız 63,25, 5'lik 64,0; sonuç kurs4 özetindeki "Kuralsız ve 5'lik toplama" ile uyumlu; odak Konu kartı,
+etiket "1 · Kuralları seç" = C4 etiket_1) + kurs4 94,8–96,3 (mor özet + "Ödevi gönder", dokunuş 95,6, sonra düğmede yükleniyor;
+etiket "2 · Gönder" = C2 etiket_2; odak dışı bulanık). Öğrenci seçimi, form kayışı, gönderildi bildirimi/Ödevler listesi yok.
+Betik `reklam_tr_c5_metin.js` (C4'ü require eder; yeni etiket betiği yok). Çıktı `reklam\Sorobit_reklam_C5_TR.mp4` (28,17 sn,
+-14,3 LUFS; 2. ses 3,59–7,43 sn, Kuralsız ~4,2 sn, 5'lik ~4,9 sn, gönder kesimi ~6,9 sn, dokunuş ~7,5 sn; kart 23,17 sn'den),
+ara `reklam\ara_tr\c5`, kontrol `reklam\kontrol\C5_s2_kural.png`, `C5_s2_gonder.png`.
+Üretim: `VIDEO=reklam_tr_c5 node ogrenci_grafik.js && VIDEO=reklam_tr_c5 node reklam_montaj.js`.
+
+### A2e_ID / C5_ID (Endonezce, 28.11.2026)
+
+Türkçe A2e ve C5'in Endonezce sürümleri; aynı yapı ve görsel dil, görüntü Endonezce ham kayıtlardan (`id_takip_1`, `id_odev_formu_1`,
+`id_gelismis_1`, `id_ogrenci_cozuyor_1`, `id_veli_1`), yazı = ses metni (sondaki nokta yok). Sesler hazır Bunty (Eleven v4)
+`reklam\ses_id\a1–a12, c2–c6.mp3` (`metinler.txt`), işlem `reklam_id_ses.sh` (A2c işlemi) → `ses_id\islenmis\*.wav`, motor kopyaları
+`ses_id\a2e\a2e_1–12.wav` ve `ses_id\c5\c5_1–7.wav`. Betikler `reklam_id_a2e_metin.js`, `reklam_id_c5_metin.js`, `reklam_id_c5_etiket.js`
+("1 · Pilih rumus", "2 · Kirim"); motor ve Türkçe betik/çıktılar değişmedi (Türkçe zaman raporları aynı). Kart: "20 guru pertama yang
+mendaftar / Akses gratis / Sorobit · Google Play". Çıktılar `reklam\Sorobit_reklam_A2e_ID.mp4` (45,0 sn, -14,4 LUFS, kart 39,83 sn'den)
+ve `Sorobit_reklam_C5_ID.mp4` (32,4 sn, -14,4 LUFS, kart 27,21 sn'den); konuşmalar arası en uzun boşluk 0,52 sn. Ara `reklam\ara_id\a2e`,
+`c5`; kontrol `reklam\kontrol\A2e_ID_*.png`, `C5_ID_*.png`. Türkçeden farklar: s2b'de kayıtta yalnızca Teman Kecil seçiliyor (Teman Besar /
+Gabungan düğmeleri görünür); s2a'da PR listesi yerine "Kelas ini belum diberi PR" + PR baru; "rumus mana" sahnelerinde en düşük kural
+Perkalian dengan sempoa 74%; veli karşılaştırması "Minggu ini 100% · minggu lalu 88%". Kullanılmayan yerler: Pelajaran'ın açılan ders
+satırları (Türkçe "Bitti …"), `id_takip_1` 75–77 ("Minggu ini belum ada soal…"), bildirim çekmeceleri (Türkçe USB bildirimi).
+Üretim: `sh reklam_id_ses.sh`, `VIDEO=reklam_id_a2e node ogrenci_grafik.js && VIDEO=reklam_id_a2e node reklam_montaj.js`,
+`VIDEO=reklam_id_c5 node ogrenci_grafik.js && node reklam_id_c5_etiket.js && VIDEO=reklam_id_c5 node reklam_montaj.js`.

@@ -197,6 +197,15 @@ ilerleme ekranı (dersler, başarı oranları) → yavaşça kaydır.
 - Ödevi bitiren her bot için öğretmene "Ödev tamamlandı" bildirimi gitti (24.10.2026); sahne 6'yı
   çekmeden önce bildirim tepsisini temizle, yoksa eski bot bildirimleri görünür.
 
+## Endonezce ve İngilizce montaj (20.11.2026)
+
+`Videos\Sorobit_tanitim\kurs_id\Sorobit_panduan_guru_ID.mp4` (2:06) ve `kurs_en\Sorobit_teacher_guide_EN.mp4` (1:55).
+Betikler `montaj\betikler\kurs_id_metin.js` / `kurs_en_metin.js` (kesimler ve gerekçeleri içinde). Türkçe v2'den farkı:
+"Bu hafta" kartı satırı yok. Ek kayıtlarla: Ekle ile davet (yükleme ve en'deki ilk yanlış yazım kesildi), Gelişmiş'te
+çarpma basamak rakamları, sarı uyarı, onar soruluk adımlar. Seslendirme ElevenLabs Sarah, Eleven v4, 28'er satır,
+**ücretsiz plan anahtarıyla** (ticari kullanımdan önce lisans gerekiyor). Kişisel veri: bildirim çekmecesi bulanık;
+en_davet_ogretmen'in ~100. sn'si (Türkçe USB bildirimi) kullanılmadı.
+
 ## Endonezce ve İngilizce çekim (20.11.2026)
 
 Bu video (`kurs_metin.js`, "Sınıf açma, ödev verme ve öğrenci takibi") için ayrı çekim yok: "neden Sorobit?"
@@ -218,3 +227,16 @@ Bu Sari (sınıf Minggu 14:00, kod PGW SX8), en'de Mr. James (Sunday 2:00 PM, ko
 | k7 ilerleme, ödev başarısı | `id_takip_1`, `id_veli_1` | `en_takip_1`, `en_veli_1` |
 
 Veli panelindeki ders satırlarında Türkçe "Bitti …" kalıntısı var (bkz. KURS_SAHIBI_VIDEOSU.md); o kısmı atla.
+
+
+## v3: sessiz bekleyişler kısaltıldı (26.11.2026)
+
+Kullanıcı: konuşma bittikten sonra ekran 1–2 sn sessiz kalıyordu. Sebep: yazının kayıt parçaları seslendirmeden
+uzundu. `betikler/sessiz_kes.js` (META `sessizKes: true`, ara dosyalar `ara_v3`): yazı sese sığmıyorsa kayıttaki
+**durgun aralıklar** (yükleniyor, dokunmadan önce bekleme; `freezedetect`, fps=30 sonrası zaman) kısaltılır, her
+birinden 0,3 sn, yazının son durgun aralığından (dokunuşun sonucu) en az 1 sn kalır; yetmezse parçalar en fazla
+1,25 kat hızlanır (parça hızı ≤ 2). Donmuş kare eklenmez; `bl` bulanıklıkları ve KES aralıkları aynen; sesler ve
+yazılar değişmedi. Dikte bölümleri (`kesme: 0`) sayı aralarından kesilmez: "Başla"dan önceki bekleme atlanıp tek tip
+hızla (1,15–1,2) kısaltıldı. Ölçüm: `node sessizlik_olc.js <ad>`. Eski motorla çıkan videolar değişmez.
+- Endonezce öğretmen rehberi: 12 yer / ~31 sn → 0. `kurs_id\Sorobit_panduan_guru_ID_v3.mp4` 1:42 (2:06).
+- İngilizce öğretmen rehberi: 12 yer / ~28 sn → 1 yer eşikte (~0,8 sn). `kurs_en\Sorobit_teacher_guide_EN_v3.mp4` 1:32 (1:55).

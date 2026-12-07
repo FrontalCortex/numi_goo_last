@@ -46,6 +46,7 @@ Not: Soru ve ödev kayıtları (`questions`, `homeworks`) zaten o anki `classId`
 
 1. **Bir kerelik:** Bu değişiklik deploy edilir (ilk zincir öğrencisinden önce).
 2. **Her anlaşmada:** Öğretmen hesabını açar ve kullanıcı adını verir. `kurs_ogretmeni_ata.js` scripti `--zincir` seçeneğiyle çalıştırılır (önce kuru çalışma, sonra `--yaz`). Bu, öğretmen sınıf açmadan önce yapılmalı.
+   **Öğretmen onayı ayrı adım:** Sınıf açmak için kurs bağı yetmez, `teacherApproved` da true olmalı (`functions/classes.js` `isApprovedTeacher`); kayıtta hep false açılır ve `kurs_ogretmeni_ata.js` onay vermez, yalnızca uyarı basar. İlk 20 kurs teklifinde `--ucretsiz-pro` da eklenir. (30.11.2026)
 3. **Öğrenciler:** Sınıf koduyla katılır. Ayrıca bir iş gerekmez.
 4. **Her ay / 3 ayda bir:** Play Console'dan kazanç CSV'si indirilir, `zincir_gelir_raporu.js` çalıştırılır, pay ödenir.
 
