@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<!--
+  İndirme sayfası: https://numigo-new.web.app/i?k=<kaynak> (firebase.json rewrite "/i" → bu dosya).
+  Neden var (17.11.2026): Instagram biyografisindeki doğrudan play.google.com bağlantısı Android'de Instagram'ın uygulama
+  içi tarayıcısında hiçbir şey yapmıyordu. Bu sıradan bir web sayfası; "Google Play'den indir" düğmesine kullanıcının
+  kendisi dokunduğu için Play Store'a geçiş açılıyor.
+  k: kaynak etiketi (ör. instagram_tr, instagram_id), Play bağlantısının referrer'ına utm_source olarak gider; Play
+  Console'da hesap başına indirme ayrı görünür. Dil önce k'nın sonekinden (_tr/_en/_id/_ar), yoksa tarayıcı dilinden.
+  Kişisel veri yok.
+-->
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sorobit · Google Play</title>
+  <meta property="og:title" content="Sorobit">
+  <meta property="og:description" content="Japonların zihinden hesap yöntemi soroban, yapay zekâ öğretmen Sobi ile oyun gibi.">
+  <meta property="og:image" content="https://numigo-new.web.app/og-sorobit.png">
+  <meta property="og:type" content="website">
+  <style>
+    :root { --bg:#141F23; --card:#203137; --text:#F0F6FC; --muted:#8B949E; --accent:#8CC63F; --gold:#FFC94D; }
+    * { box-sizing: border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    main { max-width:480px; margin:0 auto; padding:32px 16px; text-align:center; }
+    img { width:112px; height:112px; border-radius:24px; }
+    h1 { font-size:28px; margin:18px 0 6px; }
+    .slogan { color:var(--gold); font-weight:700; font-size:17px; margin:0 0 22px; }
+    .card { background:var(--card); border-radius:20px; padding:22px 18px; }
+    ul { list-style:none; padding:0; margin:0 0 22px; text-align:start; }
+    li { color:var(--text); font-size:16px; line-height:1.45; padding:7px 0; }
+    a.btn { display:block; background:var(--accent); color:#10220A; font-weight:800; font-size:19px; text-decoration:none;
+      padding:17px; border-radius:24px; }
+    small { display:block; color:var(--muted); margin-top:14px; font-size:14px; line-height:1.5; }
+    .ipucu { display:none; margin-top:18px; padding:12px 14px; border-radius:14px; background:#2A3B41; color:var(--muted);
+      font-size:14px; line-height:1.5; }
+  </style>
+</head>
+<body>
+<main>
+  <img src="/og-sorobit.png" alt="Sorobit">
+  <h1>Sorobit</h1>
+  <p class="slogan" id="slogan">Japonların zihinden hesap yöntemi, oyun gibi</p>
+  <div class="card">
+    <ul>
+      <li id="m1">🧮 Soroban ile sayıları kafada boncuk olarak görmeyi öğrenir</li>
+      <li id="m2">🤖 Yapay zekâ öğretmen Sobi takıldığı yerde adım adım anlatır</li>
+      <li id="m3">🎮 Kupalar, görevler ve seviyelerle oyun gibi ilerler</li>
+    </ul>
+    <a class="btn" id="go" href="https://play.google.com/store/apps/details?id=com.numigo.app">Google Play'den indir</a>
+    <small id="s">Android · 7–14 yaş · Ücretsiz başlayın</small>
+    <div class="ipucu" id="ipucu">Düğme açılmazsa sağ üstteki ⋮ menüsünden "Tarayıcıda aç"a dokunun.</div>
+  </div>
+</main>
+<script>
+  (function () {
+    var url = 'https://play.google.com/store/apps/details?id=com.numigo.app';
+    // kaynak etiketi: yalnızca harf, rakam, alt çizgi; en çok 40 karakter (Play referrer'ına güvenli gitsin)
+    var k = new URLSearchParams(location.search).get('k');
+    var ref = null;
+    if (k && /^[a-z0-9_]{1,40}$/i.test(k)) {
+      // meta_* kaynakları ücretli reklam (utm_medium=cpc); diğerleri profil bağlantısı (bio)
+      ref = 'utm_source=' + k.toLowerCase() + '&utm_medium=' + (/^meta_/i.test(k) ? 'cpc' : 'bio');
+      url += '&referrer=' + encodeURIComponent(ref);
+    } else {
+      k = null;
+    }
+    document.getElementById('go').href = url;
+
+    // Android'de Play Store uygulamasını doğrudan aç (1.12.2026): reklamdan gelen kullanıcı ara sayfada
+    // düğmeye basmadan kaybolmasın. intent:// bağlantısı Instagram/Facebook uygulama içi tarayıcısında da
+    // Play Store'u açar; açılmazsa sayfa ve düğme olduğu gibi kalır (yedek).
+    // Ölçüm: referrer'daki utm_source Play Console > Edinme raporunda mağaza ziyareti ve yükleme olarak görünür.
+    if (/Android/i.test(navigator.userAgent)) {
+      var intentUrl = 'intent://details?id=com.numigo.app' +
+        (ref ? '&referrer=' + encodeURIComponent(ref) : '') +
+        '#Intent;scheme=market;package=com.android.vending;S.browser_fallback_url=' +
+        encodeURIComponent(url) + ';end';
+      document.getElementById('go').href = intentUrl;
+      setTimeout(function () { location.href = intentUrl; }, 400);
+    }
+
+    // dil: kaynağın soneki (instagram_id → id), yoksa tarayıcı dili; Türkçe varsayılan
+    var ek = k ? (k.toLowerCase().match(/_(tr|en|id|ar)$/) || [])[1] : null;
+    var L = ek || (navigator.language || 'tr').slice(0, 2).toLowerCase();
+    var T = {
+      en: ['The Japanese mental math method, like a game',
+        '🧮 With soroban, kids learn to see numbers as beads in their head',
+        '🤖 Sobi, the AI tutor, explains step by step whenever they get stuck',
+        '🎮 Trophies, quests and levels make it feel like a game',
+        'Get it on Google Play', 'Android · ages 7–14 · Start for free',
+        'If the button doesn\'t open, tap ⋮ at the top right and choose "Open in browser".'],
+      id: ['Metode hitung cepat ala Jepang, seperti bermain game',
+        '🧮 Dengan soroban, anak belajar melihat angka sebagai manik-manik di kepala',
+        '🤖 Guru AI Sobi menjelaskan langkah demi langkah saat anak bingung',
+        '🎮 Piala, misi, dan level membuat belajar terasa seperti game',
+        'Download di Google Play', 'Android · usia 7–14 · Mulai gratis',
+        'Jika tombol tidak terbuka, ketuk ⋮ di kanan atas lalu pilih "Buka di browser".'],
+      ar: ['طريقة الحساب الذهني اليابانية، كأنها لعبة',
+        '🧮 مع السوروبان يتعلم الطفل رؤية الأرقام كخرزات في ذهنه',
+        '🤖 المعلّم الذكي سوبي يشرح خطوة بخطوة عندما يتعثر الطفل',
+        '🎮 كؤوس ومهام ومستويات تجعل التعلم كاللعب',
+        'حمّله من Google Play', 'أندرويد · من 7 إلى 14 سنة · ابدأ مجانًا',
+        'إذا لم يفتح الزر، اضغط ⋮ في الأعلى واختر "فتح في المتصفح".']
+    }[L];
+    if (T) {
+      document.documentElement.lang = L;
+      if (L === 'ar') document.documentElement.dir = 'rtl';
+      ['slogan', 'm1', 'm2', 'm3', 'go', 's', 'ipucu'].forEach(function (id, i) {
+        document.getElementById(id).textContent = T[i];
+      });
+    }
+    // Instagram / Facebook / TikTok uygulama içi tarayıcısında "Tarayıcıda aç" ipucunu göster
+    if (/Instagram|FBAN|FBAV|musical_ly|TikTok|Bytedance/i.test(navigator.userAgent)) {
+      document.getElementById('ipucu').style.display = 'block';
+    }
+  })();
+</script>
+</body>
+</html>
