@@ -19,6 +19,14 @@
       {
         "source": "/__/auth/links",
         "destination": "/index.html"
+      },
+      {
+        "source": "/d/**",
+        "destination": "/d.html"
+      },
+      {
+        "source": "/i",
+        "destination": "/i.html"
       }
     ],
     "headers": [

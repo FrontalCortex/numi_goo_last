@@ -174,10 +174,17 @@ object AccountDeletionHelper {
         deleteSingleDoc(userDoc.collection("abacusCustomization").document("state"))
         deleteSingleDoc(userDoc.collection("missionProgress").document("state"))
         deleteSingleDoc(userDoc.collection("dailyQuestion").document("current"))
+        // Ustalık "seni geçti" bildirim ipucu (MasteryNudge).
+        deleteSingleDoc(userDoc.collection("notifyHints").document("mastery"))
 
         // Çok dokümanlı düz (leaf) alt koleksiyonlar
         deleteAllDocsInCollection(firestore, userDoc.collection("cupHistory"))
         deleteAllDocsInCollection(firestore, userDoc.collection("lessonSuccessRateState"))
+        // Haftalık ilerleme kartının verisi (sunucunun anlık kayıtları ve ders kilometre taşları).
+        deleteAllDocsInCollection(firestore, userDoc.collection("weeklyStats"))
+        deleteAllDocsInCollection(firestore, userDoc.collection("lessonMilestones"))
+        // Ünite sonu ustalık döngüsünün ilerlemesi.
+        deleteAllDocsInCollection(firestore, userDoc.collection(com.example.app.mastery.MasteryProgressRepository.COLLECTION))
     }
 
     private suspend fun deleteAllDocsInCollection(firestore: FirebaseFirestore, collection: CollectionReference) {

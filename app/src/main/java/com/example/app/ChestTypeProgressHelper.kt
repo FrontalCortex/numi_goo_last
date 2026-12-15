@@ -10,6 +10,15 @@ import com.example.app.model.LessonItem
  */
 object ChestTypeProgressHelper {
 
+    /**
+     * Maratonu geçme ve 1. yıldız barajı.
+     *
+     * Puan = başarı% × 5 × süre çarpanı (çarpan en az 1), yani 375 süreye yetişemeyen çocuktan
+     * tam %75 doğruluk ister; normal derslerin geçme eşiğiyle aynı. Eskiden 500'dü ve süreye
+     * yetişemeyen için %100 anlamına geliyordu (GA4'te i10'da kalanlar ortalama %86 doğru yapıyordu).
+     */
+    const val PASS_SCORE = 375
+
     fun resolvedChestIcon(item: LessonItem, recordValue: Int): Int {
         if(item.isBlinding == true && globalPartId != 6){
             Log.d("guguk","work")
@@ -22,7 +31,7 @@ object ChestTypeProgressHelper {
         return when {
             p1 != null && record >= p1 -> R.drawable.chest_stars_tier3
             p2 != null && record >= p2 -> R.drawable.chest_stars_tier2
-            record >= 500 -> R.drawable.chest_stars_tier1
+            record >= PASS_SCORE -> R.drawable.chest_stars_tier1
             else -> R.drawable.chest_stars_tier0
         }
 
